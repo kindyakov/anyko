@@ -1,0 +1,81 @@
+name: Anyko production release
+
+on:
+  workflow_run:
+    workflows: ['Scaffold CI']
+    branches: [master]
+    types: [completed]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: anyko-production-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.repository == 'kindyakov/anyko' &&
+      vars.ANYKO_PRODUCTION_RELEASE_ENABLED == 'true' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: production-release
+    timeout-minutes: 120
+    steps:
+      - name: Check out trusted release procedure
+        uses: actions/checkout@v7.0.1
+        with:
+          path: control
+          persist-credentials: false
+      - name: Select the exact SHA verified by CI
+        id: verified
+        shell: bash
+        run: |
+          release=$(python3 -B control/infra/deploy/publish.py eligible "$GITHUB_EVENT_PATH")
+          echo "sha=$(jq -er .sourceSha <<< "$release")" >> "$GITHUB_OUTPUT"
+      - name: Check out verified source
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ steps.verified.outputs.sha }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recover the reservation before retrying publication
+        id: transfer
+        shell: bash
+        env:
+          ANYKO_DEPLOY_PUSH_TOKEN: ${{ secrets.ANYKO_DEPLOY_PUSH_TOKEN }}
+          ANYKO_RELEASE_CONTROL_KEY: ${{ secrets.ANYKO_RELEASE_CONTROL_KEY }}
+          ANYKO_RELEASE_CONTROL_TARGET: ${{ vars.ANYKO_RELEASE_CONTROL_TARGET }}
+          ANYKO_RELEASE_KNOWN_HOSTS: ${{ vars.ANYKO_RELEASE_KNOWN_HOSTS }}
+        run: |
+          recovered=$(python3 -B control/infra/deploy/promote.py "$GITHUB_EVENT_PATH" source \
+            "$RUNNER_TEMP/anyko-manifest.json" --recover-only)
+          echo "recovered=$recovered" >> "$GITHUB_OUTPUT"
+      - name: Publish and resolve every image by digest
+        if: steps.transfer.outputs.recovered != 'true'
+        shell: bash
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          python3 -B control/infra/deploy/publish.py publish "$GITHUB_EVENT_PATH" source \
+            "$RUNNER_TEMP/anyko-manifest.json" "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: Reserve, promote and read executor result
+        shell: bash
+        env:
+          ANYKO_DEPLOY_PUSH_TOKEN: ${{ secrets.ANYKO_DEPLOY_PUSH_TOKEN }}
+          ANYKO_RELEASE_CONTROL_KEY: ${{ secrets.ANYKO_RELEASE_CONTROL_KEY }}
+          ANYKO_RELEASE_CONTROL_TARGET: ${{ vars.ANYKO_RELEASE_CONTROL_TARGET }}
+          ANYKO_RELEASE_KNOWN_HOSTS: ${{ vars.ANYKO_RELEASE_KNOWN_HOSTS }}
+        run: |
+          set -o pipefail
+          python3 -B control/infra/deploy/promote.py "$GITHUB_EVENT_PATH" source \
+            "$RUNNER_TEMP/anyko-manifest.json" | tee -a "$GITHUB_STEP_SUMMARY"
