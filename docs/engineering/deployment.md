@@ -1,46 +1,126 @@
-# Размещение основы в Dokploy
+# Первый выпуск Anyko в Dokploy
 
-Эта инструкция подготовлена для отдельного Linux/systemd-сервера Anyko.
-Применение настроек хоста и реальный deployment выполняются отдельно.
+Ручной исполнитель выпуска рассчитан на свежий Linux/amd64-проект Docker
+Compose рядом с существующим Traefik Dokploy. До приёмки используйте тестовый
+аккаунт и синтетические документы.
 
 ## Образы и ресурсы
 
-Из корня репозитория собираются три target одного Dockerfile:
+Из чистого checkout выпуска соберите образы для Linux/amd64. `SOURCE_SHA`
+должен совпадать с Git SHA этого checkout:
 
 ```sh
-docker build -f infra/containers/Dockerfile --target api -t anyko-api:COMMIT .
-docker build -f infra/containers/Dockerfile --target worker -t anyko-worker:COMMIT .
-docker build -f infra/containers/Dockerfile --target web -t anyko-web:COMMIT .
+for component in api worker web migrator; do
+  docker build --platform linux/amd64 -f infra/containers/Dockerfile \
+    --build-arg "ANYKO_RELEASE=$SOURCE_SHA" --target "$component" \
+    -t "anyko-$component:$SOURCE_SHA" .
+done
+docker build --platform linux/amd64 -f infra/containers/Dockerfile.mineru \
+  --build-arg "ANYKO_RELEASE=$SOURCE_SHA" -t "anyko-mineru:$SOURCE_SHA" .
 ```
 
-Сборка использует закреплённый Bun и frozen lockfile. Runtime работает под
-пользователем bun и устанавливает production dependencies workspace; на этом
-этапе дерево зависимостей включает все приложения. Сборка образов отдельных
-workspace может быть оптимизирована после измерения размера.
+Мигратор содержит закреплённый Prisma CLI и историю миграций. Образ MinerU
+устанавливает Python-зависимости по хешам и скачивает ONNX-модели при сборке.
+При запуске MinerU доступен worker через выделенную сеть Docker без внешнего
+маршрута. Образ также содержит синтетический растровый PDF для smoke.
 
-`infra/compose/dokploy.yml` — стартовый manifest для Compose-ресурса Dokploy.
-Передать ANYKO_WEB_IMAGE, ANYKO_API_IMAGE, ANYKO_WORKER_IMAGE как immutable
-registry digest или неизменяемый commit tag и ANYKO_RELEASE. Три процесса
-имеют общий release, но отдельные команды и ресурсы. Redis использует свой
-volume; удаление volume при обновлении запрещено. В production не публикуется
-ни один host port. Документ не предполагает, что Compose обеспечивает atomic
-rolling release: порядок совместимых обновлений описан в [operations](operations.md).
+## Манифест и настройки VPS
 
-После миграций и до обновления API и worker запустите из образа нового API
-разовую команду публикации. `DATABASE_URL` передаётся из окружения
-оператора выпуска в контейнер в сети с доступом к PostgreSQL.
+На VPS требуются Python 3.10+, Docker Engine, Compose с поддержкой
+`up --wait` и `env_file.format: raw`, достаточное место для всех образов и
+томов, доступ на чтение реестра и работающий Traefik с Docker provider.
+Подготовьте один JSON-файл следующего вида. Подставьте полный Git SHA и
+digest каждого образа в реестре. Указанные digest PostgreSQL и Redis относятся
+к 18.6 и 8.10.3 соответственно.
+
+```json
+{
+  "sourceSha": "<40-символьный Git SHA>",
+  "images": {
+    "postgres": "postgres@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42",
+    "redis": "redis@sha256:71885d8cc6e42f2bc0aa2eb853bfc4be200b5108a46ac50e117ae1df0531fb80",
+    "mineru": "<repository>@sha256:<digest>",
+    "migrator": "<repository>@sha256:<digest>",
+    "worker": "<repository>@sha256:<digest>",
+    "api": "<repository>@sha256:<digest>",
+    "web": "<repository>@sha256:<digest>"
+  }
+}
+```
+
+Храните рабочие настройки и состояние в каталоге оператора вне checkout,
+например в `/srv/anyko-release`, с правами каталога `0700`. Два файла
+конфигурации должны иметь права `0600`.
+
+В `runtime.env` задайте:
+
+| Переменная                                 | Значение                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------- |
+| `ANYKO_DOMAIN`                             | Публичное DNS-имя без схемы, порта и пути                                   |
+| `TRAEFIK_NETWORK`, `TRAEFIK_CERT_RESOLVER` | Сеть и TLS resolver Traefik, по умолчанию `dokploy-network` и `letsencrypt` |
+| `POSTGRES_PASSWORD`                        | Случайный пароль из не менее 24 URL-safe символов `A–Z a–z 0–9 . _ ~ -`     |
+| `AUTH_SECRET`                              | Случайный ключ Better Auth от 32 символов                                   |
+| `LLM_CONFIG_ENCRYPTION_KEY`                | 64 шестнадцатеричных символа                                                |
+| `S3_ENDPOINT`, `S3_BUCKET`                 | HTTPS endpoint S3-compatible провайдера и отдельный приватный рабочий бакет |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | Рабочие права приложения                                                    |
+
+В рабочем S3-бакете версионирование никогда не включалось. Готовность
+проверяется с рабочими credentials через `GetBucketVersioning` и запись,
+чтение и удаление синтетического объекта в префиксе `_anyko-readiness/`.
+Те же credentials должны иметь объектные права для путей рабочих данных.
+Подготовьте отдельный бакет и отдельные права для резервного контура.
+
+В отдельном `bootstrap.env` задайте `ANYKO_BOOTSTRAP_EMAIL` и
+`ANYKO_BOOTSTRAP_PASSWORD` (12–128 символов) в формате `KEY=value`.
+Значения читаются буквально. Их получают только одноразовые контейнеры
+bootstrap и smoke. Команда bootstrap создаёт владельца и рабочую область
+`production`. Повтор с тем же email сохраняет пароль. При другой почте
+bootstrap сообщает ошибку. Публичный signup закрыт.
+
+## Запуск и критерии первого выпуска
+
+Traefik должен принимать HTTPS на entrypoint `websecure` и выдавать
+сертификат для `ANYKO_DOMAIN`. Compose-маршрут `/api` имеет более высокий
+приоритет и сохраняет префикс. Остальные пути идут в Web. Перед запуском
+оставьте доступ к домену у технических пользователей. PostgreSQL, Redis,
+worker и MinerU остаются внутри Docker. PostgreSQL 18 и Redis используют
+постоянные тома.
 
 ```sh
-docker compose -f infra/compose/dokploy.yml run --rm --no-deps -e DATABASE_URL api \
-  bun /app/scripts/publish-packages.ts --adopt
+python3 infra/deploy/release.py /srv/anyko-release/manifest.json \
+  --env-file /srv/anyko-release/runtime.env \
+  --bootstrap-env-file /srv/anyko-release/bootstrap.env \
+  --state-dir /srv/anyko-release/state
 ```
 
-В Dokploy добавить маршруты домена: `/api` с более высоким приоритетом ведёт
-в `api:3021`, остальные пути — в `web:3020`. Согласовать сохранение или
-удаление префикса с реальными API routes до smoke. Dokploy должен подключить
-proxy к сети ресурса; доступность проверяется реальным запросом через домен.
-Worker probe доступен только во внутренней сети на порту 3022. Проверить
-фактические имена переменных по `.env.example` каждого приложения до выпуска.
+Исполнитель проверяет манифест и конфигурацию, получает полный комплект
+образов, проверяет их Linux-архитектуру, метки SHA и роль. Затем ждёт
+готовности PostgreSQL, Redis и MinerU. Один мигратор применяет схему, после
+него выполняются публикация базового каталога пакетов и bootstrap. Исполнитель
+ждёт готовности worker, затем API и Web. Последний этап через фактический
+HTTPS проверяет запрет публичной регистрации, вход и защищённый cookie,
+переход Web в рабочую область, поток событий, загрузку растрового PDF,
+версию результата MinerU и ожидаемый текст. Smoke запрашивает удаление
+синтетического распознавания после успешной проверки.
+
+Stdout и `state/status.json` содержат ID попытки, SHA, digest манифеста,
+проверенные версии, этап и результат. Повтор успешного манифеста возвращает
+сохранённый результат. При сбое позднего этапа повтор того же манифеста
+пропускает подтверждённую миграцию. При сбое самого мигратора исполнитель
+удерживает запуск до операторской сверки состояния схемы. После прерывания
+подтвердите остановку прежнего процесса и отсутствие работающего мигратора
+перед снятием блокировки `state/running`. Используйте один каталог
+состояния для одного Compose-проекта.
+
+Исполнитель обслуживает первый выпуск. Автоматическое продвижение и
+восстановление выката оформляются отдельно. Для тестового HTTPS с собственной
+CA можно указать доверенный сертификат через `--ca-file`.
+
+Поведенческая проверка исполнителя:
+
+```sh
+python3 -B -m unittest discover -s tests/deployment -v
+```
 
 Для локального Redis, отдельно от production:
 
