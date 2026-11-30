@@ -126,7 +126,7 @@ class ReleaseTest(unittest.TestCase):
             '    print(json.dumps([{"Name":"/"+args[-1],"Config":{"Image":os.environ["ANYKO_MIGRATOR_IMAGE"],'
             '"Labels":{"com.docker.compose.project":"anyko","com.docker.compose.service":"smoke",'
             '"io.anyko.release-attempt":attempt}},"State":{"Status":"exited",'
-            '"ExitCode":1,"OOMKilled":False,"Error":""}}]))\n'
+            '"ExitCode":0 if os.environ["SMOKE_TERMINAL"] == "zero" else 1,"OOMKilled":False,"Error":""}}]))\n'
             'if "run" in args and "smoke" in args: print(json.dumps({'
             '"status":"succeeded","ocrMarker":True,"processorVersion":"mineru-4.2.3+cyrillic-pdf.2"}))\n',
             encoding='utf-8',
@@ -246,7 +246,8 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual((status['stage'], status['outcome']), ('smoke', 'unknown'))
         blocked = self.run_release()
         self.assertIn('external command outcome', blocked.stderr)
-        self.receipt(self.inspect_external(status['attempt'], status['manifestSha256'], 'fixture: synthetic smoke writes inspected'))
+        self.receipt(self.inspect_external(status['attempt'], status['manifestSha256'],
+                                           'fixture: synthetic smoke writes inspected', SMOKE_TERMINAL='zero'))
         before = len(self.docker_calls())
         retried = self.run_release()
         self.assertEqual(retried.returncode, 0, retried.stderr)
@@ -268,10 +269,10 @@ class ReleaseTest(unittest.TestCase):
             *command,
         ]
 
-    def inspect_external(self, attempt, digest, evidence='fixture: terminal result inspected'):
+    def inspect_external(self, attempt, digest, evidence='fixture: terminal result inspected', **overrides):
         receipt = json.loads((self.state / 'external-command.json').read_bytes())
         return self.delivery('reconcile-external', attempt, digest, '--operation-id',
-                             receipt['operationId'], '--terminal-evidence', evidence)
+                             receipt['operationId'], '--terminal-evidence', evidence, **overrides)
 
     def engine_environment(self, **overrides):
         return {
@@ -279,6 +280,7 @@ class ReleaseTest(unittest.TestCase):
             'DOCKER_CALLS': str(self.directory / 'docker.jsonl'),
             'INGRESS_MARKER': str(self.directory / 'public'),
             'MANIFEST': str(self.manifest), **overrides,
+            'ANYKO_MIGRATOR_IMAGE': self.data['images']['migrator'],
         }
 
     def delivery(self, *command, **overrides):
@@ -529,14 +531,24 @@ class ReleaseTest(unittest.TestCase):
         self.receipt(reserved)
         unknown = self.receipt(self.delivery('run', ATTEMPT_B, digest, SMOKE_EXIT='1'), 1)
         self.assertEqual((unknown['stage'], unknown['outcome']), ('smoke', 'unknown'))
-        self.assertTrue((self.state / 'external-command.json').exists())
-        self.receipt(self.inspect_external(ATTEMPT_B, digest, 'fixture: smoke operation inspected'))
+        marker = self.state / 'external-command.json'
+        recorded = marker.read_bytes()
+        blocked = self.inspect_external(ATTEMPT_B, digest, 'fixture: client has exited')
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn('terminal read-back', blocked.stderr)
+        self.assertEqual(marker.read_bytes(), recorded)
+        self.assertEqual(self.receipt(self.delivery('status', ATTEMPT_B, digest)), unknown)
+        before = self.docker_calls()
+        self.assertIn('external command outcome', self.delivery('run', ATTEMPT_B, digest).stderr)
+        self.assertEqual(self.docker_calls(), before)
+        self.receipt(self.inspect_external(ATTEMPT_B, digest, 'fixture: smoke operation inspected',
+                                           SMOKE_TERMINAL='exact'))
+        self.assertEqual(self.docker_calls()[-1], ['container', 'inspect', unknown['smokeContainer']])
         before = len(self.docker_calls())
-        result = self.receipt(self.delivery('run', ATTEMPT_B, digest, SMOKE_TERMINAL='exact', OFFLINE='1'), 1)
+        result = self.receipt(self.delivery('run', ATTEMPT_B, digest, OFFLINE='1'), 1)
         self.assertEqual((result['outcome'], result['activeSourceSha'], result['smokeExitCode']),
                          ('rolled_back', self.release_a, 1))
         calls = self.docker_calls()[before:]
-        self.assertEqual(calls[0], ['container', 'inspect', unknown['smokeContainer']])
         self.assertFalse(any('pull' in call or 'run' in call for call in calls))
 
     def test_unverified_upgrade_requires_maintenance_before_any_mutation(self):
@@ -829,7 +841,8 @@ class ReleaseTest(unittest.TestCase):
         actual = self.receipt(self.delivery('status', ATTEMPT_B, digest))
         self.assertEqual((actual['stage'], actual['outcome'], actual['migrated']), ('smoke', 'unknown', True))
         self.assertNotEqual(self.delivery('reconcile', ATTEMPT_B, digest).returncode, 0)
-        self.receipt(self.inspect_external(ATTEMPT_B, digest, 'fixture: smoke operation inspected'))
+        self.receipt(self.inspect_external(ATTEMPT_B, digest, 'fixture: smoke operation inspected',
+                                           SMOKE_TERMINAL='zero'))
         before = len(self.docker_calls())
         actual = self.receipt(self.delivery('run', ATTEMPT_B, digest, SOURCE_SHA=self.release_b))
         self.assertEqual((actual['attempt'], actual['outcome']), (ATTEMPT_B, 'succeeded'))
