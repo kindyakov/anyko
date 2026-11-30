@@ -22,7 +22,7 @@ class Busy(ValueError):
 
 
 @contextmanager
-def project_lock(directory):
+def project_lock(directory, *, publication=None):
     with (directory / 'delivery.lock').open('ab') as lock:
         try:
             if os.name == 'nt':
@@ -35,6 +35,14 @@ def project_lock(directory):
             raise Busy('another release operation owns the project lock') from error
         if (directory / 'running').exists():
             raise Busy('an earlier executor owns state/running')
+        if (directory / 'registry-delete.json').exists():
+            raise Busy('registry deletion outcome must be reconciled')
+        claim = directory / 'publication.json'
+        if claim.exists():
+            owner = read_json(claim)['attempt']
+            validate_identity(owner, '0' * 64)
+            if owner != publication:
+                raise Busy('publication owns the image catalogue')
         yield lock.fileno()
 
 
@@ -120,15 +128,32 @@ class Delivery:
             result = {**result, 'outcome': 'cancelled'}
         return {**result, 'pending': state['pending'] == record['attempt']}
 
-    def reserve(self, attempt, contents):
+    def begin_publication(self, attempt):
+        validate_identity(attempt, '0' * 64)
+        with project_lock(self.directory):
+            state = self.read()
+            if state['pending'] is not None or attempt in state['attempts']:
+                raise ValueError('publication requires a new attempt with no pending release')
+            atomic_json(self.directory / 'publication.json', {'attempt': attempt})
+        return {'publication': attempt}
+
+    def reserve(self, attempt, contents, *, published=False):
         if len(contents) > MAX_MANIFEST:
             raise ValueError('manifest exceeds size limit')
         manifest = contents.decode('utf-8')
         source, _, digest = self.load_manifest(contents)
         validate_identity(attempt, digest)
-        with project_lock(self.directory):
+        with project_lock(self.directory, publication=attempt if published else None):
             state = self.read()
+            claim = self.directory / 'publication.json'
+            if published and not claim.exists():
+                raise ValueError('publication claim is missing')
             if attempt in state['attempts']:
+                if published:
+                    result = self.receipt(state, self.find(state, attempt, digest))
+                    claim.unlink()
+                    sync_directory(self.directory)
+                    return result
                 return self.receipt(state, self.find(state, attempt, digest))
             if state['pending'] is not None:
                 raise ValueError('a prior release is pending reconciliation')
@@ -148,6 +173,9 @@ class Delivery:
             state['attempts'][attempt] = record
             state['pending'] = attempt
             atomic_json(self.ledger, state)
+            if published:
+                claim.unlink()
+                sync_directory(self.directory)
             return self.receipt(state, record)
 
     def status(self, attempt, digest):
@@ -233,16 +261,27 @@ class Delivery:
         if not isinstance(data, dict):
             raise ValueError('invalid control request')
         action = data.get('action')
-        if action == 'reserve' and set(data) == {'action', 'attempt', 'manifest'}:
+        if action == 'begin-publication' and set(data) == {'action', 'attempt'}:
+            return self.begin_publication(data['attempt'])
+        if action in ('reserve', 'reserve-published') and set(data) == {'action', 'attempt', 'manifest'}:
             if isinstance(data['manifest'], str):
-                return self.reserve(data['attempt'], data['manifest'].encode('utf-8'))
+                return self.reserve(data['attempt'], data['manifest'].encode('utf-8'),
+                                    published=action == 'reserve-published')
         if action in ('status', 'manifest', 'reconcile') and set(data) == {'action', 'attempt', 'manifestSha256'}:
             return getattr(self, action)(data['attempt'], data['manifestSha256'])
         if action == 'lookup' and set(data) == {'action', 'attempt'}:
             validate_identity(data['attempt'], '0' * 64)
             state = self.read()
             record = state['attempts'].get(data['attempt'])
-            return self.receipt(state, record) if record else {'outcome': 'unknown'}
+            if record:
+                result = self.receipt(state, record)
+                claim = self.directory / 'publication.json'
+                try:
+                    result['publicationClaim'] = read_json(claim)['attempt'] == data['attempt']
+                except FileNotFoundError:
+                    pass
+                return result
+            return {'outcome': 'unknown'}
         raise ValueError('invalid control request')
 
 

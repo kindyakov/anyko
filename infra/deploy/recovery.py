@@ -13,7 +13,10 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from delivery import atomic_json, project_lock
-from release import COMPOSE, ROLES, SETTINGS, common_arguments, load_manifest, prepare_state, verify_compose, verify_images
+from release import (
+    COMPOSE, ROLES, SETTINGS, accepted_releases, common_arguments, load_manifest, prepare_state,
+    verify_compose, verify_images,
+)
 
 ID = re.compile(r'[A-Za-z0-9_.-]{1,128}')
 JOURNAL = 'deletions.json'
@@ -321,6 +324,11 @@ def key_fingerprint(settings):
 
 
 def publish_checkpoint(project, manifest, working, archive, installation, key_ref, secret_ref, temp):
+    accepted = accepted_releases(project.args)
+    if accepted['current'] is not None and manifest.decode('utf-8') not in (
+        accepted['current'], accepted['previous'],
+    ):
+        raise ValueError('checkpoint requires an accepted release whose image pins are protected')
     project.require_source_release()
     point = checkpoint_quiesced(project, working, archive, installation, key_ref, secret_ref, temp)
     prefix = point_prefix(point['point'])
@@ -431,7 +439,8 @@ def main():
         if not path.is_file() or (os.name == 'posix' and path.stat().st_mode & 0o077):
             raise ValueError('secret files must be private')
     manifest = args.manifest.read_bytes()
-    with project_lock(args.state_dir), tempfile.TemporaryDirectory(dir=args.state_dir) as directory:
+    with project_lock(args.state_dir) as lock, tempfile.TemporaryDirectory(dir=args.state_dir) as directory:
+        args.release_lock = (lock,) if os.name == 'posix' else ()
         project = Project(args, manifest)
         credentials = json.loads(args.operator_storage_file.read_text(encoding='utf-8'))
         if set(credentials) != {'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'RECOVERY_S3_ACCESS_KEY', 'RECOVERY_S3_SECRET_KEY'}:

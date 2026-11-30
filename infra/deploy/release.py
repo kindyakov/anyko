@@ -290,8 +290,12 @@ def launch(args, contents, status_path, attempt, lock, report):
         if maintenance:
             stage('activate')
             fence('open')
+        history = list(dict.fromkeys([
+            *accepted.get('history', []), *filter(None, (prior, manifest)),
+        ]))[-5:]
         atomic_json(args.state_dir / 'accepted.json', {
             'project': args.project_name, 'current': manifest, 'previous': prior,
+            'history': history,
         })
         if maintenance:
             status['maintenance'] = False

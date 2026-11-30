@@ -56,6 +56,16 @@ jobs:
           recovered=$(python3 -B control/infra/deploy/promote.py "$GITHUB_EVENT_PATH" source \
             "$RUNNER_TEMP/anyko-manifest.json" --recover-only)
           echo "recovered=$recovered" >> "$GITHUB_OUTPUT"
+      - name: Claim the image catalogue before publication
+        if: steps.transfer.outputs.recovered != 'true'
+        env:
+          ANYKO_DEPLOY_PUSH_TOKEN: ${{ secrets.ANYKO_DEPLOY_PUSH_TOKEN }}
+          ANYKO_RELEASE_CONTROL_KEY: ${{ secrets.ANYKO_RELEASE_CONTROL_KEY }}
+          ANYKO_RELEASE_CONTROL_TARGET: ${{ vars.ANYKO_RELEASE_CONTROL_TARGET }}
+          ANYKO_RELEASE_KNOWN_HOSTS: ${{ vars.ANYKO_RELEASE_KNOWN_HOSTS }}
+        run: |
+          python3 -B control/infra/deploy/promote.py "$GITHUB_EVENT_PATH" source \
+            "$RUNNER_TEMP/anyko-manifest.json" --begin-publication
       - name: Publish and resolve every image by digest
         if: steps.transfer.outputs.recovered != 'true'
         shell: bash
@@ -78,4 +88,4 @@ jobs:
         run: |
           set -o pipefail
           python3 -B control/infra/deploy/promote.py "$GITHUB_EVENT_PATH" source \
-            "$RUNNER_TEMP/anyko-manifest.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            "$RUNNER_TEMP/anyko-manifest.json" --published | tee -a "$GITHUB_STEP_SUMMARY"

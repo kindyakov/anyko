@@ -1,0 +1,77 @@
+name: Anyko GHCR image cleanup
+
+on:
+  schedule:
+    - cron: '41 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      approval:
+        description: 'Exact approval digest from the dry run. Leave empty for a report.'
+        type: string
+        required: false
+      limit:
+        description: 'Maximum package versions in the plan (1–50)'
+        type: number
+        default: 10
+
+permissions:
+  packages: write
+
+concurrency:
+  group: anyko-ghcr-image-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: >-
+      github.repository == 'kindyakov/anyko' &&
+      github.ref == 'refs/heads/master' &&
+      vars.ANYKO_GHCR_CLEANUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production-image-cleanup
+    timeout-minutes: 45
+    steps:
+      - name: Read authoritative plan or apply the approved batch
+        env:
+          ANYKO_CLEANUP_KEY: ${{ secrets.ANYKO_CLEANUP_KEY }}
+          ANYKO_CLEANUP_TARGET: ${{ vars.ANYKO_CLEANUP_TARGET }}
+          ANYKO_CLEANUP_KNOWN_HOSTS: ${{ vars.ANYKO_CLEANUP_KNOWN_HOSTS }}
+          CLEANUP_TOKEN: ${{ github.token }}
+          CLEANUP_APPROVAL: ${{ inputs.approval }}
+          CLEANUP_LIMIT: ${{ inputs.limit || 10 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          identity=$(mktemp)
+          known_hosts=$(mktemp)
+          trap 'rm -f -- "$identity" "$known_hosts"' EXIT
+          printf '%s\n' "$ANYKO_CLEANUP_KEY" > "$identity"
+          printf '%s\n' "$ANYKO_CLEANUP_KNOWN_HOSTS" > "$known_hosts"
+          [[ "$ANYKO_CLEANUP_TARGET" =~ ^[a-z_][a-z0-9_-]*@[a-zA-Z0-9.-]+$ ]]
+          python3 -c '
+          import json, os
+          approval = os.environ["CLEANUP_APPROVAL"]
+          print(json.dumps({
+              "actor": os.environ["GITHUB_ACTOR"], "token": os.environ["CLEANUP_TOKEN"],
+              "apply": bool(approval), "approve": approval or None,
+              "limit": int(os.environ["CLEANUP_LIMIT"]),
+          }))
+          ' | ssh -F /dev/null -T -i "$identity" \
+              -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
+              -o "UserKnownHostsFile=$known_hosts" -o GlobalKnownHostsFile=/dev/null \
+              "$ANYKO_CLEANUP_TARGET" | tee "$RUNNER_TEMP/anyko-ghcr-cleanup.jsonl"
+      - name: Summarize cleanup evidence
+        if: always()
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/anyko-ghcr-cleanup.jsonl"
+          if [[ -s "$report" ]]; then
+            jq -c 'del(.protected, .retained, .candidates)' "$report" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: anyko-ghcr-cleanup
+          path: ${{ runner.temp }}/anyko-ghcr-cleanup.jsonl
+          if-no-files-found: warn

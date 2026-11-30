@@ -95,16 +95,22 @@ class Promotion:
             raise ValueError('recovered reservation has a different manifest')
         return existing, reserved
 
-    def reserve(self, manifest):
+    def require_source_tip(self):
+        if self.tip(f'refs/heads/{SOURCE_BRANCH}') != self.source:
+            raise ValueError('verified commit is no longer the source branch head')
+
+    def reserve(self, manifest, *, published=False):
         source, _, self.digest = load_manifest(manifest)
         if source != self.source:
             raise ValueError('published manifest does not match the verified source')
         existing = self.reservation()
         if existing:
+            if existing[0].get('publicationClaim'):
+                self.control('reserve-published', manifest=existing[1].decode('utf-8'))
             return existing
-        if self.tip(f'refs/heads/{SOURCE_BRANCH}') != self.source:
-            raise ValueError('verified commit is no longer the source branch head')
-        status = self.check_identity(self.control('reserve', manifest=manifest.decode('utf-8')))
+        self.require_source_tip()
+        action = 'reserve-published' if published else 'reserve'
+        status = self.check_identity(self.control(action, manifest=manifest.decode('utf-8')))
         return status, manifest
 
     def write_promotion(self, parent, manifest, signal):
@@ -161,10 +167,10 @@ class Promotion:
                 raise ValueError('executor result is pending or unreachable; query the same attempt before retrying')
             time.sleep(5)
 
-    def deliver(self, manifest, wait_seconds):
+    def deliver(self, manifest, wait_seconds, *, published=False):
         # Capture the branch before reserving; an old writer cannot overwrite a newer promotion.
         parent = self.tip(DEPLOYMENT_REF)
-        status, manifest = self.reserve(manifest)
+        status, manifest = self.reserve(manifest, published=published)
         print(json.dumps(status), flush=True)
         if status['pending'] and status['outcome'] not in ('failed', 'cancelled', 'rolled_back'):
             self.promote(parent, manifest)
@@ -187,17 +193,23 @@ def main():
     parser.add_argument('checkout', type=Path)
     parser.add_argument('manifest', type=Path)
     parser.add_argument('--recover-only', action='store_true')
+    parser.add_argument('--begin-publication', action='store_true')
+    parser.add_argument('--published', action='store_true')
     parser.add_argument('--wait-seconds', type=int, default=900)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         promotion = Promotion(args.checkout, eligible(args.event), Path(directory))
+        if args.begin_publication:
+            promotion.require_source_tip()
+            print(json.dumps(promotion.control('begin-publication')))
+            return 0
         if args.recover_only:
             existing = promotion.reservation()
             if existing:
                 args.manifest.write_bytes(existing[1])
             print('true' if existing else 'false')
             return 0
-        return promotion.deliver(args.manifest.read_bytes(), args.wait_seconds)
+        return promotion.deliver(args.manifest.read_bytes(), args.wait_seconds, published=args.published)
 
 
 if __name__ == '__main__':
