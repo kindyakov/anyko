@@ -4944,9 +4944,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/modules/works/infrastructure/upload-groups.ts": {
-    "mtime": 1796040846.5972993,
-    "seen": 1796042107.9690216,
-    "ast_hash": "1c62befcda32a8592a826d75c73dfc79",
+    "mtime": 1796042398.145308,
+    "seen": 1796042426.3212337,
+    "ast_hash": "8080e9b8345f0952c07fb46eccc8327d",
     "semantic_hash": ""
   },
   "packages/backend/src/workflows/work-intake/advance-upload-groups.ts": {
@@ -6426,9 +6426,9 @@
     "semantic_hash": ""
   },
   "tests/deployment/rehearse_recovery.py": {
-    "mtime": 1796041952.039524,
-    "seen": 1796042107.9698012,
-    "ast_hash": "3a292a11421982c3874087cfffbbd06b",
+    "mtime": 1796042395.6016934,
+    "seen": 1796042426.3604574,
+    "ast_hash": "71adcf40cd6b38bd1131b5190cec98c6",
     "semantic_hash": ""
   },
   "tests/deployment/test_recovery.py": {
@@ -6438,15 +6438,15 @@
     "semantic_hash": ""
   },
   "docs/engineering/recovery.md": {
-    "mtime": 1796042029.0462053,
-    "seen": 1796042107.9702263,
-    "ast_hash": "820c6efd4ef06f652b7816e88a1368c8",
+    "mtime": 1796042393.2564843,
+    "seen": 1796042426.3815668,
+    "ast_hash": "6ae22f19083cabf69e33381f896ada74",
     "semantic_hash": ""
   },
   "packages/backend/src/runtime/recover-offline.ts": {
-    "mtime": 1796042167.928084,
-    "seen": 1796042206.3665366,
-    "ast_hash": "be7175d97009a447479e11b82bb5fd3d",
+    "mtime": 1796042390.8801067,
+    "seen": 1796042426.3287563,
+    "ast_hash": "7548ca4f0b21ed1030bbb7e9ac235876",
     "semantic_hash": ""
   },
   "infra/mineru/serve.py": {

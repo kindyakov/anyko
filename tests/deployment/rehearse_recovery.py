@@ -101,6 +101,8 @@ def seed(project, working, files):
 INSERT INTO "AnykoWorkspace" (id,name) VALUES ('recovery-tenant','Recovery'),('other-tenant','Other') ON CONFLICT DO NOTHING;
 INSERT INTO "Work" (id,"workspaceId","packageVersion",title,"createdBy","updatedAt")
 VALUES ('work-1','recovery-tenant','technical-document-v1','Synthetic','actor',now()) ON CONFLICT DO NOTHING;
+INSERT INTO "WorkUploadGroup" (id,"workspaceId","workId","actorId")
+VALUES (1,'recovery-tenant','work-1','actor') ON CONFLICT DO NOTHING;
 INSERT INTO "WorkGeneration" (id,"workspaceId","workId",revision,confirmed,values,"packageVersion",status)
 VALUES ('generation-prior','recovery-tenant','work-1',0,false,'{}','technical-document-v1','succeeded'),
        ('generation-queued','recovery-tenant','work-1',0,false,'{}','technical-document-v1','queued') ON CONFLICT DO NOTHING;
@@ -178,6 +180,9 @@ def main():
         started = time.monotonic()
         outcome, _ = restore_point(target, restored, archive, captured, manifest, 'fixture', temp)
         assert outcome['queued'] == 2, outcome
+        assert outcome['heldUploadGroups'] == [
+            {'groupId': '1', 'workspaceId': WORKSPACE, 'workId': 'work-1'},
+        ]
         assert outcome['held'] == [{'workspaceId': WORKSPACE, 'runId': 'paid', 'kind': 'document.ocr'}]
         assert target.sql("""SELECT count(*) FROM "RunOutbox" WHERE "deliveredAt" IS NOT NULL;""").strip() == b'2'
         assert target.sql("""SELECT "errorCode" FROM "Run" WHERE id='paid';""").strip() == b'RESTORE_OUTCOME_UNCERTAIN'

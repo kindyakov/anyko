@@ -1,17 +1,17 @@
 # Graph Report - spec-102-issue-105-recovery  (2026-11-30)
 
 ## Corpus Check
-- 1013 files · ~512,812 words
+- 1013 files · ~512,947 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 29 file(s) not represented in the graph (top: (none) 7, .ttf 5, .example 4)
 
 ## Summary
-- 5752 nodes · 16246 edges · 256 communities (221 shown, 35 thin omitted)
+- 5753 nodes · 16250 edges · 256 communities (221 shown, 35 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 374 edges (avg confidence: 0.89)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `f3b0e1e3`
+- Built from commit: `20656cc9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -19,7 +19,7 @@
 - web/package.json
 - package.json
 - run-local.test.mjs
-- chat-model.ts
+- FieldValue
 - MVP: автоматизация подготовки заявления о банкротстве физического лица
 - document-row.tsx
 - Правила написания кода
@@ -27,7 +27,7 @@
 - Архитектура Anyko
 - launcher.py
 - work-pipeline.tsx
-- ref_react
+- Notice
 - api/package.json
 - agents/domain.md
 - agents/triage-labels.md
@@ -51,7 +51,7 @@
 - api/tsconfig.json
 - worker/tsconfig.json
 - creditor-registry.ts
-- work-screen.tsx
+- Button
 - library.json
 - smoke-windows-migrator.mjs
 - ui/src/index.ts
@@ -80,17 +80,17 @@
 - routes/documents/index.ts
 - dependencies
 - @tanstack/react-query
-- Tx
+- processing/index.ts
 - .run
 - devDependencies
 - exports
-- DocumentAgents
+- agents/index.ts
 - connection-form.tsx
-- ProcessingIo
+- Размещение и эксплуатация
 - processing-profiles.ts
 - catalog-deletion.ts
 - obligations.ts
-- document-ocr/index.ts
+- @tanstack/react-query
 - facts/index.ts
 - boundaries.test.ts
 - automatic-value.ts
@@ -98,13 +98,13 @@
 - createLogger
 - dev.mjs
 - devDependencies
-- processing-profiles.ts
+- documents.test.ts
 - Web-приложение
 - preview-paper.tsx
 - teach/SKILL.md
 - test_read_logs.py
 - defineJob
-- write-actions.ts
+- work-review/edit-values.ts
 - tempfile
 - Codebase Design
 - stage-windows-mineru.mjs
@@ -112,18 +112,18 @@
 - candidate-list.tsx
 - src/works/index.ts
 - money.ts
-- Серверная часть
+- Решение
 - ref_zod
-- Out-of-Scope Knowledge Base
+- audit.test.ts
 - modules/works/index.ts
 - recovery.py
-- Button
+- work-list.tsx
 - continue-session.ts
-- documents.test.ts
+- runtime/index.ts
 - http/route.ts
 - llm/tsconfig.json
 - work-ports.ts
-- Examples
+- connections/module.ts
 - modules/documents/index.ts
 - logger/src/index.ts
 - calendar-date.ts
@@ -131,39 +131,39 @@
 - works/endpoints.ts
 - tempfile
 - Примеры v2
-- generation/index.ts
+- bfl/fields.ts
 - During the session
 - exports
 - build-windows-web.mjs
-- catalog/schemas.ts
+- package-preview.test.tsx
 - deep-sky.ts
 - HTML Report Format
-- routes/works/index.ts
-- startJobWorker
+- document-deletion.test.ts
+- start-worker.ts
 - AGENTS.md
 - validate-package-description.ts
 - template.sh
 - works.test.ts
-- architecture.md
+- engineering/README.md
 - Ask Matt
-- Agent skills
+- jobs/jobs.test.ts
 - Diagnosing Bugs
 - ui/package.json
 - Проверка тестов, написанных агентом
 - Process
-- arbitration-court.ts
+- render.ts
 - api/commands.ts
-- bootstrap.mjs
+- diagnostic-worker.test.ts
 - Test-Driven Development
 - catalog-document-deletion.ts
 - check-project.mjs
-- ref_zod
+- reconcile-obligations.ts
 - Process
 - eslint.config.mjs
 - ReleaseTest
 - writing-for-agents/SKILL.md
 - apps/api
-- api/errors.ts
+- client.ts
 - DocumentStore
 - session-gate.ts
 - Первый выпуск Anyko в Dokploy
@@ -171,7 +171,7 @@
 - facts-draft.ts
 - devDependencies
 - pdf_ocr.py
-- runtime/config.ts
+- connection-settings.tsx
 - wayfinder/SKILL.md
 - web/ARCHITECTURE.md
 - jobs/index.ts
@@ -181,9 +181,9 @@
 - black-hole-renderer.ts
 - document-workspace.test.tsx
 - Triage
-- idempotency/jobs.ts
+- smoke-windows-mineru.mjs
 - Promotion
-- Principles
+- Серверная часть
 - journeys.spec.ts
 - e2e/tsconfig.json
 - template-schema.ts
@@ -196,19 +196,19 @@
 - <Questionnaire title>
 - read-logs.py
 - package-publication.test.ts
-- paintBlackHole
-- startBlackHole
+- comparableText
+- facts-messages.ts
 - llm/src/index.ts
 - create-backend.ts
 - stage-windows-web.mjs
 - result-preview.tsx
-- Заполнение заявления о банкротстве гражданина
+- 0006-document-packages.md
 - FakeEventSource
 - Sections
 - agent-github.mjs
 - rehearse_recovery.py
 - PublishTest
-- Runtime и диагностика
+- Работы, модели и заполнение документа
 - ProcessorReview
 - Данные, доступ и фоновые задания
 - bfl-acceptance.test.ts
@@ -220,10 +220,10 @@
 - CREDITS.md
 - Приёмочный комплект БФЛ
 - job-scope.ts
-- AgentChatStore
+- edit-conflicts.tsx
 - attachments.ts
 - scripts
-- Единая агентская сессия от исходников до чата
+- WorkDeletionStore
 - packages/document-values
 - VisualExportReview
 - ref_node_fs
@@ -233,19 +233,20 @@
 - packages/llm
 - Направления развития Anyko
 - callApi
-- build-windows-portable.mjs
+- stage-windows-infrastructure.mjs
 - processor.py
 - server/session.test.ts
 - ref_node_path
 - Feature-based web и модульный backend с ports/adapters
-- Профили обработки и описания пакетов
+- fieldNamed
 - DeliveryPort
 - ModelHandler
-- employment-review.tsx
+- Каталог HTTP API
 - Project
-- packages/logger
+- packages/database
 - scripts
 - setup.ts
+- dependencies.md
 - .render
 - http/route.ts
 - Восстановление выпуска Anyko
@@ -256,7 +257,6 @@
 - Инженерная основа Anyko
 - packages/backend
 - packages/contracts
-- packages/eslint-config
 - packages/typescript-config
 - next
 
@@ -273,16 +273,16 @@
 10. `WorkError` - 52 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Повтор команд и журнал действий` --references--> `provisionLocalAccess()`  [INFERRED]
-  docs/engineering/backend.md → packages/backend/src/modules/access/infrastructure/auth.ts
 - `Контракт процессора` --references--> `createMineruParser()`  [INFERRED]
   docs/engineering/mineru.md → packages/backend/src/modules/documents/infrastructure/mineru.ts
+- `HTTP по endpoint-описаниям` --references--> `conflict()`  [INFERRED]
+  docs/adr/0009-backend-architecture.md → packages/backend/src/modules/templates/infrastructure/publish-packages.ts
+- `Ошибки` --references--> `conflict()`  [INFERRED]
+  docs/engineering/backend.md → packages/backend/src/modules/templates/infrastructure/publish-packages.ts
 - `Правила зависимостей` --references--> `Tx`  [INFERRED]
   docs/engineering/repository.md → packages/backend/src/platform/transactions/index.ts
 - `Выкат опубликованных пакетов документов` --references--> `PackagePublication`  [INFERRED]
   docs/engineering/operations.md → packages/backend/src/profiles/package-description.ts
-- `Композиция процесса` --references--> `createBackend()`  [INFERRED]
-  docs/adr/0009-backend-architecture.md → packages/backend/src/runtime/create-backend.ts
 
 ## Import Cycles
 - None detected.
@@ -295,23 +295,23 @@ Nodes (24): @anyko/contracts, @anyko/document-values, @anyko/logger, @anyko/type
 
 ### Community 1 - "package.json"
 Cohesion: 0.06
-Nodes (32): @anyko/backend, @anyko/contracts, @anyko/database, @anyko/llm, @anyko/logger, @anyko/typescript-config, @aws-sdk/client-s3, better-auth (+24 more)
+Nodes (33): @anyko/backend, @anyko/contracts, @anyko/database, @anyko/llm, @anyko/logger, @anyko/typescript-config, @aws-sdk/client-s3, better-auth (+25 more)
 
 ### Community 2 - "run-local.test.mjs"
 Cohesion: 0.13
 Nodes (15): hook, root, createLogWriter(), main(), stop(), tee(), parseLaunchArgs(), root (+7 more)
 
-### Community 3 - "chat-model.ts"
-Cohesion: 0.40
-Nodes (4): chatModelFetch, completionRequest, userMessage, values
+### Community 3 - "FieldValue"
+Cohesion: 0.14
+Nodes (16): Candidate, courtOptions(), CourtSource, FactsDraft, FactsRevision, Props, EmploymentReview(), rubles() (+8 more)
 
 ### Community 4 - "MVP: автоматизация подготовки заявления о банкротстве физического лица"
 Cohesion: 0.11
 Nodes (18): 10. Крупные задачи разработки, 11. Критерии готовности MVP, 12. Что остаётся определить и что отложено, 13. Технические ориентиры, 1. Цель и границы продукта, 2. Принятые решения, 3. Пользовательский сценарий, 4. Архитектура (+10 more)
 
 ### Community 5 - "document-row.tsx"
-Cohesion: 0.11
-Nodes (34): recognitionFailureText(), recognitionRetryCode, unavailableReason(), DocumentTile(), cardSurface(), DocumentActions(), DocumentCardProps, DocumentRow() (+26 more)
+Cohesion: 0.12
+Nodes (33): actionNotice(), CatalogToolbar(), CatalogView, DocumentSelectionActions(), SelectPage(), CatalogSkeleton(), DocumentTile(), CatalogView (+25 more)
 
 ### Community 6 - "Правила написания кода"
 Cohesion: 0.33
@@ -330,12 +330,12 @@ Cohesion: 0.09
 Nodes (20): allow_restricted_user(), BasicLimits, command(), create_job(), create_mutex(), ExtendedLimits, initialize_database(), invoke() (+12 more)
 
 ### Community 10 - "work-pipeline.tsx"
-Cohesion: 0.11
-Nodes (26): analysisRuns(), groupSteps(), Run, runProgress(), Step, Run, Step, visionVisuals() (+18 more)
+Cohesion: 0.14
+Nodes (21): analysisRuns(), groupSteps(), Run, runProgress(), Step, Run, Step, visionVisuals() (+13 more)
 
-### Community 11 - "ref_react"
-Cohesion: 0.05
-Nodes (66): WorkNotFound(), useUploadDocument(), DocumentFilters, DocumentOwner, documentResultQueryOptions(), documentSourceQueryOptions(), documentsQueryOptions(), recognitionStatusQueryOptions() (+58 more)
+### Community 11 - "Notice"
+Cohesion: 0.08
+Nodes (58): invalidateDocumentCatalog(), useUploadDocument(), DocumentFilters, documentsQueryOptions(), recognitionStatusQueryOptions(), fileChecksum(), findUploadMatches(), unavailableCatalogFiles() (+50 more)
 
 ### Community 12 - "api/package.json"
 Cohesion: 0.07
@@ -366,8 +366,8 @@ Cohesion: 0.06
 Nodes (30): Before exploring, read these, Domain Docs, File structure, Flag ADR conflicts, Use the glossary's vocabulary, Conventions, Issue tracker: GitHub, Pull requests as a triage surface (+22 more)
 
 ### Community 21 - "database/src/index.ts"
-Cohesion: 0.07
-Nodes (25): BackendDependencies, createDatabaseEvents(), signalSchema, countingSeams(), completionStream(), createDatabase(), createDatabasePool(), createLockPool() (+17 more)
+Cohesion: 0.09
+Nodes (23): BackendDependencies, createDatabaseEvents(), signalSchema, countingSeams(), createDatabase(), createDatabasePool(), createLockPool(), DatabasePool (+15 more)
 
 ### Community 22 - "exports"
 Cohesion: 0.25
@@ -378,8 +378,8 @@ Cohesion: 0.22
 Nodes (8): compilerOptions, paths, plugins, types, exclude, extends, include, @anyko/typescript-config/next.json
 
 ### Community 24 - "template-filling.ts"
-Cohesion: 0.08
-Nodes (62): hasRussianPassportCitizenship(), russianPassportCitation(), passportSourceIds(), capitals(), formatBankruptcyMoney(), formatBankruptcyScalar(), formatCreditorText(), normalCase() (+54 more)
+Cohesion: 0.09
+Nodes (55): capitals(), formatBankruptcyMoney(), formatBankruptcyScalar(), formatCreditorText(), normalCase(), normalizedPersonName(), russianQuotes(), bankruptcyCollectionCell() (+47 more)
 
 ### Community 25 - "Проверка качества"
 Cohesion: 0.25
@@ -390,16 +390,16 @@ Cohesion: 0.07
 Nodes (25): 1. State the question, 2. Isolate the logic in a portable module, 3. Build the shareable HTML file, 4. Hand it over, 5. Capture the answer and the prototype, Anti-patterns, Logic Prototype, Process (+17 more)
 
 ### Community 27 - "integration/idempotency.test.ts"
-Cohesion: 0.10
-Nodes (28): RouteEnv, Row, canonicalize(), fingerprintInput(), ADR-0009, AcquireInput, AcquireOutcome, CommandResponse (+20 more)
+Cohesion: 0.13
+Nodes (24): Row, AcquireInput, AcquireOutcome, CommandResponse, CreatedResource, IdempotencyKeyRef, IdempotencyStore, StoredOutcome (+16 more)
 
 ### Community 29 - "logger/package.json"
 Cohesion: 0.10
 Nodes (19): dependencies, pino, devDependencies, @anyko/typescript-config, @types/bun, typescript, @typescript/native, exports (+11 more)
 
 ### Community 30 - "job-host.test.ts"
-Cohesion: 0.08
-Nodes (40): Единый механизм запусков, claimDocumentAttempt(), DocumentAttempt, documentOcrPolicy, DocumentAttemptStore, DocumentRunOutcome, DocumentRunSnapshot, claimRunAttempt() (+32 more)
+Cohesion: 0.10
+Nodes (28): claimDocumentAttempt(), documentOcrPolicy, activeAttempt(), claimRun(), finishRun(), NotifyDocumentRun, recoverRuns(), RecoveryPolicy (+20 more)
 
 ### Community 31 - "workspaces"
 Cohesion: 0.13
@@ -419,19 +419,19 @@ Nodes (3): extends, include, @anyko/typescript-config/server.json
 
 ### Community 37 - "creditor-registry.ts"
 Cohesion: 0.11
-Nodes (29): authorisedCreditorQuery(), Candidate, supportedQuery(), verifiedQuery(), CreditorLookup, creditorLookupInput, creditorNameKey(), creditorNameSchema (+21 more)
+Nodes (30): authorisedCreditorQuery(), Candidate, supportedQuery(), verifiedQuery(), CreditorLookup, creditorLookupInput, creditorNameKey(), creditorNameSchema (+22 more)
 
-### Community 38 - "work-screen.tsx"
-Cohesion: 0.06
-Nodes (53): WorkPage(), Content, NextStep(), Tone, tones, captionTones, Meta, stepMeta() (+45 more)
+### Community 38 - "Button"
+Cohesion: 0.05
+Nodes (69): RecognitionPage(), WorkNotFound(), WorkPage(), Content, NextStep(), Tone, tones, Live (+61 more)
 
 ### Community 40 - "smoke-windows-migrator.mjs"
-Cohesion: 0.07
-Nodes (18): components, env, appdata, bin, data, env, identity, infra (+10 more)
+Cohesion: 0.14
+Nodes (10): appdata, bin, data, env, identity, infra, migrator, migratorSource (+2 more)
 
 ### Community 41 - "ui/src/index.ts"
-Cohesion: 0.06
-Nodes (57): Live, WorkHeader(), CurrentCandidateValue(), FieldCardHeader(), SourceFragments(), SourceQuote(), Files(), Generation (+49 more)
+Cohesion: 0.08
+Nodes (29): Document, Document, Source, statuses, layouts, WorkChecklistItem, ActionMenuItem, Size (+21 more)
 
 ### Community 42 - "dependencies"
 Cohesion: 0.09
@@ -470,8 +470,8 @@ Cohesion: 0.08
 Nodes (24): dependencies, zod, devDependencies, @anyko/typescript-config, @types/bun, typescript, @typescript/native, exports (+16 more)
 
 ### Community 51 - "integration/idempotency.test.ts"
-Cohesion: 0.07
-Nodes (36): createWorkspaceActorScope(), lockMembership(), MembershipDb, createAgentChatStore(), createAgentHistoryStore(), agentSessionStoreFor(), Connection, createAgentSessionStore() (+28 more)
+Cohesion: 0.09
+Nodes (33): createWorkspaceActorScope(), lockMembership(), MembershipDb, createAgentChatStore(), createAgentHistoryStore(), agentSessionStoreFor(), Connection, createAgentSessionStore() (+25 more)
 
 ### Community 52 - "api-design.test.ts"
 Cohesion: 0.08
@@ -482,16 +482,16 @@ Cohesion: 0.09
 Nodes (21): dependencies, @ai-sdk/openai-compatible, zod, devDependencies, @anyko/typescript-config, @types/bun, typescript, @typescript/native (+13 more)
 
 ### Community 54 - "WorkspaceScope"
-Cohesion: 0.06
-Nodes (33): Доверенный scope и права, DocumentsCommands, DocumentsQueries, createGeneration(), listGenerations(), readGeneration(), GenerationPorts, GenerationQueries (+25 more)
+Cohesion: 0.05
+Nodes (39): Доверенный scope и права, DocumentDeletionImpact, DocumentsCommands, DocumentsQueries, FactsCommands, createGeneration(), listGenerations(), readGeneration() (+31 more)
 
 ### Community 55 - "common/index.ts"
-Cohesion: 0.07
-Nodes (36): buildOpenApi(), Json, jsonSchema(), operation(), parameters(), requestBody(), successResponse(), NamedEndpoint (+28 more)
+Cohesion: 0.06
+Nodes (39): buildOpenApi(), Json, jsonSchema(), operation(), parameters(), requestBody(), successResponse(), RouteEnv (+31 more)
 
 ### Community 56 - "modules/works/index.ts"
-Cohesion: 0.10
-Nodes (46): Контекст, DocumentResultView, WorkError, WorkEventKind, WorkSourceRow, WorkSources, WorkSummary, ChangeContext (+38 more)
+Cohesion: 0.09
+Nodes (53): works, DocumentResultView, WorkError, WorkEventKind, WorkSourceRow, WorkSources, WorksPorts, WorkSummary (+45 more)
 
 ### Community 57 - "Первая вертикаль обработки документов"
 Cohesion: 0.11
@@ -502,8 +502,8 @@ Cohesion: 0.31
 Nodes (8): Anchor, correspondingTop(), Position, positions(), scrollRange(), synchronizeScrolling(), topInViewport(), uniqueAnchors()
 
 ### Community 59 - "access/index.ts"
-Cohesion: 0.19
-Nodes (12): access, member, ownerOnlyRights, rightsForRole(), AccessSession, issueScope(), scopeFor(), scopeWith() (+4 more)
+Cohesion: 0.11
+Nodes (19): authRoutes(), workEventStream(), openEventStream(), workspaceEventStream(), access, member, Receive, ownerOnlyRights (+11 more)
 
 ### Community 60 - "contracts/tsconfig.json"
 Cohesion: 0.50
@@ -523,7 +523,7 @@ Nodes (3): extends, include, ../../packages/typescript-config/server.json
 
 ### Community 64 - "routes/documents/index.ts"
 Cohesion: 0.08
-Nodes (32): documentSummary(), createDocumentDeletions, deleteDocument, deletionBatchQuery, deletionImpact, deletionImpactToken, documentDeletionBatchLimit, documentDeletionRejection (+24 more)
+Nodes (37): imageHeaders(), imageIndex(), sourceFileHeaders(), documentRoutes(), presentDocumentResult(), documentSummary(), presentWork(), worksRoutes() (+29 more)
 
 ### Community 65 - "dependencies"
 Cohesion: 0.13
@@ -531,11 +531,11 @@ Nodes (15): dependencies, @anyko/database, @anyko/document-values, @anyko/llm, @
 
 ### Community 66 - "@tanstack/react-query"
 Cohesion: 0.14
-Nodes (21): WorkspaceLayout(), AppShell(), ShellFrame(), renderShell(), user, session, WorkspaceSwitcher(), session (+13 more)
+Nodes (19): AppShell(), ShellFrame(), renderShell(), user, session, WorkspaceSwitcher(), session, sessionKeys (+11 more)
 
-### Community 67 - "Tx"
-Cohesion: 0.07
-Nodes (53): Как проверяются правила, AgentsModule, AuditModule, input, LlmConfiguration, LlmSettingsInput, LlmSettingsStore, revokeConnection() (+45 more)
+### Community 67 - "processing/index.ts"
+Cohesion: 0.09
+Nodes (39): Единый механизм запусков, Выкат #22 в окно обслуживания, Выкат заданий и очередей, Выкат общего каталога (#44), AgentsModule, ConnectionsModule, ResourceLocks, DocumentsModule (+31 more)
 
 ### Community 70 - ".run"
 Cohesion: 0.16
@@ -549,45 +549,45 @@ Nodes (15): devDependencies, @anyko/typescript-config, happy-dom, @happy-dom/glo
 Cohesion: 0.15
 Nodes (13): exports, ./access, ./connections, ./documents, ./errors, ./idempotency, ./ids, ./jobs (+5 more)
 
-### Community 73 - "DocumentAgents"
-Cohesion: 0.09
-Nodes (22): AgentChecklistChange, AgentChecklistWrite, AgentFieldChange, AgentFieldWrite, AgentWriteReceipt, AgentDecision, AgentHistoryRef, AgentHistoryStore (+14 more)
+### Community 73 - "agents/index.ts"
+Cohesion: 0.04
+Nodes (63): AgentChatMessage, AgentChatStore, AgentChecklistChange, AgentChecklistWrite, AgentFieldChange, AgentFieldWrite, AgentTimelineEntry, AgentWriteReceipt (+55 more)
 
 ### Community 74 - "connection-form.tsx"
-Cohesion: 0.06
-Nodes (46): ConnectionsPage(), clientReady(), emailSchema, passwordSchema, serverReady(), SignIn(), subscribe(), connectionKeys (+38 more)
+Cohesion: 0.04
+Nodes (71): captionTones, Meta, stepMeta(), Stepper(), Tone, clientReady(), emailSchema, passwordSchema (+63 more)
 
-### Community 75 - "ProcessingIo"
-Cohesion: 0.12
-Nodes (14): Единые таблицы запусков, Восстановление и данные, Выкат #22 в окно обслуживания, Выкат заданий и очередей, Выкат общего каталога (#44), Выкат опубликованных пакетов документов, Начальная топология, Порядок выпуска (+6 more)
+### Community 75 - "Размещение и эксплуатация"
+Cohesion: 0.25
+Nodes (8): Восстановление и данные, Выкат опубликованных пакетов документов, Начальная топология, Порядок выпуска, Процесс и наблюдаемость, Размещение и эксплуатация, Рост без смены модели, Удаление работ на пакетах БФЛ v1–v11
 
 ### Community 76 - "processing-profiles.ts"
-Cohesion: 0.05
-Nodes (45): validateAnalysisPlan(), bflAgentPolicy, court, creditor, bflAnalysisPlan(), manualFields, attachmentInstructions(), businessAbsenceInstructions() (+37 more)
+Cohesion: 0.07
+Nodes (39): RegisteredPublication, AgentPolicy, AnalysisPlan, validateAnalysisPlan(), bflAgentPolicy, court, creditor, bflAnalysisPlan() (+31 more)
 
 ### Community 77 - "catalog-deletion.ts"
-Cohesion: 0.12
-Nodes (31): Connection, createDocumentCommands(), lockLiveDocumentForResponse(), Registration, createDocumentReadModel(), legacyPdf(), view(), RunSummary (+23 more)
+Cohesion: 0.10
+Nodes (38): hasPdfOcrProcessorVersion(), Connection, createDocumentCommands(), Registration, createDocumentReadModel(), legacyPdf(), view(), RunSummary (+30 more)
 
 ### Community 78 - "obligations.ts"
-Cohesion: 0.19
-Nodes (18): SourceChecks, FieldRow, checklistWithContracts, canApplyCreditorRegistryCandidate(), contractNumber(), creditorIdentifiersConflict(), creditorName(), DebtRow (+10 more)
+Cohesion: 0.22
+Nodes (19): groupDebtRows(), applyCreditorRegistryCandidate(), applyObligationCandidate(), canApplyCreditorRegistryCandidate(), contractNumber(), creditorIdentifiersConflict(), creditorName(), DebtRow (+11 more)
 
-### Community 79 - "document-ocr/index.ts"
-Cohesion: 0.09
-Nodes (26): DocumentResult, box, cloudImageOcrVersion, coordinate, documentResultSchema, hasPdfOcrProcessorVersion(), imagePathSchema, pdfOcrProcessorVersionPattern (+18 more)
+### Community 79 - "@tanstack/react-query"
+Cohesion: 0.06
+Nodes (60): DocumentOwner, documentResultQueryOptions(), documentSourceQueryOptions(), recognitionRetryText, documentKind(), DocumentOriginal(), documentLinks(), DocumentViewer() (+52 more)
 
 ### Community 80 - "facts/index.ts"
 Cohesion: 0.06
-Nodes (62): acceptRunCandidates(), Candidate, ref, runFacts(), confirmValues(), editValues(), projectRunFacts(), RunProposals (+54 more)
+Nodes (61): acceptRunCandidates(), Candidate, ref, confirmValues(), editValues(), projectRunFacts(), RunProposals, readAnalysisFacts() (+53 more)
 
 ### Community 81 - "boundaries.test.ts"
 Cohesion: 0.08
 Nodes (19): Files, Implementation vs Review, Reference, Steps, GitHub App агента, Защита GitHub, Применение и проверка, Разделение полномочий (+11 more)
 
 ### Community 82 - "automatic-value.ts"
-Cohesion: 0.11
-Nodes (49): automaticValue(), balanceDates(), businessStatements(), Candidate, citationContainsValue(), citationsByDocument(), comparableCitationText(), contractLines() (+41 more)
+Cohesion: 0.13
+Nodes (42): balanceDates(), businessStatements(), Candidate, citationContainsValue(), citationsByDocument(), comparableCitationText(), contractLines(), contractTypeCitations() (+34 more)
 
 ### Community 83 - "stage-windows-migrator.mjs"
 Cohesion: 0.22
@@ -595,7 +595,7 @@ Nodes (8): cache, checkModules(), install, modules, output, prepare, prismaCache
 
 ### Community 84 - "createLogger"
 Cohesion: 0.11
-Nodes (22): createApp(), remove(), Analyze, appWith(), run(), withServer(), logger, contractModules (+14 more)
+Nodes (25): createApp(), ConnectionHttpOptions, WorkHttpOptions, Analyze, appWith(), run(), withServer(), logger (+17 more)
 
 ### Community 85 - "dev.mjs"
 Cohesion: 0.36
@@ -605,17 +605,17 @@ Nodes (7): children, command(), launch(), probe(), root, stop(), wait()
 Cohesion: 0.06
 Nodes (31): devDependencies, @anyko/backend, @anyko/contracts, @anyko/database, @anyko/eslint-config, @anyko/llm, @anyko/logger, @anyko/typescript-config (+23 more)
 
-### Community 87 - "processing-profiles.ts"
-Cohesion: 0.16
-Nodes (19): readTemplateAsset(), RegisteredPublication, bytes, requireTemplate(), technicalBytes(), technicalDescription, technicalPackage, technicalTemplate (+11 more)
+### Community 87 - "documents.test.ts"
+Cohesion: 0.07
+Nodes (23): createSourceCleanup(), runFacts(), runDelivery(), fixture(), workspaceWithWork(), memberScope(), startDocumentWorker(), api (+15 more)
 
 ### Community 88 - "Web-приложение"
 Cohesion: 0.22
-Nodes (9): Архитектура web-приложения: уровни, маршруты рабочей области и общий UI-пакет, Общий UI-пакет, Отвергнуто, Последствия, Проверка сессии на сервере, Рабочая область в адресе, Разделы, Решение (+1 more)
+Nodes (10): reset(), Архитектура web-приложения: уровни, маршруты рабочей области и общий UI-пакет, Общий UI-пакет, Отвергнуто, Последствия, Проверка сессии на сервере, Рабочая область в адресе, Разделы (+2 more)
 
 ### Community 89 - "preview-paper.tsx"
-Cohesion: 0.18
-Nodes (20): mentions(), PackagePreview(), Props, zooms, CollectionNote(), paperMargins(), paragraphStyle(), PreviewPaper() (+12 more)
+Cohesion: 0.13
+Nodes (23): mentions(), zooms, CollectionNote(), paperMargins(), paragraphStyle(), PreviewPaper(), PreviewTable(), TableBlock (+15 more)
 
 ### Community 90 - "teach/SKILL.md"
 Cohesion: 0.07
@@ -626,12 +626,12 @@ Cohesion: 0.38
 Nodes (3): reader(), line(), LogReaderTests
 
 ### Community 92 - "defineJob"
-Cohesion: 0.26
-Nodes (12): documentLockKey(), idempotencyCleanupJob(), DocumentArtifacts, defineJob(), RunPolicy, createJobRegistry(), documentMaintenanceJob(), documentOcrJob() (+4 more)
+Cohesion: 0.33
+Nodes (9): idempotencyCleanupJob(), defineJob(), RunPolicy, createJobRegistry(), documentMaintenanceJob(), workAnalysisJob(), workChatJob(), workGenerationJob() (+1 more)
 
-### Community 93 - "write-actions.ts"
-Cohesion: 0.09
-Nodes (28): AgentChatMessage, ChatRef, ChatSessionRef, checklistChangeSchema, checklistDecision, checklistWriteSchema, checklistWriteTool, fieldChangeSchema (+20 more)
+### Community 93 - "work-review/edit-values.ts"
+Cohesion: 0.11
+Nodes (30): WorkspaceActorScope, packageValuesSchema(), ChatInput, prepareChatWriter(), queueWrite(), writeChecklist(), writeField(), requireChatActor() (+22 more)
 
 ### Community 94 - "tempfile"
 Cohesion: 0.06
@@ -646,56 +646,56 @@ Cohesion: 0.22
 Nodes (7): cache, env, installDir, modelHome, output, pyRelative, rejectLinks()
 
 ### Community 97 - "ref_bun_test"
-Cohesion: 0.11
-Nodes (29): renderWork(), source, result, deletionImpactToken, Status, fieldNamed(), observations(), pack (+21 more)
+Cohesion: 0.12
+Nodes (28): renderWork(), source, result, deletionImpactToken, Status, FactsEditor(), FactsScreen(), pack (+20 more)
 
 ### Community 98 - "candidate-list.tsx"
-Cohesion: 0.15
-Nodes (28): courtOptions(), candidateSelection(), invalidReviewValue(), normalizedReviewValue(), reviewCandidateValue(), ReviewField, reviewFields(), ReviewFilter (+20 more)
+Cohesion: 0.14
+Nodes (30): candidateSelection(), invalidReviewValue(), normalizedReviewValue(), reviewCandidateValue(), ReviewField, reviewFields(), ReviewFilter, reviewSummary() (+22 more)
 
 ### Community 99 - "src/works/index.ts"
 Cohesion: 0.06
-Nodes (55): codes, describeFieldRestoreError(), AnalysisJournal(), dateFormat, HistoryRun, runStatuses, Change, Field (+47 more)
+Nodes (54): describeFieldRestoreError(), AnalysisJournal(), dateFormat, HistoryRun, runStatuses, Change, Field, FieldChange() (+46 more)
 
 ### Community 100 - "money.ts"
-Cohesion: 0.10
-Nodes (33): evidencedIncomeMonth(), attestedAmount(), attestedIdentifier(), checksum(), digits(), typedEvidence(), validIdentifier(), validInn() (+25 more)
+Cohesion: 0.12
+Nodes (21): bareAmount, cardinal(), currencyInText, formatMoneyAmount(), Gender, grammar, kopecks, majorAt (+13 more)
 
-### Community 101 - "Серверная часть"
-Cohesion: 0.06
-Nodes (34): GET(), 3. Author the wizard, HTTP по endpoint-описаниям, Архитектура серверной части: модули, доверенный scope, HTTP по контрактам и реестр заданий, Композиция процесса, Контракты, Модуль: фасад команд и запросов, Отвергнуто (+26 more)
+### Community 101 - "Решение"
+Cohesion: 0.18
+Nodes (12): HTTP по endpoint-описаниям, Архитектура серверной части: модули, доверенный scope, HTTP по контрактам и реестр заданий, Композиция процесса, Контекст, Контракты, Модуль: фасад команд и запросов, Отвергнуто, Ошибки (+4 more)
 
 ### Community 102 - "ref_zod"
-Cohesion: 0.10
-Nodes (45): analysisProposalsSchema(), documentExtractionPolicy(), stepwiseAnalysisInstructions, Candidate, createAnalysisStepAgent(), evidenceBinder(), createChatAgent(), createWorkContextBudget() (+37 more)
+Cohesion: 0.05
+Nodes (79): Reconciliation, reconciliationSchema, analysisPolicyRevisionInput(), analysisProposalsSchema(), documentExtractionPolicy(), stepwiseAnalysisInstructions, Candidate, createAnalysisStepAgent() (+71 more)
 
-### Community 103 - "Out-of-Scope Knowledge Base"
-Cohesion: 0.29
-Nodes (4): Directory structure, File format, Out-of-Scope Knowledge Base, Prior requests
+### Community 103 - "audit.test.ts"
+Cohesion: 0.09
+Nodes (19): Повтор команд и журнал действий, AccessOptions, buildAuth(), grantMembership(), provisionLocalAccess(), provisionProductionAccess(), provisionWorkspaceAccess(), connectionApi() (+11 more)
 
 ### Community 104 - "modules/works/index.ts"
 Cohesion: 0.04
-Nodes (34): catalog, connections, session, works, Каталог HTTP API, activeDocument(), attachDocuments(), createWork() (+26 more)
+Nodes (34): Как добавлять, Как проверяются правила, Проектирование адресов, HTTP, SSE и настройки, ConnectionErrors, DocumentErrors, activeDocument(), attachDocuments() (+26 more)
 
 ### Community 105 - "recovery.py"
 Cohesion: 0.13
 Nodes (20): Bucket, read(), capture_point(), check_object(), checkpoint_quiesced(), clients(), bucket(), deletion_suffix() (+12 more)
 
-### Community 106 - "Button"
-Cohesion: 0.11
-Nodes (45): RecognitionPage(), WorkListPage(), invalidateDocumentCatalog(), unavailableCatalogFiles(), describeDocumentError(), CatalogSelection(), SelectedCatalogFiles(), DocumentWorkspace() (+37 more)
+### Community 106 - "work-list.tsx"
+Cohesion: 0.12
+Nodes (24): WorkListPage(), documentPackageKeys, workKeys, documentPackagesQueryOptions(), workDeletionQueryOptions(), worksQueryOptions(), readWorkListParams(), workListHref() (+16 more)
 
 ### Community 107 - "continue-session.ts"
-Cohesion: 0.09
-Nodes (44): WorkspaceActorScope, AnalysisStepInput, DocumentAnalysis, WorkAttempt, AnalysisCheckpoint, stepOutputSchema, WorkRuns, ProcessingCommands (+36 more)
+Cohesion: 0.12
+Nodes (32): AnalysisStepInput, DocumentAnalysis, selectPackageCandidates(), failureOf(), isAppError(), missingFieldReasonLabels, attachmentAnalysis(), ChecklistAnalysisSource (+24 more)
 
-### Community 108 - "documents.test.ts"
-Cohesion: 0.04
-Nodes (46): SourceStorage, createS3Storage(), createSourceCleanup(), BackendConfig, connectionApi(), db, encryptionKey, owned (+38 more)
+### Community 108 - "runtime/index.ts"
+Cohesion: 0.06
+Nodes (34): SourceStorage, createS3Storage(), BackendConfig, BackendConfigError, BackendConfigErrorCode, backendConfigSchema, encryptionKey, httpUrl (+26 more)
 
 ### Community 109 - "http/route.ts"
-Cohesion: 0.11
-Nodes (31): registerScopedRoutes(), versionedRoutes(), transportErrorCodes, errorHandling(), statusByKind, noStore(), originGuard(), safeMethods (+23 more)
+Cohesion: 0.10
+Nodes (36): ApiInput, AppOptions, registerScopedRoutes(), versionedRoutes(), transportErrorCodes, errorHandling(), statusByKind, noStore() (+28 more)
 
 ### Community 110 - "llm/tsconfig.json"
 Cohesion: 0.50
@@ -703,19 +703,19 @@ Nodes (3): extends, include, @anyko/typescript-config/server.json
 
 ### Community 111 - "work-ports.ts"
 Cohesion: 0.08
-Nodes (21): isActive(), listRuns(), startRun(), AttemptWrite, claimWorkAttempt(), analysisCheckpointSchema, AnalysisRecovery, CachedWorkStep (+13 more)
+Nodes (21): isActive(), listRuns(), claimRunAttempt(), AttemptWrite, claimWorkAttempt(), WorkAttempt, AnalysisCheckpoint, analysisCheckpointSchema (+13 more)
 
-### Community 112 - "Examples"
-Cohesion: 0.29
-Nodes (7): Bad agent brief, Examples, Good agent brief (bug), Good agent brief (enhancement), Good agent brief (PR), Template, Writing Agent Briefs
+### Community 112 - "connections/module.ts"
+Cohesion: 0.17
+Nodes (11): AuditModule, input, currentConnection(), LlmConfiguration, LlmSettingsInput, LlmSettingsStore, revokeConnection(), persistConnection() (+3 more)
 
 ### Community 113 - "modules/documents/index.ts"
-Cohesion: 0.07
-Nodes (54): deleteDocument(), documents, currentConnection(), failed, queued, store(), unused(), listDocuments() (+46 more)
+Cohesion: 0.05
+Nodes (77): remove(), deleteDocument(), documents, failed, queued, store(), unused(), listDocuments() (+69 more)
 
 ### Community 114 - "logger/src/index.ts"
 Cohesion: 0.07
-Nodes (38): parseBackendEnv(), schema, parseApiConfig(), schema, startApi(), dynamic, relay(), onRequestError() (+30 more)
+Nodes (35): parseBackendEnv(), schema, parseApiConfig(), schema, startApi(), dynamic, relay(), onRequestError() (+27 more)
 
 ### Community 115 - "calendar-date.ts"
 Cohesion: 0.09
@@ -726,8 +726,8 @@ Cohesion: 0.14
 Nodes (14): 10. Дальнейшее развитие, 1. Основа бренда, 2. Преемственность, 3. Логотип, 4. Маскот, 5. Цветовая система, 6. Типографика и композиция, 7. Голос и тексты (+6 more)
 
 ### Community 117 - "works/endpoints.ts"
-Cohesion: 0.05
-Nodes (54): Sent, session, fieldValueSchema, fieldValuesSchema, pageResponseSchema(), agentHistoryEvent, count, tokens (+46 more)
+Cohesion: 0.04
+Nodes (67): Sent, session, fieldKeySchema, fieldValueSchema, fieldValuesSchema, pageResponseSchema(), agentHistoryEvent, count (+59 more)
 
 ### Community 118 - "tempfile"
 Cohesion: 0.16
@@ -737,9 +737,9 @@ Nodes (10): configure_primary_ocr(), matches_sha256(), model_path(), require_sig
 Cohesion: 0.15
 Nodes (12): C1, C2, C3, C4, C5, C6, C7, C8 (+4 more)
 
-### Community 120 - "generation/index.ts"
+### Community 120 - "bfl/fields.ts"
 Cohesion: 0.08
-Nodes (38): attribute(), Cell, cellLines(), fontSize(), padding(), paragraphFonts(), Part, positive() (+30 more)
+Nodes (36): generateDocument(), candidateSchema, bankObligationColumns, bflField(), collectionLabels, ColumnDescription, emptyFieldValues(), FieldKey (+28 more)
 
 ### Community 121 - "During the session"
 Cohesion: 0.09
@@ -749,9 +749,9 @@ Nodes (19): ADR Format, Numbering, Optional sections, Template, What qualifies, 
 Cohesion: 0.07
 Nodes (29): dependencies, lvovich, devDependencies, @anyko/typescript-config, typescript, @typescript/native, exports, ./attachments (+21 more)
 
-### Community 124 - "catalog/schemas.ts"
-Cohesion: 0.10
-Nodes (18): pack, paragraph(), fieldDefinitions, FieldDefinition, fieldKeySchema, fieldRowSchema, documentPackageSchema, documentTemplateSchema (+10 more)
+### Community 124 - "package-preview.test.tsx"
+Cohesion: 0.38
+Nodes (5): pack, paragraph(), fieldDefinitions, FieldDefinition, documentPackageSchema
 
 ### Community 125 - "deep-sky.ts"
 Cohesion: 0.11
@@ -761,21 +761,21 @@ Nodes (36): DeepSkyBackdrop(), bandDistance(), Cloud, clouds, createGalaxies(), 
 Cohesion: 0.10
 Nodes (18): Call-graph collapse, Candidate card, Cross-section (good for layered shallowness), Diagram patterns, Hand-built boxes-and-arrows (when Mermaid's layout fights you), Header, HTML Report Format, Mass diagram (good for "interface as wide as implementation") (+10 more)
 
-### Community 127 - "routes/works/index.ts"
-Cohesion: 0.08
-Nodes (42): ApiInput, AppOptions, ConnectionHttpOptions, imageHeaders(), imageIndex(), sourceFileHeaders(), DocumentHttpOptions, documentRoutes() (+34 more)
+### Community 127 - "document-deletion.test.ts"
+Cohesion: 0.11
+Nodes (12): createArtifactRegistry(), createDeletionStore(), createProcessingIo(), StorageWriteOutcomeUnknown, createDocumentDeletionWorkflow(), createDocumentOcrWorkflow(), delete(), get() (+4 more)
 
-### Community 128 - "startJobWorker"
-Cohesion: 0.08
-Nodes (25): analysisStepwiseSchema, minModelContextSchema, parseBackendEnv(), schema, parseWorkerConfig(), schema, backend, config (+17 more)
+### Community 128 - "start-worker.ts"
+Cohesion: 0.17
+Nodes (15): analysisStepwiseSchema, minModelContextSchema, parseBackendEnv(), schema, parseWorkerConfig(), schema, backend, config (+7 more)
 
 ### Community 129 - "AGENTS.md"
-Cohesion: 0.19
-Nodes (4): graphify, TypeScript 7 и программный API, Версии и совместимость инструментов, Database client generation
+Cohesion: 0.22
+Nodes (4): graphify, Бланки пакета банкротства, Публикация пакета, Database client generation
 
 ### Community 130 - "validate-package-description.ts"
-Cohesion: 0.23
-Nodes (18): publishPackages(), readPublishedPackages(), templateCatalogData(), canonicalJson(), contentHash(), docxBindings(), nonempty, parsePackagePublication() (+10 more)
+Cohesion: 0.32
+Nodes (14): conflict(), publishPackages(), readPublishedPackages(), templateCatalogData(), canonicalJson(), contentHash(), docxBindings(), nonempty (+6 more)
 
 ### Community 131 - "template.sh"
 Cohesion: 0.22
@@ -785,17 +785,17 @@ Nodes (18): ask(), ask_secret(), banner(), _clear(), _existing(), finish(), note
 Cohesion: 0.06
 Nodes (30): getWorkAgentHistory, actualPool, agents, apiBackend, availabilityCases, Command, commands, create() (+22 more)
 
-### Community 133 - "architecture.md"
-Cohesion: 0.12
-Nodes (9): Один модульный монолит с отдельными процессами, Рабочая область является границей владения данными, PostgreSQL хранит намерение обработки, очередь доставляет работу, Работы по шаблону и готовый агентский runtime, Работа по пакету документов, Постоянная сессия работы и отдельные потоки попыток, Выводы агента, продолжение анализа и форматы подстановки, Бланки пакета банкротства (+1 more)
+### Community 133 - "engineering/README.md"
+Cohesion: 0.19
+Nodes (6): Один модульный монолит с отдельными процессами, Рабочая область является границей владения данными, PostgreSQL хранит намерение обработки, очередь доставляет работу, packages/eslint-config, Как добавлять, Правила
 
 ### Community 134 - "Ask Matt"
 Cohesion: 0.12
 Nodes (14): Phase boundaries, Primary and secondary sources, The five options, The tree, These are judgement calls, Ask Matt, Codebase health, Context hygiene (+6 more)
 
-### Community 135 - "Agent skills"
-Cohesion: 0.40
-Nodes (5): Agent skills, Domain docs, Engineering, Issue tracker, Triage labels
+### Community 135 - "jobs/jobs.test.ts"
+Cohesion: 0.14
+Nodes (13): Agent skills, Domain docs, Engineering, Issue tracker, Triage labels, Локальная трассировка модели, События и серверный журнал, context (+5 more)
 
 ### Community 136 - "Diagnosing Bugs"
 Cohesion: 0.13
@@ -803,43 +803,43 @@ Nodes (14): Completion criterion: a tight loop that goes red, Diagnosing Bugs, M
 
 ### Community 137 - "ui/package.json"
 Cohesion: 0.06
-Nodes (34): dependencies, @base-ui/react, lucide-react, @shadcn/react, devDependencies, @anyko/typescript-config, react, @tanstack/react-form (+26 more)
+Nodes (33): dependencies, @base-ui/react, lucide-react, @shadcn/react, devDependencies, @anyko/typescript-config, react, @tanstack/react-form (+25 more)
 
 ### Community 138 - "Проверка тестов, написанных агентом"
 Cohesion: 0.40
 Nodes (5): Глубина проверки по риску, Как доказать способность обнаружить ошибку, Подсказки LLM, Проверка тестов, написанных агентом, Что reviewer устанавливает для каждого изменения
 
 ### Community 139 - "Process"
-Cohesion: 0.33
-Nodes (5): 1. Scope the procedure, 2. Map each stage's journey, 4. Verify and hand off, Process, Wizard
+Cohesion: 0.29
+Nodes (6): 1. Scope the procedure, 2. Map each stage's journey, 3. Author the wizard, 4. Verify and hand off, Process, Wizard
 
-### Community 140 - "arbitration-court.ts"
+### Community 140 - "render.ts"
 Cohesion: 0.16
-Nodes (14): addressKey(), addressMentionsTerritory(), cataloguePage, catalogueSchema, contactAddresses(), courtContactUrl(), CourtLookup, courtTerritorySchema (+6 more)
+Nodes (17): attribute(), Cell, cellLines(), fontSize(), padding(), paragraphFonts(), Part, positive() (+9 more)
 
 ### Community 141 - "api/commands.ts"
-Cohesion: 0.10
-Nodes (33): deletionBatches(), readDeletionImpacts(), RecognitionAction, requestBulkDeletion(), requestRetry(), runForDocuments(), useRecognitionAction(), useRetryDocument() (+25 more)
+Cohesion: 0.17
+Nodes (18): deletionBatches(), readDeletionImpacts(), RecognitionAction, requestBulkDeletion(), requestRetry(), runForDocuments(), useRecognitionAction(), useRetryDocument() (+10 more)
 
-### Community 142 - "bootstrap.mjs"
-Cohesion: 0.29
-Nodes (6): child, metadata, mineru, path, python, root
+### Community 142 - "diagnostic-worker.test.ts"
+Cohesion: 0.16
+Nodes (7): resultSchema, runDiagnostic(), envelope, State, logger, createQueueProbe(), bullmq
 
 ### Community 143 - "Test-Driven Development"
 Cohesion: 0.15
 Nodes (10): Designing for Mockability, When to Mock, Anti-patterns, Rules of the loop, Seams: where tests go, Test-Driven Development, What a good test is, Bad Tests (+2 more)
 
 ### Community 144 - "catalog-document-deletion.ts"
-Cohesion: 0.19
-Nodes (6): AffectedWork, deleteCatalogDocument(), DeletionPorts, ImpactPorts, impactToken(), readDeletionImpact()
+Cohesion: 0.17
+Nodes (8): FactEvidence, FactsPorts, AffectedWork, deleteCatalogDocument(), DeletionPorts, ImpactPorts, impactToken(), readDeletionImpact()
 
 ### Community 145 - "check-project.mjs"
-Cohesion: 0.14
-Nodes (15): apiCatalogIsCurrent(), anchorSources, architectureFiles, documents, errors, manifests, markdown, markdownFiles() (+7 more)
+Cohesion: 0.15
+Nodes (14): anchorSources, architectureFiles, documents, errors, manifests, markdown, markdownFiles(), packageManifests (+6 more)
 
-### Community 146 - "ref_zod"
-Cohesion: 0.06
-Nodes (44): AgentTimelineEntry, ChatDelta, ChatProgress, ChatProgressFeed, chatProgressSchema, ProgressRow, ChecklistSuggestion, checklistSuggestionSchema (+36 more)
+### Community 146 - "reconcile-obligations.ts"
+Cohesion: 0.29
+Nodes (15): automaticValue(), isKnownObligationType(), balanceDate(), Candidate, compatibleBreakdown(), containsObligations(), fillsObligationType(), hasUnknownObligationType() (+7 more)
 
 ### Community 147 - "Process"
 Cohesion: 0.15
@@ -857,9 +857,9 @@ Nodes (11): Context pointers, Information hierarchy, Leading words, Invocation, 
 Cohesion: 0.50
 Nodes (4): apps/api, Как добавлять, Правила, Устройство
 
-### Community 152 - "api/errors.ts"
-Cohesion: 0.10
-Nodes (27): Интерфейс, conflictSummary(), describeFactsSaveError(), factsSaveTexts, fieldsWord(), workCommandReasons, workCommandTexts, workRevisionConflictText (+19 more)
+### Community 152 - "client.ts"
+Cohesion: 0.16
+Nodes (14): HttpFetch, request(), requestApi(), requestApiFile(), RequestOptions, failWith(), httpErrorSchema, documentResponseSchema (+6 more)
 
 ### Community 154 - "session-gate.ts"
 Cohesion: 0.21
@@ -870,12 +870,12 @@ Cohesion: 0.20
 Nodes (9): Доставка проверенного выпуска, Запуск и критерии первого выпуска, Манифест и настройки VPS, Образы и ресурсы, Ограниченное чтение агентом, Первый выпуск Anyko в Dokploy, Повтор и отмена, Приёмка на реальном сервере (+1 more)
 
 ### Community 156 - "start.ts"
-Cohesion: 0.07
-Nodes (32): AccessOptions, buildAuth(), grantMembership(), provisionLocalAccess(), provisionProductionAccess(), provisionWorkspaceAccess(), DocumentParser, E2E_QUEUE_PREFIX (+24 more)
+Cohesion: 0.09
+Nodes (21): DocumentParser, E2E_QUEUE_PREFIX, parseE2eConfig(), schema, valid, agents, api, config (+13 more)
 
 ### Community 157 - "facts-draft.ts"
-Cohesion: 0.15
-Nodes (22): Candidate, CourtSource, applyRevision(), FactsDraft, FactsDraftEvent, FactsDraftTransition, FactsFormChange, FactsRevision (+14 more)
+Cohesion: 0.18
+Nodes (23): applyRevision(), draftForSave(), FactsDraftEvent, FactsDraftTransition, FactsFormChange, hasFactsDraftEdits(), rebaseFacts(), resolveEditConflict() (+15 more)
 
 ### Community 158 - "devDependencies"
 Cohesion: 0.40
@@ -885,25 +885,25 @@ Nodes (5): devDependencies, @anyko/typescript-config, @types/bun, typescript, @t
 Cohesion: 0.14
 Nodes (26): box_coordinates(), comparable_text(), continued_table_pages(), detect_image_boxes(), export_page_evidence(), markdown_row(), markdown_text(), match_scan_blocks() (+18 more)
 
-### Community 160 - "runtime/config.ts"
-Cohesion: 0.15
-Nodes (12): BackendConfigErrorCode, backendConfigSchema, encryptionKey, httpUrl, postgresUrl, redisUrl, createDeletionJournal(), deletionJournalConfig (+4 more)
+### Community 160 - "connection-settings.tsx"
+Cohesion: 0.23
+Nodes (9): ConnectionsPage(), connectionKeys, llmSettingsQueryOptions(), ConnectionReadOnly(), ConnectionSettings(), ReadOnlyField(), getLlmSettings, Input() (+1 more)
 
 ### Community 161 - "wayfinder/SKILL.md"
 Cohesion: 0.17
 Nodes (11): Chart the map, Fog of war, Invocation, Out of scope, Plan, don't do, Refer by name, The Map, The map body (+3 more)
 
 ### Community 162 - "web/ARCHITECTURE.md"
-Cohesion: 0.17
-Nodes (8): This is NOT the Next.js you know, apps/web, Устройство и правила, Anyko — материалы бренда, packages/ui, Как добавлять, Правила, Устройство
+Cohesion: 0.15
+Nodes (9): This is NOT the Next.js you know, apps/web, Интерфейс, Устройство и правила, Anyko — материалы бренда, packages/ui, Как добавлять, Правила (+1 more)
 
 ### Community 163 - "jobs/index.ts"
-Cohesion: 0.15
-Nodes (11): CommonDefinition, currentEnvelope, identity, JobDelivery, JobRegistry, RetryPolicy, RunDefinition, ScheduledDefinition (+3 more)
+Cohesion: 0.14
+Nodes (12): CommonDefinition, currentEnvelope, identity, JobDelivery, JobRegistry, RetryPolicy, RunDefinition, ScheduledDefinition (+4 more)
 
 ### Community 164 - "access.test.ts"
-Cohesion: 0.12
-Nodes (14): ADR-0008, ADR-0009, workspaceIdSchema, workspaceParams, getLlmSettings, revokeLlmSettings, saveLlmSettings, ADR-0009 (+6 more)
+Cohesion: 0.11
+Nodes (14): ADR-0008, ADR-0009, workspaceIdSchema, workspaceParams, revokeLlmSettings, saveLlmSettings, ADR-0009, llmSettingsInputSchema (+6 more)
 
 ### Community 165 - "connection-settings.test.tsx"
 Cohesion: 0.22
@@ -914,40 +914,44 @@ Cohesion: 0.22
 Nodes (8): Further Notes, Implementation Decisions, Out of Scope, Problem Statement, Process, Solution, Testing Decisions, User Stories
 
 ### Community 167 - "black-hole-renderer.ts"
-Cohesion: 0.28
-Nodes (4): DiskProjection, HoleFrame, createGalaxyRenderer(), createLensedSky()
+Cohesion: 0.14
+Nodes (13): DiskProjection, HoleFrame, paintBlackHole(), annulus(), disk(), drawSpacecraft(), project(), startBlackHole() (+5 more)
 
 ### Community 168 - "document-workspace.test.tsx"
-Cohesion: 0.17
-Nodes (13): manrope, metadata, onest, RootLayout(), Providers(), renderWorkspace(), FactsScreen(), renderFacts() (+5 more)
+Cohesion: 0.21
+Nodes (11): manrope, metadata, onest, RootLayout(), Providers(), renderWorkspace(), renderWorkList(), createQueryClient() (+3 more)
 
 ### Community 169 - "Triage"
-Cohesion: 0.22
-Nodes (9): Invocation, Needs-info template, Quick state override, Reference docs, Resuming a previous session, Roles, Show what needs attention, Triage (+1 more)
+Cohesion: 0.07
+Nodes (25): Bad agent brief, Behavioral, not procedural, Complete acceptance criteria, Durability over precision, Examples, Explicit scope boundaries, Good agent brief (bug), Good agent brief (enhancement) (+17 more)
 
-### Community 172 - "Principles"
-Cohesion: 0.29
-Nodes (8): Behavioral, not procedural, Complete acceptance criteria, Durability over precision, Explicit scope boundaries, Principles, paint(), schedule(), tick()
+### Community 170 - "smoke-windows-mineru.mjs"
+Cohesion: 0.14
+Nodes (8): components, env, metadata, python, pythonRelative, root, source, root
+
+### Community 172 - "Серверная часть"
+Cohesion: 0.25
+Nodes (8): GET(), Модуль, Ошибки, Подключение модели, Серверная часть, Структура, Тесты, Уровни и импорты
 
 ### Community 173 - "journeys.spec.ts"
-Cohesion: 0.29
-Nodes (4): @playwright/test, ObservedEventSource, required(), signIn()
+Cohesion: 0.40
+Nodes (3): ObservedEventSource, required(), signIn()
 
 ### Community 174 - "e2e/tsconfig.json"
 Cohesion: 0.50
 Nodes (3): extends, include, ../../packages/typescript-config/server.json
 
 ### Community 175 - "template-schema.ts"
-Cohesion: 0.15
-Nodes (12): columnKeySchema, valueTypeSchema, bindingKey, block, cell, document, paragraph, row (+4 more)
+Cohesion: 0.11
+Nodes (20): bytes, requireTemplate(), technicalBytes(), technicalDescription, technicalPackage, technicalTemplate, columnKeySchema, valueTypeSchema (+12 more)
 
 ### Community 176 - "work-list.test.tsx"
 Cohesion: 0.14
 Nodes (9): run(), view(), createdWorkView, existingWork, json(), packages, serveWorkList(), template (+1 more)
 
 ### Community 177 - "startJobWorker"
-Cohesion: 0.23
-Nodes (7): dispatchOutbox(), reconcileJobs(), deliverBeforeStartingConsumers(), JobRuntime, RunJob, WorkerQueue, workerQueues
+Cohesion: 0.22
+Nodes (10): dispatchOutbox(), reconcileJobs(), deliverBeforeStartingConsumers(), startJobWorker(), Задания, JobRuntime, parseJobEnvelope(), RunJob (+2 more)
 
 ### Community 178 - "ui/tsconfig.json"
 Cohesion: 0.29
@@ -970,24 +974,24 @@ Cohesion: 0.22
 Nodes (10): InvalidQuery, journal_command(), main(), parse_time(), project_event(), project_failure(), project_fields(), read_journal() (+2 more)
 
 ### Community 184 - "package-publication.test.ts"
-Cohesion: 0.23
-Nodes (10): publishRegisteredPackages(), db, pool, profiles, registered, assets, debtClaimProfile, packages (+2 more)
+Cohesion: 0.17
+Nodes (17): createProcessingProfiles(), profileIdentity(), registeredProfiles(), CatalogCommand, loadPublishedProcessingProfiles(), publishCatalog(), publishRegisteredPackages(), db (+9 more)
 
-### Community 185 - "paintBlackHole"
-Cohesion: 0.47
-Nodes (5): paintBlackHole(), annulus(), disk(), drawSpacecraft(), project()
+### Community 185 - "comparableText"
+Cohesion: 0.46
+Nodes (5): hasRussianPassportCitizenship(), russianPassportCitation(), passportSourceIds(), formatPreviousNames(), comparableText()
 
-### Community 186 - "startBlackHole"
-Cohesion: 0.53
-Nodes (4): startBlackHole(), paint(), tick(), visibility()
+### Community 186 - "facts-messages.ts"
+Cohesion: 0.52
+Nodes (4): conflictSummary(), describeFactsSaveError(), factsSaveTexts, fieldsWord()
 
 ### Community 187 - "llm/src/index.ts"
-Cohesion: 0.08
-Nodes (44): answer(), connectionSchema, createModelGateway(), LlmErrorCode, llmErrorMessages, modelSchema, ModelSelection, createLocalModelTrace() (+36 more)
+Cohesion: 0.07
+Nodes (43): answer(), connectionSchema, LlmErrorCode, llmErrorMessages, modelSchema, ModelSelection, createLocalModelTrace(), responseMetadata() (+35 more)
 
 ### Community 188 - "create-backend.ts"
-Cohesion: 0.06
-Nodes (43): createAgentsModule(), AuditContext, AuditEvent, AuditRecord, AuditTarget, ADR-0009, AuditCommands, AuditConnection (+35 more)
+Cohesion: 0.08
+Nodes (30): AuditContext, AuditEvent, AuditRecord, AuditTarget, ADR-0009, AuditCommands, AuditConnection, AuditWriter (+22 more)
 
 ### Community 189 - "stage-windows-web.mjs"
 Cohesion: 0.50
@@ -997,9 +1001,9 @@ Nodes (4): copyTree(), destination, links, within()
 Cohesion: 0.18
 Nodes (9): cyrillicMathMacros, schema, react-dom, react-markdown, rehype-katex, rehype-raw, rehype-sanitize, remark-gfm (+1 more)
 
-### Community 191 - "Заполнение заявления о банкротстве гражданина"
-Cohesion: 0.20
-Nodes (10): Заполнение заявления о банкротстве гражданина, Кредиторы и обязательства, Кто определяет состояние, Правила заполнения, Правила заполнения и открытые формулировки, Предлагаемая модель данных, Предлагаемый порядок реализации, Работа, семья, имущество и приложения (+2 more)
+### Community 191 - "0006-document-packages.md"
+Cohesion: 0.07
+Nodes (25): Работы по шаблону и готовый агентский runtime, Работа по пакету документов, Постоянная сессия работы и отдельные потоки попыток, Выводы агента, продолжение анализа и форматы подстановки, Контекст, Отвергнуто, Последствия, Профили обработки и описания пакетов (+17 more)
 
 ### Community 193 - "Sections"
 Cohesion: 0.33
@@ -1017,21 +1021,21 @@ Nodes (4): fixture_objects(), LinuxFixture, main(), seed()
 Cohesion: 0.27
 Nodes (4): PublishTest, branch_contents(), call(), promote()
 
-### Community 197 - "Runtime и диагностика"
-Cohesion: 0.40
-Nodes (5): Dokploy и доказательства, Runtime и диагностика, Конфигурация и жизненный цикл, Ответственность, Очередь
+### Community 197 - "Работы, модели и заполнение документа"
+Cohesion: 0.14
+Nodes (13): Dokploy и доказательства, Runtime и диагностика, Конфигурация и жизненный цикл, Ответственность, Очередь, Поток обновлений работы, Агентский контекст и данные, Владельцы и исполнение (+5 more)
 
 ### Community 198 - "ProcessorReview"
 Cohesion: 0.15
 Nodes (6): ProcessorReview, fake_parse(), sync_parse(), parse(), parse(), Result
 
 ### Community 199 - "Данные, доступ и фоновые задания"
-Cohesion: 0.22
-Nodes (9): member(), Владение и изоляция, Данные, доступ и фоновые задания, Доставка и исполнение, Отмена, удаление и аудит, Ревизии подключения модели, Реестр заданий и обслуживание, Снимки конфигурации и стоимость (+1 more)
+Cohesion: 0.18
+Nodes (11): member(), Владение и изоляция, Данные, доступ и фоновые задания, Доставка и исполнение, Единые таблицы запусков, Кто владеет данными, Отмена, удаление и аудит, Ревизии подключения модели (+3 more)
 
 ### Community 200 - "bfl-acceptance.test.ts"
-Cohesion: 0.09
-Nodes (17): Api, Candidate, delete(), digest(), Fixture, fixtureRoot, fixtures, fixtureSchema (+9 more)
+Cohesion: 0.08
+Nodes (19): createChatProgressFeed(), streamRows, Api, Candidate, delete(), digest(), Fixture, fixtureRoot (+11 more)
 
 ### Community 201 - "workspace-states.tsx"
 Cohesion: 0.22
@@ -1050,32 +1054,28 @@ Cohesion: 0.40
 Nodes (4): Локальная сверка, Приёмочный комплект БФЛ, Сверка с живым провайдером, Эталон заполнения для #87
 
 ### Community 215 - "job-scope.ts"
-Cohesion: 0.17
-Nodes (9): createJobProcessing(), JobRunReader, SavedJobRun, run, JobEnvelope, ExecutionScope, issueExecutionScope(), envelope (+1 more)
+Cohesion: 0.16
+Nodes (11): documentLockKey(), createJobProcessing(), JobRunReader, SavedJobRun, run, DocumentArtifacts, JobEnvelope, issueExecutionScope() (+3 more)
 
-### Community 216 - "AgentChatStore"
-Cohesion: 0.22
-Nodes (3): Поток обновлений работы, Полное удаление и восстановление, AgentChatStore
+### Community 216 - "edit-conflicts.tsx"
+Cohesion: 0.43
+Nodes (5): FactsForm, CurrentCandidateValue(), ConflictValue(), EditConflicts(), CandidateValue()
 
 ### Community 217 - "attachments.ts"
-Cohesion: 0.16
-Nodes (22): AttachmentSuggestion, attachmentSuggestions(), categories, copyKinds, Document, DocumentAttachment(), AttachmentReview(), Document (+14 more)
+Cohesion: 0.17
+Nodes (20): AttachmentSuggestion, attachmentSuggestions(), categories, copyKinds, Document, DocumentAttachment(), AttachmentReview(), Document (+12 more)
 
 ### Community 219 - "scripts"
 Cohesion: 0.33
 Nodes (6): scripts, build, dev, start, test, typecheck
-
-### Community 220 - "Единая агентская сессия от исходников до чата"
-Cohesion: 0.33
-Nodes (6): Единая агентская сессия от исходников до чата, Интерфейс сессии, Контекст, стоимость и время, Обращение по шагам, Переход и проверка, Попытки и фиксация
 
 ### Community 221 - "packages/document-values"
 Cohesion: 0.50
 Nodes (4): packages/document-values, Как добавлять, Правила, Устройство
 
 ### Community 223 - "ref_node_fs"
-Cohesion: 0.11
-Nodes (10): assetTypes, { existsSync, readdirSync }, knownModules, moduleEdges, webKnownFeatureViolations, output, downloads, output (+2 more)
+Cohesion: 0.09
+Nodes (14): { existsSync, readdirSync }, knownModules, moduleEdges, webKnownFeatureViolations, child, metadata, mineru, path (+6 more)
 
 ### Community 224 - "Устройство репозитория"
 Cohesion: 0.29
@@ -1094,40 +1094,44 @@ Cohesion: 0.33
 Nodes (6): Агентский слой продукта, Когда разделять дальше, Коммерческая модель, Направления развития Anyko, Расширения и точки подключения, Что закладывается в первую реализацию
 
 ### Community 229 - "callApi"
-Cohesion: 0.06
-Nodes (76): upload(), agentHistoryQuery(), agentHistoryRunKey(), analysisRunsQuery(), useRestoreField(), chatKey(), chatMessagesQuery(), useSendChatMessage() (+68 more)
+Cohesion: 0.09
+Nodes (52): agentHistoryQuery(), agentHistoryRunKey(), analysisRunsQuery(), useRestoreField(), chatKey(), chatMessagesQuery(), useSendChatMessage(), ChecklistContracts() (+44 more)
 
-### Community 230 - "build-windows-portable.mjs"
-Cohesion: 0.33
-Nodes (3): env, lock, root
+### Community 230 - "stage-windows-infrastructure.mjs"
+Cohesion: 0.40
+Nodes (3): downloads, output, sources
 
 ### Community 231 - "processor.py"
 Cohesion: 0.07
 Nodes (18): image_png(), media_entries(), prepare_docx(), replace_missing_visuals(), erase(), health(), log_parse(), parse() (+10 more)
 
 ### Community 233 - "ref_node_path"
-Cohesion: 0.16
-Nodes (7): config, bunTestPaths(), flagsWithValues, uncoveredBunTests(), links, marker, [target, link]
+Cohesion: 0.12
+Nodes (9): config, assetTypes, env, lock, root, bunTestPaths(), flagsWithValues, uncoveredBunTests() (+1 more)
 
 ### Community 234 - "Feature-based web и модульный backend с ports/adapters"
 Cohesion: 0.40
 Nodes (5): API и worker, Backend, Feature-based web и модульный backend с ports/adapters, Web, Последствия
 
-### Community 235 - "Профили обработки и описания пакетов"
-Cohesion: 0.40
-Nodes (5): Контекст, Отвергнуто, Последствия, Профили обработки и описания пакетов, Решение
-
-### Community 240 - "packages/logger"
+### Community 235 - "fieldNamed"
 Cohesion: 0.50
-Nodes (4): packages/logger, Как добавлять, Правила, Устройство
+Nodes (4): fieldNamed(), observations(), personName(), Подготовка следующей версии
+
+### Community 238 - "Каталог HTTP API"
+Cohesion: 0.50
+Nodes (4): catalog, connections, session, Каталог HTTP API
+
+### Community 240 - "packages/database"
+Cohesion: 0.50
+Nodes (4): packages/database, Как добавлять, Правила, Устройство
 
 ### Community 245 - ".render"
-Cohesion: 0.20
-Nodes (8): RenderBoundary, Фоновые задания, Задания, parseJobEnvelope(), Anyko, Запуск и диагностика, Локальная сборка для Windows, Разработка каркаса
+Cohesion: 0.25
+Nodes (6): RenderBoundary, Фоновые задания, Anyko, Запуск и диагностика, Локальная сборка для Windows, Разработка каркаса
 
 ### Community 246 - "http/route.ts"
-Cohesion: 0.10
-Nodes (28): BodyOf, checkedJson(), FileResult, idempotencyKeyOf(), inputCode(), isFileResult(), KeyedResponse, ParsedPart (+20 more)
+Cohesion: 0.08
+Nodes (35): BodyOf, checkedJson(), createRoute(), FileResult, idempotencyKeyOf(), inputCode(), isFileResult(), KeyedResponse (+27 more)
 
 ### Community 248 - "Восстановление выпуска Anyko"
 Cohesion: 0.40
@@ -1142,7 +1146,7 @@ Cohesion: 0.50
 Nodes (4): apps/worker, Как добавлять, Правила, Устройство
 
 ### Community 251 - "Issue tracker: GitHub"
-Cohesion: 0.50
+Cohesion: 0.33
 Nodes (4): Issue tracker: GitHub, Operations, Pull requests as a triage surface, Skill instructions
 
 ### Community 253 - "Работа агентов и независимая проверка"
@@ -1161,17 +1165,13 @@ Nodes (4): packages/backend, Как добавлять, Правила, Устр
 Cohesion: 0.50
 Nodes (4): packages/contracts, Как добавлять, Правила, Устройство
 
-### Community 257 - "packages/eslint-config"
-Cohesion: 0.67
-Nodes (3): packages/eslint-config, Как добавлять, Правила
-
 ### Community 258 - "packages/typescript-config"
 Cohesion: 0.67
 Nodes (3): packages/typescript-config, Как добавлять, Правила
 
 ### Community 261 - "next"
 Cohesion: 0.13
-Nodes (19): LogoLink(), LegacyRecognitionPage(), HomePage(), NoWorkspacePage(), SignInScreen(), SignInPage(), LegacyWorkPage(), SignOut() (+11 more)
+Nodes (20): LogoLink(), LegacyRecognitionPage(), HomePage(), NoWorkspacePage(), SignInScreen(), SignInPage(), LegacyWorkPage(), WorkspaceLayout() (+12 more)
 
 ## Knowledge Gaps
 - **157 isolated node(s):** `@anyko/backend`, `@anyko/contracts`, `@anyko/logger`, `zod`, `@anyko/typescript-config` (+152 more)
@@ -1181,8 +1181,8 @@ Nodes (19): LogoLink(), LegacyRecognitionPage(), HomePage(), NoWorkspacePage(), 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `HTTP` connect `common/index.ts` to `test_read_logs.py`, `Серверная часть`, `http/route.ts`, `routes/works/index.ts`?**
-  _High betweenness centrality (0.128) - this node is a cross-community bridge._
+- **Why does `HTTP` connect `common/index.ts` to `routes/documents/index.ts`, `test_read_logs.py`, `Серверная часть`, `http/route.ts`?**
+  _High betweenness centrality (0.127) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `WorkspaceScope` (e.g. with `Доверенный scope и права` and `Последствия`) actually correct?**
   _`WorkspaceScope` has 4 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `@anyko/backend`, `@anyko/contracts`, `@anyko/logger` to the rest of the system?**
@@ -1194,4 +1194,4 @@ _Questions this graph is uniquely positioned to answer:_
 - **Are the 11 inferred relationships involving `createBackend()` (e.g. with `Композиция процесса` and `Последствия`) actually correct?**
   _`createBackend()` has 11 INFERRED edges - model-reasoned connections that need verification._
 - **Should `package.json` be split into smaller, more focused modules?**
-  _Cohesion score 0.06060606060606061 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05714285714285714 - nodes in this community are weakly interconnected._

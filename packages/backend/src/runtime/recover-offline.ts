@@ -3,6 +3,7 @@ import type { Database } from '@anyko/database';
 import { sourceFormatFromKey } from '../modules/documents';
 import type { ProcessingModule } from '../modules/processing';
 import { prepareRestoredRuns } from '../modules/processing/infrastructure/restore-runs';
+import { holdRestoredUploadGroups } from '../modules/works/infrastructure/upload-groups';
 import { openTransaction } from '../platform/transactions';
 import type { createWorkDeletionApi } from '../workflows/work-maintenance';
 import type { ResolveWorkPackage } from '../workflows/work-package';
@@ -67,6 +68,8 @@ export function createOfflineRecovery(
       if (next >= remaining) throw new Error('RESTORE_ERASURE_PENDING');
       remaining = next;
     }
-    return result;
+    // A group pending in the snapshot could have started a paid analysis later.
+    const heldUploadGroups = await holdRestoredUploadGroups(db);
+    return { ...result, heldUploadGroups };
   };
 }

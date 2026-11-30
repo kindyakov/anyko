@@ -1,5 +1,25 @@
 import type { Database } from '@anyko/database';
 
+export async function holdRestoredUploadGroups(db: Database) {
+  return db.$transaction(async (tx) => {
+    const now = new Date();
+    const pending = { dispatchedAt: null };
+    await tx.workUploadGroup.updateMany({
+      where: { ...pending, closedAt: null },
+      data: { closedAt: now },
+    });
+    const groups = await tx.workUploadGroup.updateManyAndReturn({
+      where: pending,
+      data: { dispatchedAt: now },
+      select: { id: true, workspaceId: true, workId: true },
+    });
+    return groups.map(({ id, ...group }) => ({
+      ...group,
+      groupId: String(id),
+    }));
+  });
+}
+
 type Connection = Pick<Database, 'workUploadGroup' | 'workDocument'>;
 
 export function createUploadGroupsStore(db: Connection) {
