@@ -59,7 +59,7 @@ interface DeletionPorts extends ImpactPorts {
   recordDeletion(
     workspaceId: string,
     documentId: string,
-    actorId: string,
+    actorId: string | null,
   ): Promise<unknown>;
 }
 
@@ -88,7 +88,7 @@ export async function deleteCatalogDocument(
   ports: DeletionPorts,
   workspaceId: string,
   documentId: string,
-  actorId: string,
+  actorId: string | null,
   confirmation?: DocumentDeletionConfirmation,
 ) {
   // OCR publication and new attachments use the same source row lock.

@@ -23,6 +23,12 @@ x-backend: &backend
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Specify S3 access key}
   S3_SECRET_KEY: ${S3_SECRET_KEY:?Specify S3 secret key}
   LLM_CONFIG_ENCRYPTION_KEY: ${LLM_CONFIG_ENCRYPTION_KEY:?Specify the encryption key}
+x-recovery: &recovery
+  RECOVERY_INSTALLATION: ${RECOVERY_INSTALLATION:-}
+  RECOVERY_S3_ENDPOINT: ${RECOVERY_S3_ENDPOINT:-}
+  RECOVERY_S3_BUCKET: ${RECOVERY_S3_BUCKET:-}
+  RECOVERY_S3_ACCESS_KEY: ${RECOVERY_S3_ACCESS_KEY:-}
+  RECOVERY_S3_SECRET_KEY: ${RECOVERY_S3_SECRET_KEY:-}
 x-auth: &auth
   <<: *origin
   AUTH_SECRET: ${AUTH_SECRET:?Specify the auth secret}
@@ -119,7 +125,7 @@ services:
     <<: *runtime
     image: ${ANYKO_WORKER_IMAGE:?Specify immutable worker image}
     environment:
-      <<: *backend
+      <<: [*backend, *recovery]
       WORKER_HOST: 0.0.0.0
       WORKER_PORT: '3022'
       WORKER_QUEUES: ocr,llm,render,maintenance
@@ -146,7 +152,7 @@ services:
     <<: *runtime
     image: ${ANYKO_API_IMAGE:?Specify immutable API image}
     environment:
-      <<: [*backend, *auth]
+      <<: [*backend, *auth, *recovery]
       AUTH_BASE_URL: https://${ANYKO_DOMAIN:?Specify public HTTPS hostname}
       API_HOST: 0.0.0.0
       API_PORT: '3021'

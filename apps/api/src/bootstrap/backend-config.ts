@@ -3,6 +3,11 @@ import { z } from 'zod';
 const schema = z.object({
   DATABASE_URL: z.url(),
   DATABASE_LISTEN_URL: z.url().optional(),
+  RECOVERY_INSTALLATION: z.string().optional(),
+  RECOVERY_S3_ENDPOINT: z.string().optional(),
+  RECOVERY_S3_BUCKET: z.string().optional(),
+  RECOVERY_S3_ACCESS_KEY: z.string().optional(),
+  RECOVERY_S3_SECRET_KEY: z.string().optional(),
   S3_ENDPOINT: z.url(),
   S3_BUCKET: z.string().min(1),
   S3_ACCESS_KEY: z.string().min(1),
@@ -38,6 +43,15 @@ export function parseBackendEnv(env: unknown) {
       accessKeyId: value.S3_ACCESS_KEY,
       secretAccessKey: value.S3_SECRET_KEY,
     },
+    ...(value.RECOVERY_INSTALLATION && {
+      deletionJournal: {
+        installation: value.RECOVERY_INSTALLATION,
+        endpoint: value.RECOVERY_S3_ENDPOINT ?? '',
+        bucket: value.RECOVERY_S3_BUCKET ?? '',
+        accessKeyId: value.RECOVERY_S3_ACCESS_KEY ?? '',
+        secretAccessKey: value.RECOVERY_S3_SECRET_KEY ?? '',
+      },
+    }),
     works: {
       encryptionKey: value.LLM_CONFIG_ENCRYPTION_KEY,
       chatRedisUrl: value.REDIS_URL,

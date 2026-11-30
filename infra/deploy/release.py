@@ -23,6 +23,8 @@ SETTINGS = (
     'ANYKO_DOMAIN', 'TRAEFIK_NETWORK', 'TRAEFIK_CERT_RESOLVER',
     'POSTGRES_PASSWORD', 'S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY',
     'S3_SECRET_KEY', 'LLM_CONFIG_ENCRYPTION_KEY', 'AUTH_SECRET',
+    'RECOVERY_INSTALLATION', 'RECOVERY_S3_ENDPOINT', 'RECOVERY_S3_BUCKET',
+    'RECOVERY_S3_ACCESS_KEY', 'RECOVERY_S3_SECRET_KEY',
 )
 
 
@@ -141,6 +143,11 @@ def launch(args, release, images, digest, status_path, attempt, report):
 
     try:
         stage('preflight')
+        recovery = args.state_dir / 'recovery.json'
+        if recovery.exists():
+            receipt = json.loads(recovery.read_text(encoding='utf-8'))
+            if receipt.get('project') != args.project_name or receipt.get('outcome') != 'activated':
+                raise ValueError('release blocked by offline recovery receipt')
         for path in (args.env_file, args.bootstrap_env_file):
             if not path.is_file() or (os.name == 'posix' and path.stat().st_mode & 0o077):
                 raise ValueError('secret files must exist and be accessible only to the operator')

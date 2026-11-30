@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { deletionJournalConfig } from './deletion-journal';
+
 const postgresUrl = z
   .url()
   .refine((value) => /^postgres(ql)?:\/\//.test(value));
@@ -24,6 +26,7 @@ const backendConfigSchema = z
         secretAccessKey: z.string().min(1),
       })
       .strict(),
+    deletionJournal: deletionJournalConfig.optional(),
     works: z
       .object({ encryptionKey, chatRedisUrl: redisUrl.optional() })
       .strict(),

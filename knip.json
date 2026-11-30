@@ -27,6 +27,9 @@
       "ignore": ["generated/**"],
       "ignoreDependencies": ["@prisma/client", "@prisma/client-runtime-utils"]
     },
+    "apps/worker": {
+      "entry": ["src/bootstrap/recover.ts"]
+    },
     "apps/web": {
       "entry": ["src/**/*.test.{ts,tsx}"],
       "ignoreDependencies": ["happy-dom"]

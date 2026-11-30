@@ -104,6 +104,7 @@ import {
   validateBackendConfig,
 } from './config';
 import { createDatabaseEvents } from './database-events';
+import { createDeletionJournal } from './deletion-journal';
 import {
   createDocumentUnitOfWork,
   finishDocumentDeletion,
@@ -114,6 +115,7 @@ import {
   type ProcessingProfile,
 } from './processing-profiles';
 import { loadPublishedProcessingProfiles } from './publish-packages';
+import { createOfflineRecovery } from './recover-offline';
 import { createUnitOfWork } from './transactions';
 import {
   createResourceAwareIdempotencyStore,
@@ -177,6 +179,7 @@ export interface WorkerBackend {
   readonly role: 'worker';
   ready(): Promise<void>;
   readonly jobs: JobRuntime;
+  recoverOffline: ReturnType<typeof createOfflineRecovery>;
   stop(): Promise<void>;
 }
 
@@ -250,8 +253,11 @@ export function createBackend(
   };
   const storage = dependencies.storage ?? createS3Storage(validated.storage);
   const io = createProcessingIo(db, uuidV7);
+  const journal =
+    validated.deletionJournal &&
+    createDeletionJournal(validated.deletionJournal);
   const documents = createDocumentsModule({
-    store: createDocumentUnitOfWork(db, profiles.resolve),
+    store: createDocumentUnitOfWork(db, profiles.resolve, journal?.record),
     storage,
     artifacts: createArtifactRegistry(db),
     locks,
@@ -378,6 +384,7 @@ export function createBackend(
       };
       for (const handle of [...started].reverse())
         await attempt(() => handle.stop());
+      journal?.stop();
       if (chatProgress) chatProgress.close();
       if (databaseEvents) await attempt(() => databaseEvents.stop());
       if (listenPool) await attempt(() => listenPool.end());
@@ -387,6 +394,17 @@ export function createBackend(
       await attempt(() => pool.end());
       if (failures.length > 0) throw new Error('BACKEND_STOP_FAILED');
     })());
+
+  const workDeletion = createWorkDeletionApi({
+    works,
+    processing: processingFacade,
+    locks,
+    uow,
+    clock: systemClock,
+    audit,
+    ...(journal && { recordOffHost: journal.record }),
+    redactResponses: redactDeletedWorkResponses,
+  });
 
   if (auth && databaseEvents) {
     const access = createAccess({
@@ -435,15 +453,7 @@ export function createBackend(
           lockDocumentRevisions,
           redactWorkUploadResponses,
         }),
-        deletion: createWorkDeletionApi({
-          works,
-          processing: processingFacade,
-          locks,
-          uow,
-          clock: systemClock,
-          audit,
-          redactResponses: redactDeletedWorkResponses,
-        }),
+        deletion: workDeletion,
         review: createWorkReview(workflows),
         generation: createWorkGeneration({ ...workflows, clock: systemClock }),
         settings: { ...connections.queries, ...connections.commands },
@@ -551,6 +561,13 @@ export function createBackend(
     role: 'worker',
     ready,
     stop,
+    recoverOffline: createOfflineRecovery(db, {
+      workDeletion,
+      processing: processingFacade,
+      resolvePackage: profiles.resolve,
+      cleanupWorks,
+      deleteDocuments,
+    }),
     jobs: {
       registry,
       delivery: {
