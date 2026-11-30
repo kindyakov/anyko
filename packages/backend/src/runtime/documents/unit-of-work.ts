@@ -33,8 +33,8 @@ export function createDocumentUnitOfWork(
     stageSource: (key, workspaceId) => documents.stageSource(key, workspaceId),
     deletionImpact: (workspaceId, documentId) =>
       readCatalogDeletionImpact(db, workspaceId, documentId),
-    remove: (workspaceId, documentId, actorId, confirmation) =>
-      db.$transaction((tx) =>
+    async remove(workspaceId, documentId, actorId, confirmation) {
+      const accepted = await db.$transaction((tx) =>
         requestCatalogDeletion(
           tx,
           resolvePackage,
@@ -42,9 +42,11 @@ export function createDocumentUnitOfWork(
           documentId,
           actorId,
           confirmation,
-          recordDeletion,
         ),
-      ),
+      );
+      if (accepted) await recordDeletion?.('document', workspaceId, documentId);
+      return accepted;
+    },
     async register(input) {
       let documentId = input.id;
       try {

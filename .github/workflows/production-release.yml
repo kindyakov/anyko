@@ -64,6 +64,10 @@ jobs:
           ANYKO_RELEASE_CONTROL_TARGET: ${{ vars.ANYKO_RELEASE_CONTROL_TARGET }}
           ANYKO_RELEASE_KNOWN_HOSTS: ${{ vars.ANYKO_RELEASE_KNOWN_HOSTS }}
         run: |
+          token=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+          echo "::add-mask::$token"
+          echo "ANYKO_PUBLICATION_TOKEN=$token" >> "$GITHUB_ENV"
+          export ANYKO_PUBLICATION_TOKEN="$token"
           python3 -B control/infra/deploy/promote.py "$GITHUB_EVENT_PATH" source \
             "$RUNNER_TEMP/anyko-manifest.json" --begin-publication
       - name: Publish and resolve every image by digest

@@ -107,6 +107,7 @@ def main():
     parser.add_argument('--state-dir', type=Path, required=True)
     parser.add_argument('--project-name', default='anyko')
     parser.add_argument('--docker', default='docker')
+    parser.add_argument('--command-timeout', type=int, default=240)
     scopes = parser.add_subparsers(dest='scope', required=True)
     local = scopes.add_parser('local')
     remote = scopes.add_parser('ghcr')

@@ -125,6 +125,18 @@ class RegistryCleanupTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.directory = Path(temp.name)
         self.versions = {role: [] for role in ROLES}
+        self.source = self.directory / 'source'
+        self.source.mkdir()
+        subprocess.check_output(['git', 'init', '--initial-branch=master'], cwd=self.source)
+        self.revisions = {}
+        for revision in 'abcef89':
+            subprocess.check_output(
+                ['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test',
+                 'commit', '--allow-empty', '-m', revision], cwd=self.source,
+            )
+            self.revisions[revision] = subprocess.check_output(
+                ['git', 'rev-parse', 'HEAD'], cwd=self.source, text=True,
+            ).strip()
         self.documents = {}
         self.blobs = {}
         self.archive = {}
@@ -164,6 +176,7 @@ class RegistryCleanupTest(unittest.TestCase):
         self.release_args = [
             '--state-dir', str(self.directory), '--env-file', str(self.directory / 'env'),
             '--bootstrap-env-file', str(self.directory / 'bootstrap'),
+            '--source-repository', str(self.source),
         ]
         for name in ('env', 'bootstrap'):
             (self.directory / name).touch(mode=0o600)
@@ -218,7 +231,7 @@ class RegistryCleanupTest(unittest.TestCase):
                 'digest': self.versions[role][0]['name'],
             }
             images[role] = REPOSITORY + '/' + role + '@' + descriptor['digest']
-        return json.dumps({'sourceSha': sha * 40, 'images': images})
+        return json.dumps({'sourceSha': self.revisions[sha], 'images': images})
 
     def seed_archive(self):
         release = json.loads(self.backup)
@@ -249,6 +262,8 @@ class RegistryCleanupTest(unittest.TestCase):
         self.docker.chmod(0o700)
 
     def delivery(self, action, **fields):
+        if action in ('begin-publication', 'publication-finished', 'reserve-published'):
+            fields = {'publisher': '101-1', 'token': 'f' * 64, **fields}
         return run([sys.executable, '-B', str(RELEASE), 'delivery', *self.release_args, 'control'],
                    input=json.dumps({'action': action, 'attempt': self.attempt, **fields}))
 
@@ -261,6 +276,7 @@ class RegistryCleanupTest(unittest.TestCase):
         self.assertEqual(self.delivery('begin-publication').returncode, 0)
         blocked = run(self.command, env=self.env)
         self.assertIn('publication owns the image catalogue', blocked.stdout)
+        self.assertEqual(self.delivery('publication-finished').returncode, 0)
         reserved = self.delivery('reserve-published', manifest=self.active)
         self.assertEqual(reserved.returncode, 0, reserved.stderr)
         plan = self.plan()

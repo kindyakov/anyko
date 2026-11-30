@@ -9,7 +9,7 @@ import sys
 import tempfile
 from uuid import NAMESPACE_URL, uuid5
 
-from release import load_manifest
+from release import load_manifest, manifest_bytes, verified_compatibility
 
 
 REPOSITORY = 'kindyakov/anyko'
@@ -42,7 +42,7 @@ def eligible(path):
     }
 
 
-def publish(source, checkout, manifest_path, tag):
+def publish(source, checkout, manifest_path, tag, compatibility_proof=None):
     if not re.fullmatch(r'[0-9]+-[0-9]+', tag):
         raise ValueError('publication tag must identify a workflow run and run attempt')
     actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=checkout, text=True).strip()
@@ -70,11 +70,14 @@ def publish(source, checkout, manifest_path, tag):
             reference = f'{image}@{digest}'
             subprocess.run(['docker', 'buildx', 'imagetools', 'inspect', reference], check=True)
             images[component] = reference
-    data = json.dumps({
+    candidate = {
         'sourceSha': source, 'images': images,
         'infrastructure': {'postgres': '18.6', 'redis': '8.10.3'},
         'rollbackCompatibility': 'unverified',
-    }, indent=2).encode() + b'\n'
+    }
+    if compatibility_proof is not None:
+        candidate['rollbackCompatibility'] = verified_compatibility(candidate, compatibility_proof)
+    data = manifest_bytes(candidate)
     load_manifest(data)
     manifest_path.write_bytes(data)
 
@@ -88,12 +91,27 @@ def main():
     build.add_argument('checkout', type=Path)
     build.add_argument('manifest', type=Path)
     build.add_argument('tag')
+    build.add_argument('--compatibility-proof', type=Path)
+    approve = commands.add_parser('approve-compatibility')
+    approve.add_argument('candidate', type=Path)
+    approve.add_argument('proof', type=Path)
+    approve.add_argument('manifest', type=Path)
     args = parser.parse_args()
+    if args.action == 'approve-compatibility':
+        contents = args.candidate.read_bytes()
+        load_manifest(contents)
+        candidate = json.loads(contents)
+        if contents != manifest_bytes(candidate) or candidate['rollbackCompatibility'] != 'unverified':
+            raise ValueError('use the original complete unverified candidate manifest')
+        candidate['rollbackCompatibility'] = verified_compatibility(candidate, args.proof)
+        with args.manifest.open('xb') as output:
+            output.write(manifest_bytes(candidate))
+        return
     selection = eligible(args.event)
     if args.action == 'eligible':
         print(json.dumps(selection))
     else:
-        publish(selection['sourceSha'], args.checkout, args.manifest, args.tag)
+        publish(selection['sourceSha'], args.checkout, args.manifest, args.tag, args.compatibility_proof)
 
 
 if __name__ == '__main__':

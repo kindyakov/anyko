@@ -31,7 +31,7 @@ KEY = '10' * 32
 
 class LinuxFixture(Project):
     def __init__(self, args, manifest, postgres):
-        self.args = SimpleNamespace(docker=args.docker)
+        self.args = SimpleNamespace(docker=args.docker, command_timeout=60)
         self.source, self.images, self.manifest_digest = load_manifest(manifest)
         self.pg = postgres
         self.prefix = ('exec', '-i', postgres)
@@ -41,7 +41,10 @@ class LinuxFixture(Project):
 
     def docker(self, *command, stdin=None, stdout=subprocess.PIPE, input_data=None):
         return subprocess.run([self.args.docker, *command], stdin=stdin, stdout=stdout,
-                              input=input_data, check=True).stdout
+                              input=input_data, check=True, timeout=self.args.command_timeout).stdout
+
+    def unknown(self, stage):
+        raise RuntimeError(f'recovery fixture command outcome is unknown: {stage}')
 
     def compose(self, *command, **kwargs):
         if command[0] == 'exec':

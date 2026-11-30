@@ -14,6 +14,8 @@ import { correlationId, diagnoseFailure } from '@anyko/logger';
 import { dispatchOutbox } from '../loops/dispatcher';
 import { reconcileJobs } from '../loops/reconciler';
 
+import { sendRunJob } from './send-run-job';
+
 export async function startJobWorker(
   runtime: JobRuntime,
   options: {
@@ -50,13 +52,7 @@ export async function startJobWorker(
   ) => {
     const target = queues.get(queue);
     if (!target) throw new Error('QUEUE_NOT_REGISTERED');
-    await target.add(definition.name, data, {
-      jobId: id,
-      removeOnComplete: 100,
-      removeOnFail: 100,
-      attempts: definition.retry.attempts,
-      backoff: { type: 'exponential', delay: definition.retry.backoffMs },
-    });
+    await sendRunJob(target, definition, data, id);
   };
   const degrade = () => {
     healthy = false;

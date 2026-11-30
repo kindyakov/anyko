@@ -361,6 +361,7 @@ export function createBackend(
   let stopping: Promise<void> | undefined;
   const ready = async () => {
     await storage.ready?.();
+    await journal?.ready();
     await db.$queryRaw`SELECT 1`;
     catalog ??= await loadPublishedProcessingProfiles(
       db,
@@ -495,24 +496,34 @@ export function createBackend(
       );
   };
   const processing = createDocumentProcessingStore(db, notifyWork);
-  const deleteDocuments = createDocumentDeletionWorkflow({
+  const documentErasure = {
     ...documentDeletions,
     resultKeys: processing.resultKeys,
     attemptIds: processing.attemptIds,
     eraseAttempt: parser.eraseAttempt.bind(parser),
-    eraseThread: (id) => work.agents.model.eraseThread(id),
-    finish: (workspaceId, documentId, keys, threadIds) =>
-      finishDocumentDeletion(db, workspaceId, documentId, keys, threadIds),
+    eraseThread: (id: string) => work.agents.model.eraseThread(id),
+    finish: (
+      workspaceId: string,
+      documentId: string,
+      keys: string[],
+      threadIds: string[],
+    ) => finishDocumentDeletion(db, workspaceId, documentId, keys, threadIds),
     locks,
     storage,
     logger,
+  };
+  const offHost = journal ? { recordOffHost: journal.record } : {};
+  const deleteDocuments = createDocumentDeletionWorkflow({
+    ...documentErasure,
+    ...offHost,
   });
   const ocrTimeoutMs = worker.mineru.timeoutMs + 60000;
   const jobProcessing = createJobProcessing(createJobRunReader(db));
-  const cleanupWorks = createWorkCleanup(work, {
+  const workErasure = {
     clock: systemClock,
     sourcesDeleted: documentDeletions.completed,
-  });
+  };
+  const cleanupWorks = createWorkCleanup(work, { ...workErasure, ...offHost });
   const cleanupRetiredCatalog = createRetiredCatalogCleanup(db);
   const advanceUploads = advanceUploadGroups(work);
   const registry = createJobRegistry({
@@ -565,8 +576,9 @@ export function createBackend(
       workDeletion,
       processing: processingFacade,
       resolvePackage: profiles.resolve,
-      cleanupWorks,
-      deleteDocuments,
+      // Replay and derived erasures consume the already verified journal.
+      cleanupWorks: createWorkCleanup(work, workErasure),
+      deleteDocuments: createDocumentDeletionWorkflow(documentErasure),
     }),
     jobs: {
       registry,

@@ -126,7 +126,8 @@ packages/backend/
 проверяемое исключение для тестов, не расширение прав production-кода.
 
 Импорт `backend/runtime` разрешён только в `bootstrap/start-api.ts`,
-`bootstrap/start-worker.ts` и `worker/src/cli/diagnostic.ts`. Даже соседний
+`bootstrap/start-worker.ts`, операторской точке сборки offline recovery
+`worker/src/bootstrap/recover.ts` и `worker/src/cli/diagnostic.ts`. Даже соседний
 bootstrap/config не получает это исключение. Архитектурные fixtures проверяют
 разрешённые точки сборки и запрещённые HTTP/config импорты.
 Dependency-cruiser разрешает workspace-алиасы через `package.json exports`;

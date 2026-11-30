@@ -11,6 +11,7 @@ import {
   type WorkProcessingStore,
   workRunSchema,
 } from '../application/work-ports';
+import { restoreOutcomeUncertain } from '../domain/recovery-hold';
 
 import {
   activeAttempt,
@@ -65,6 +66,7 @@ export function createWorkProcessingStore(
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: {
           status: true,
+          errorCode: true,
           inputRevision: true,
           documentIds: true,
           automaticUpload: true,
@@ -72,6 +74,7 @@ export function createWorkProcessingStore(
       });
       if (
         !row ||
+        row.errorCode === restoreOutcomeUncertain ||
         row.inputRevision === null ||
         !['partial', 'failed', 'cancelled'].includes(row.status)
       )

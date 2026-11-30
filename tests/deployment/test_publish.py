@@ -38,7 +38,7 @@ class PublishTest(unittest.TestCase):
     def eligible(self):
         self.event.write_text(json.dumps(self.data), encoding='utf-8')
         return subprocess.run(
-            [sys.executable, str(PUBLISH), 'eligible', str(self.event)],
+            [sys.executable, '-B', str(PUBLISH), 'eligible', str(self.event)],
             capture_output=True, text=True, check=False,
         )
 
@@ -59,6 +59,42 @@ class PublishTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, '')
                 self.data['workflow_run'][key] = previous
+
+    def test_compatibility_approval_binds_both_manifests_and_keeps_infrastructure(self):
+        images = {
+            role: f'example.invalid/{role}@sha256:' + 'a' * 64
+            for role in ('api', 'worker', 'web', 'migrator', 'mineru', 'postgres', 'redis')
+        }
+        candidate = {
+            'sourceSha': SHA, 'images': images,
+            'infrastructure': {'postgres': '18.6', 'redis': '8.10.3'},
+            'rollbackCompatibility': 'unverified',
+        }
+        candidate_bytes = (json.dumps(candidate, indent=2) + '\n').encode()
+        self.manifest.write_bytes(candidate_bytes)
+        previous = json.dumps({'sourceSha': 'b' * 40, 'images': images})
+        proof = self.directory / 'proof.json'
+        proof.touch(mode=0o600)
+        approved = self.directory / 'approved.json'
+        command = [sys.executable, '-B', str(PUBLISH), 'approve-compatibility',
+                   str(self.manifest), str(proof), str(approved)]
+
+        def approval(digest, predecessor):
+            proof.write_text(json.dumps({'candidateManifestSha256': digest,
+                                         'previousManifest': predecessor, 'approval': 'fixture'}))
+            return subprocess.run(command, capture_output=True, text=True, check=False)
+
+        digest = sha256(candidate_bytes).hexdigest()
+        self.assertNotEqual(approval('0' * 64, previous).returncode, 0)
+        different = json.dumps({'sourceSha': 'b' * 40, 'images': {
+            **images, 'redis': 'example.invalid/redis@sha256:' + 'c' * 64,
+        }})
+        self.assertNotEqual(approval(digest, different).returncode, 0)
+        self.assertFalse(approved.exists())
+        result = approval(digest, previous)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(approved.read_bytes())['rollbackCompatibility'],
+                         {'verifiedAgainst': sha256(previous.encode()).hexdigest()})
 
     def git(self, *args, cwd=None):
         return subprocess.check_output(

@@ -15,7 +15,6 @@ import { createProcessingCommands } from '../../modules/processing/infrastructur
 import { createWorkProcessingStore } from '../../modules/processing/infrastructure/work-store';
 import { createCatalogWorkLinks } from '../../modules/works/infrastructure/catalog-sources';
 import { createWorkStore } from '../../modules/works/infrastructure/store';
-import type { RecordDeletion } from '../../platform/deletion-record';
 import { uuidV7 } from '../../platform/ids';
 import { openTransaction } from '../../platform/transactions';
 import {
@@ -74,7 +73,6 @@ export function requestCatalogDeletion(
   documentId: string,
   actorId: string | null,
   confirmation?: DocumentDeletionConfirmation,
-  recordOffHost?: RecordDeletion,
 ) {
   const documents = createDocumentCommands(tx);
   const links = createCatalogWorkLinks(tx);
@@ -106,10 +104,8 @@ export function requestCatalogDeletion(
     works: createWorkStore(tx),
     eraseSession: (workspaceId, workId) => sessions.erase(workspaceId, workId),
     threads,
-    async markDeleted(workspaceId, documentId, threadIds) {
-      await recordOffHost?.('document', workspaceId, documentId);
-      return documents.markDeleted(workspaceId, documentId, threadIds);
-    },
+    markDeleted: (workspaceId, documentId, threadIds) =>
+      documents.markDeleted(workspaceId, documentId, threadIds),
     cancelDocument: (workspaceId, documentId) =>
       commands.cancelDocument(workspaceId, documentId),
     redactResponses: (workspaceId: string, documentId: string) =>

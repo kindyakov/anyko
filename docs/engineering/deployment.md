@@ -54,21 +54,25 @@ digest каждого образа в реестре. Указанные digest 
 
 В `runtime.env` задайте:
 
-| Переменная                                 | Значение                                                                    |
-| ------------------------------------------ | --------------------------------------------------------------------------- |
-| `ANYKO_DOMAIN`                             | Публичное DNS-имя без схемы, порта и пути                                   |
-| `TRAEFIK_NETWORK`, `TRAEFIK_CERT_RESOLVER` | Сеть и TLS resolver Traefik, по умолчанию `dokploy-network` и `letsencrypt` |
-| `POSTGRES_PASSWORD`                        | Случайный пароль из не менее 24 URL-safe символов `A–Z a–z 0–9 . _ ~ -`     |
-| `AUTH_SECRET`                              | Случайный ключ Better Auth от 32 символов                                   |
-| `LLM_CONFIG_ENCRYPTION_KEY`                | 64 шестнадцатеричных символа                                                |
-| `S3_ENDPOINT`, `S3_BUCKET`                 | HTTPS endpoint S3-compatible провайдера и отдельный приватный рабочий бакет |
-| `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | Рабочие права приложения                                                    |
+| Переменная                                 | Значение                                                                      |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `ANYKO_DOMAIN`                             | Публичное DNS-имя без схемы, порта и пути                                     |
+| `TRAEFIK_NETWORK`, `TRAEFIK_CERT_RESOLVER` | Сеть и TLS resolver Traefik, по умолчанию `dokploy-network` и `letsencrypt`   |
+| `ANYKO_INGRESS_MIDDLEWARE`                 | Имя управляемой политики Traefik с provider, обязательное для обоих маршрутов |
+| `POSTGRES_PASSWORD`                        | Случайный пароль из не менее 24 URL-safe символов `A–Z a–z 0–9 . _ ~ -`       |
+| `AUTH_SECRET`                              | Случайный ключ Better Auth от 32 символов                                     |
+| `LLM_CONFIG_ENCRYPTION_KEY`                | 64 шестнадцатеричных символа                                                  |
+| `S3_ENDPOINT`, `S3_BUCKET`                 | HTTPS endpoint S3-compatible провайдера и отдельный приватный рабочий бакет   |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY`           | Рабочие права приложения                                                      |
 
 В рабочем S3-бакете версионирование никогда не включалось. Готовность
 проверяется с рабочими credentials через `GetBucketVersioning` и запись,
 чтение и удаление синтетического объекта в префиксе `_anyko-readiness/`.
 Те же credentials должны иметь объектные права для путей рабочих данных.
 Подготовьте отдельный бакет и отдельные права для резервного контура.
+Перед запуском подготовьте версионированный внешний журнал по
+[процедуре восстановления](recovery.md). API и worker проверяют
+версионирование и чтение журнала на старте.
 
 В отдельном `bootstrap.env` задайте `ANYKO_BOOTSTRAP_EMAIL` и
 `ANYKO_BOOTSTRAP_PASSWORD` (12–128 символов) в формате `KEY=value`.
@@ -76,6 +80,9 @@ digest каждого образа в реестре. Указанные digest 
 bootstrap и smoke. Команда bootstrap создаёт владельца и рабочую область
 `production`. Повтор с тем же email сохраняет пароль. При другой почте
 bootstrap сообщает ошибку. Публичный signup закрыт.
+Первое развёртывание и его продолжение выполняют bootstrap до подтверждения
+этого шага. Для следующих выпусков передайте актуальные учётные данные smoke
+через `--smoke-env-file`. Формат записи email и пароля тот же.
 
 ## Запуск и критерии первого выпуска
 
@@ -90,6 +97,8 @@ worker и MinerU остаются внутри Docker. PostgreSQL 18 и Redis и
 python3 infra/deploy/release.py /srv/anyko-release/manifest.json \
   --env-file /srv/anyko-release/runtime.env \
   --bootstrap-env-file /srv/anyko-release/bootstrap.env \
+  --source-repository /srv/anyko-release/source.git \
+  --ingress-command /usr/local/sbin/anyko-ingress \
   --state-dir /srv/anyko-release/state
 ```
 
@@ -102,6 +111,12 @@ HTTPS проверяет запрет публичной регистрации,
 переход Web в рабочую область, поток событий, загрузку растрового PDF,
 версию результата MinerU и ожидаемый текст. Smoke запрашивает удаление
 синтетического распознавания после успешной проверки.
+
+`--source-repository` указывает на доверенное зеркало с полной историей
+`master`. Обновляйте в нём `refs/heads/master` из защищённого upstream как
+часть процедуры допуска и используйте одинаковое зеркало для ручного CLI,
+listener и SSH control. Допуск нового SHA сверяет вершину и предка принятого
+выпуска. Уже начатое переключение продолжает тот же манифест по квитанции.
 
 Stdout и `state/status.json` содержат ID попытки, SHA, digest манифеста,
 проверенные версии, этап и результат. Повтор успешного манифеста возвращает
@@ -160,7 +175,7 @@ StandardOutput=null
 StandardError=journal
 SyslogIdentifier=anyko-production-release
 ExecStartPre=/usr/bin/install -d -o root -g 10001 -m 2710 /run/anyko-intake
-ExecStart=/usr/bin/python3 -B /opt/anyko/infra/deploy/release.py delivery --env-file /srv/anyko-release/runtime.env --bootstrap-env-file /srv/anyko-release/bootstrap.env --state-dir /srv/anyko-release/state --storage-dir /var/lib/docker --minimum-free-gib 20 serve /run/anyko-intake/intake.sock
+ExecStart=/usr/bin/python3 -B /opt/anyko/infra/deploy/release.py delivery --env-file /srv/anyko-release/runtime.env --bootstrap-env-file /srv/anyko-release/bootstrap.env --source-repository /srv/anyko-release/source.git --ingress-command /usr/local/sbin/anyko-ingress --state-dir /srv/anyko-release/state --storage-dir /var/lib/docker --minimum-free-gib 20 serve /run/anyko-intake/intake.sock
 Restart=on-failure
 ```
 
@@ -297,13 +312,44 @@ MANIFEST_SHA256`. Действия повторяемы, ограничены у
   дополнительно проверяет незавершённые прогоны, группы загрузок и условия
   согласованного снимка. Затем сохраняет и проверяет точку прежнего выпуска
   через резервное хранилище. `recoveryPoint` появляется до запуска мигратора.
-- `open` открывает доступ после успешного HTTPS smoke. При своём отказе
-  скрипт сохраняет закрытый доступ.
+- `state` возвращает JSON с полями `web` и `api`. Значения `technical`
+  подтверждают доступ только с выделенного внешнего источника и отказ
+  обычному внешнему клиенту. Значения `open` подтверждают публичный доступ.
+  Сверяйте действующие middleware и фактические внешние пробы обоих маршрутов.
+  До первого запуска эти маршруты подготавливаются на Traefik оператором.
+- `open` идемпотентно открывает обе записи после сохранения разрешения в
+  `accepted.json`. После сбоя исполнитель читает фактическое состояние обеих
+  записей до повтора действия. Для первого выпуска `open` разрешает только
+  отдельный операторский `delivery activate-first`.
 
 При сбое исполнитель сохраняет режим обслуживания и останавливает
 прикладные сервисы. Если процесс прерван, закрытие ingress обеспечивается
 постоянной настройкой площадки. Сверьте `status` и журнал, сохраните
 ограничение до решения о продолжении или отдельном восстановлении.
+
+При тайм-ауте Docker или PostgreSQL состояние `external-command.json`
+удерживает блокировку выпуска, восстановления и очистки после завершения
+локального клиента. Сверьте контейнер, daemon или сессию PostgreSQL и
+фактический результат указанной операции. Только после терминальной сверки
+передайте ID и digest из записи в локальный
+`delivery reconcile-external ATTEMPT DIGEST --terminal-evidence REF`.
+
+После публикации образов обычный CI завершает claim от имени конкретного
+run attempt и освобождает его, если SHA устарел. При прерванной или
+неопределённой публикации сохраняйте claim до проверки завершения
+указанного run attempt и его мутаций GHCR. После проверки вызовите
+`delivery abandon-publication ATTEMPT RUN_ID-RUN_ATTEMPT --terminal-evidence REF`.
+
+Оператор может передать `publish --compatibility-proof FILE` с закрытым JSON,
+содержащим `candidateManifestSha256` (digest байтов полного манифеста со
+значением `unverified`), `previousManifest` (точные исходные байты прежнего
+манифеста в JSON-строке) и `approval` (ссылку на согласованную проверку).
+Для уже собранного кандидата используйте
+`publish.py approve-compatibility CANDIDATE PROOF MANIFEST`. Передайте тот же
+файл через `delivery --compatibility-proof PROOF` на хосте. Исполнитель сверяет
+согласование с кандидатом, принятым предшественником и digest PostgreSQL и Redis
+перед автоматическим откатом. Операторское восстановление точки выполняется
+отдельно по [процедуре восстановления](recovery.md).
 
 Для отчёта об очистке читайте под блокировкой проекта
 `accepted.json` (`project`, `current` и `previous`, исходные строки

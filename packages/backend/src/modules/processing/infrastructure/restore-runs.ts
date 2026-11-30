@@ -1,6 +1,7 @@
 import type { Database } from '@anyko/database';
 
 import { uuidV7 } from '../../../platform/ids';
+import { restoreOutcomeUncertain } from '../domain/recovery-hold';
 
 /** Restore from a snapshot whose subsequent execution history is unknown. */
 export async function prepareRestoredRuns(
@@ -40,7 +41,7 @@ export async function prepareRestoredRuns(
               leaseUntil: null,
               errorCode: deleted
                 ? 'RESTORE_RESOURCE_DELETED'
-                : 'RESTORE_OUTCOME_UNCERTAIN',
+                : restoreOutcomeUncertain,
             },
           });
           await tx.runOutbox.deleteMany({ where: { workspaceId, runId: id } });

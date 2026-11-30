@@ -4,18 +4,21 @@ import hashlib
 import json
 import os
 import re
+import selectors
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from delivery import atomic_json, project_lock
+from process import CommandOutcomeUnknown, client, run_client
 from release import (
     COMPOSE, ROLES, SETTINGS, accepted_releases, common_arguments, load_manifest, prepare_state,
-    verify_compose, verify_images,
+    operator_file_settings, private_file, record_external_unknown, verify_compose, verify_images,
 )
 
 ID = re.compile(r'[A-Za-z0-9_.-]{1,128}')
@@ -125,10 +128,11 @@ class Project:
     def __init__(self, args, manifest):
         self.source, self.images, self.manifest_digest = load_manifest(manifest)
         self.args = args
+        self.operation_id = str(uuid4())
         self.env = {key: value for key, value in os.environ.items() if key not in SETTINGS
                     and key not in ('COMPOSE_ENV_FILES', 'COMPOSE_PROFILES', 'COMPOSE_PROJECT_NAME')}
         self.env.update({f'ANYKO_{role.upper()}_IMAGE': image for role, image in self.images.items()})
-        self.env.update(ANYKO_RELEASE=self.source, ANYKO_BOOTSTRAP_ENV_FILE=str(args.bootstrap_env_file.resolve()))
+        self.env.update(ANYKO_RELEASE=self.source, **operator_file_settings(args))
         self.prefix = ('compose', '--project-name', args.project_name, '--file', str(COMPOSE),
                        '--env-file', str(args.env_file.resolve()), '--profile', 'operator')
         services = json.loads(self.compose('config', '--format', 'json'))['services']
@@ -139,20 +143,32 @@ class Project:
     def docker(self, *command, stdin=None, stdout=subprocess.PIPE, input_data=None):
         if input_data is not None:
             stdin = subprocess.PIPE
-        with subprocess.Popen([self.args.docker, *command], env=self.env, stdin=stdin,
-                              stdout=stdout, stderr=subprocess.PIPE,
-                              pass_fds=getattr(self.args, 'release_lock', ())) as process:
-            data, _ = process.communicate(input_data)
-            if process.returncode:
-                raise RuntimeError(f'Docker recovery command failed ({process.returncode})')
+        try:
+            code, data = run_client(
+                [self.args.docker, *command], self.args.command_timeout, env=self.env,
+                stdin=stdin, stdout=stdout, stderr=subprocess.PIPE, input_data=input_data,
+                pass_fds=getattr(self.args, 'release_lock', ()),
+            )
+        except CommandOutcomeUnknown:
+            self.unknown('recovery-docker')
+            raise
+        if code:
+            raise RuntimeError(f'Docker recovery command failed ({code})')
         return data
+
+    def unknown(self, stage):
+        if getattr(self.args, 'release_attempt', None) is None:
+            record_external_unknown(self.args, self.operation_id, self.manifest_digest, stage)
+            print(f'Unknown recovery operation {self.operation_id} ({self.manifest_digest})', file=sys.stderr)
 
     def compose(self, *command, **kwargs):
         return self.docker(*self.prefix, *command, **kwargs)
 
     def sql(self, query):
         return self.compose('exec', '-T', 'postgres', 'psql', '-X', '-U', 'anyko', '-d', 'anyko',
-                            '-v', 'ON_ERROR_STOP=1', '-At', input_data=query.encode())
+                            '-v', 'ON_ERROR_STOP=1', '-qAt',
+                            input_data=(f'SET statement_timeout = {self.args.command_timeout * 1000};\n'
+                                        + query).encode())
 
     def require_source_release(self):
         for role in ('api', 'web', 'worker'):
@@ -212,30 +228,54 @@ class Project:
         """Hold PostgreSQL write locks while the separate dump session reads."""
         query = br"""BEGIN;
 SET LOCAL lock_timeout = '5s';
-SET LOCAL idle_in_transaction_session_timeout = 0;
+SET LOCAL statement_timeout = '60s';
+SET LOCAL idle_in_transaction_session_timeout = '20min';
 SELECT format('LOCK TABLE %I.%I IN SHARE MODE;', schemaname, tablename)
 FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
 ORDER BY schemaname, tablename
 \gexec
 SELECT pg_backend_pid();
 """
-        with subprocess.Popen(self.fence_command(), env=self.env, stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                              pass_fds=getattr(self.args, 'release_lock', ())) as process:
-            process.stdin.write(query)
-            process.stdin.flush()
-            try:
-                pid = process.stdout.readline().strip()
+        try:
+            with client(self.fence_command(), env=self.env, stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                        pass_fds=getattr(self.args, 'release_lock', ())) as process:
+                process.stdin.write(query)
+                process.stdin.flush()
+                pid = self.fence_pid(process)
                 if not pid.isdigit():
                     raise ValueError('could not acquire PostgreSQL snapshot fence')
                 yield pid
                 # Read through the same connection to prove its transaction survived.
                 process.stdin.write(b'SELECT pg_backend_pid();\n')
                 process.stdin.flush()
-                if process.stdout.readline().strip() != pid:
+                if self.fence_pid(process) != pid:
                     raise ValueError('PostgreSQL snapshot fence was lost')
-            finally:
+                process.stdin.write(b'ROLLBACK;\n\\q\n')
                 process.stdin.close()
+                try:
+                    if process.wait(timeout=5):
+                        raise CommandOutcomeUnknown('PostgreSQL snapshot fence did not close cleanly')
+                except subprocess.TimeoutExpired as error:
+                    raise CommandOutcomeUnknown('PostgreSQL snapshot fence close exceeded its deadline') from error
+        except CommandOutcomeUnknown:
+            self.unknown('postgres-snapshot-fence')
+            raise
+
+    def fence_pid(self, process):
+        deadline = time.monotonic() + self.args.command_timeout
+        pid = bytearray()
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            while len(pid) < 16:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selector.select(remaining):
+                    raise CommandOutcomeUnknown('PostgreSQL snapshot fence exceeded its deadline')
+                char = os.read(process.stdout.fileno(), 1)
+                if not char or char == b'\n':
+                    return bytes(pid)
+                pid.extend(char)
+        raise ValueError('invalid PostgreSQL snapshot fence response')
 
     def dump(self, path):
         with path.open('wb') as output:
@@ -288,6 +328,9 @@ def capture_point(project, working, archive, installation, key_ref, secret_ref, 
     working.assert_working()
     if project.sql('SELECT count(*) FROM "ProcessingIo";').strip() != b'0':
         raise ValueError('checkpoint requires storage write outcomes to be reconciled')
+    if project.sql('SELECT (SELECT count(*) FROM "DocumentDeletion" WHERE "completedAt" IS NULL)'
+                   ' + (SELECT count(*) FROM "WorkDeletion" WHERE "completedAt" IS NULL);').strip() != b'0':
+        raise ValueError('checkpoint requires pending deletion intents to finish')
     journal = journal_records(installation, archive.journal(installation))
     rows = project.inventory()
     db = temp / 'database.dump'
@@ -435,9 +478,8 @@ def main():
         command.add_argument('--secrets-ref', required=True)
     args = parser.parse_args()
     prepare_state(args)
-    for path in (args.env_file, args.bootstrap_env_file, args.operator_storage_file):
-        if not path.is_file() or (os.name == 'posix' and path.stat().st_mode & 0o077):
-            raise ValueError('secret files must be private')
+    for path in (args.env_file, args.operator_storage_file):
+        private_file(path)
     manifest = args.manifest.read_bytes()
     with project_lock(args.state_dir) as lock, tempfile.TemporaryDirectory(dir=args.state_dir) as directory:
         args.release_lock = (lock,) if os.name == 'posix' else ()

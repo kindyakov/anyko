@@ -24,11 +24,12 @@ x-backend: &backend
   S3_SECRET_KEY: ${S3_SECRET_KEY:?Specify S3 secret key}
   LLM_CONFIG_ENCRYPTION_KEY: ${LLM_CONFIG_ENCRYPTION_KEY:?Specify the encryption key}
 x-recovery: &recovery
-  RECOVERY_INSTALLATION: ${RECOVERY_INSTALLATION:-}
-  RECOVERY_S3_ENDPOINT: ${RECOVERY_S3_ENDPOINT:-}
-  RECOVERY_S3_BUCKET: ${RECOVERY_S3_BUCKET:-}
-  RECOVERY_S3_ACCESS_KEY: ${RECOVERY_S3_ACCESS_KEY:-}
-  RECOVERY_S3_SECRET_KEY: ${RECOVERY_S3_SECRET_KEY:-}
+  ANYKO_RECOVERY_REQUIRED: 'true'
+  RECOVERY_INSTALLATION: ${RECOVERY_INSTALLATION:?Specify recovery installation}
+  RECOVERY_S3_ENDPOINT: ${RECOVERY_S3_ENDPOINT:?Specify off-host S3 endpoint}
+  RECOVERY_S3_BUCKET: ${RECOVERY_S3_BUCKET:?Specify off-host S3 bucket}
+  RECOVERY_S3_ACCESS_KEY: ${RECOVERY_S3_ACCESS_KEY:?Specify off-host S3 access key}
+  RECOVERY_S3_SECRET_KEY: ${RECOVERY_S3_SECRET_KEY:?Specify off-host S3 secret key}
 x-auth: &auth
   <<: *origin
   AUTH_SECRET: ${AUTH_SECRET:?Specify the auth secret}
@@ -111,7 +112,8 @@ services:
     profiles: [operator]
     networks: [private]
     env_file:
-      - path: ${ANYKO_BOOTSTRAP_ENV_FILE:?Specify the operator credential file}
+      - path: ${ANYKO_BOOTSTRAP_ENV_FILE:-/dev/null}
+        required: false
         format: raw
     environment:
       <<: [*auth, *database]
@@ -122,7 +124,8 @@ services:
     profiles: [operator]
     networks: [ingress]
     env_file:
-      - path: ${ANYKO_BOOTSTRAP_ENV_FILE:?Specify the operator credential file}
+      - path: ${ANYKO_SMOKE_ENV_FILE:-${ANYKO_BOOTSTRAP_ENV_FILE:-/dev/null}}
+        required: false
         format: raw
     environment:
       <<: *origin
@@ -190,6 +193,7 @@ services:
       - 'traefik.docker.network=${TRAEFIK_NETWORK:-dokploy-network}'
       - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.rule=Host(`${ANYKO_DOMAIN}`) && (Path(`/api`) || PathPrefix(`/api/`))'
       - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.priority=100'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.middlewares=${ANYKO_INGRESS_MIDDLEWARE:?Specify managed ingress policy}'
       - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.entrypoints=websecure'
       - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.tls=true'
       - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-letsencrypt}'
@@ -225,6 +229,7 @@ services:
       - 'traefik.docker.network=${TRAEFIK_NETWORK:-dokploy-network}'
       - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.rule=Host(`${ANYKO_DOMAIN}`)'
       - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.priority=10'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.middlewares=${ANYKO_INGRESS_MIDDLEWARE:?Specify managed ingress policy}'
       - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.entrypoints=websecure'
       - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.tls=true'
       - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-letsencrypt}'

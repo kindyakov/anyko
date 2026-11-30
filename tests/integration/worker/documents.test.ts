@@ -113,6 +113,40 @@ async function upload(
     },
   );
 }
+
+test('retry rejects held restored OCR and accepts an ordinary failed PDF', async () => {
+  const workspaceId = await workspace();
+  const scope = memberScope(workspaceId);
+  const held = await recognition.commands.upload(scope, {
+    bytes: Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    filename: 'held.png',
+    requestKey: crypto.randomUUID(),
+    correlationId: crypto.randomUUID(),
+  });
+  const failed = await upload(workspaceId);
+  for (const [document, errorCode] of [
+    [held, 'RESTORE_OUTCOME_UNCERTAIN'],
+    [failed, 'OCR_FIXTURE_FAILURE'],
+  ] as const)
+    await db.run.updateMany({
+      where: { workspaceId, documentId: document.id },
+      data: { status: 'failed', errorCode },
+    });
+  await expectRejected(
+    recognition.commands.retry(
+      scope,
+      brandDocumentId(held.id),
+      crypto.randomUUID(),
+    ),
+    'RETRY_CONFLICT',
+  );
+  const accepted = await recognition.commands.retry(
+    scope,
+    brandDocumentId(failed.id),
+    crypto.randomUUID(),
+  );
+  expect(accepted.status).toBe('queued');
+});
 async function waitFor(
   workspaceId: string,
   documentId: string,

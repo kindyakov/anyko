@@ -1,3 +1,6 @@
+import { addAbortSignal, Readable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+
 import {
   GetBucketVersioningCommand,
   GetObjectCommand,
@@ -22,6 +25,8 @@ export const deletionJournalConfig = z.object({
   bucket: z.string().min(1),
   accessKeyId: z.string().min(1),
   secretAccessKey: z.string().min(1),
+  casAttempts: z.number().int().min(1).max(10).default(5),
+  deadlineMs: z.number().int().min(100).max(10_000).default(3000),
 });
 
 const journal = z.object({
@@ -31,8 +36,9 @@ const journal = z.object({
 });
 
 export function createDeletionJournal(
-  config: z.infer<typeof deletionJournalConfig>,
+  input: z.input<typeof deletionJournalConfig>,
 ) {
+  const config = deletionJournalConfig.parse(input);
   const client = new S3Client({
     endpoint: config.endpoint,
     region: 'us-east-1',
@@ -47,10 +53,7 @@ export function createDeletionJournal(
     Key: `anyko-recovery/${config.installation}/deletions.json`,
   };
 
-  const record: RecordDeletion = async (type, workspaceId, targetId) => {
-    id.parse(workspaceId);
-    id.parse(targetId);
-    const abortSignal = AbortSignal.timeout(3000);
+  const verifyVersioning = async (abortSignal: AbortSignal) => {
     const versioning = await client.send(
       new GetBucketVersioningCommand({
         Bucket: config.bucket,
@@ -59,21 +62,35 @@ export function createDeletionJournal(
     );
     if (versioning.Status !== 'Enabled')
       throw new Error('DELETION_JOURNAL_VERSIONING_REQUIRED');
-    for (;;) {
-      const current = await client.send(new GetObjectCommand(location), {
-        abortSignal,
-      });
-      const state = journal.parse(
-        JSON.parse((await current.Body?.transformToString()) ?? ''),
-      );
-      if (
-        state.installation !== config.installation ||
-        !current.ETag ||
-        !current.VersionId ||
-        current.VersionId === 'null' ||
-        state.records.some(([sequence], index) => sequence !== index + 1)
-      )
-        throw new Error('DELETION_JOURNAL_COVERAGE_UNVERIFIED');
+  };
+  const read = async (abortSignal: AbortSignal) => {
+    const current = await client.send(new GetObjectCommand(location), {
+      abortSignal,
+    });
+    const body = current.Body;
+    if (body instanceof Readable) addAbortSignal(abortSignal, body);
+    const state = journal.parse(
+      JSON.parse((await body?.transformToString()) ?? ''),
+    );
+    abortSignal.throwIfAborted();
+    if (
+      state.installation !== config.installation ||
+      !current.ETag ||
+      !current.VersionId ||
+      current.VersionId === 'null' ||
+      state.records.some(([sequence], index) => sequence !== index + 1)
+    )
+      throw new Error('DELETION_JOURNAL_COVERAGE_UNVERIFIED');
+    return { state, etag: current.ETag };
+  };
+  const record: RecordDeletion = async (type, workspaceId, targetId) => {
+    id.parse(workspaceId);
+    id.parse(targetId);
+    const abortSignal = AbortSignal.timeout(config.deadlineMs);
+    await verifyVersioning(abortSignal);
+    for (let attempt = 1; attempt <= config.casAttempts; attempt++) {
+      abortSignal.throwIfAborted();
+      const { state, etag } = await read(abortSignal);
       if (
         state.records.some(
           ([, entryKind, workspace, target]) =>
@@ -93,7 +110,7 @@ export function createDeletionJournal(
         const written = await client.send(
           new PutObjectCommand({
             ...location,
-            IfMatch: current.ETag,
+            IfMatch: etag,
             Body: JSON.stringify(state),
             ContentType: 'application/json',
           }),
@@ -108,8 +125,23 @@ export function createDeletionJournal(
           ![409, 412].includes(error.$metadata.httpStatusCode ?? 0)
         )
           throw error;
+        if (attempt === config.casAttempts)
+          throw new Error('DELETION_JOURNAL_CONTENTION', { cause: error });
+        await delay(25 * 2 ** (attempt - 1), undefined, {
+          signal: abortSignal,
+        });
       }
     }
   };
-  return { record, stop: () => client.destroy() };
+  return {
+    record,
+    async ready() {
+      const signal = AbortSignal.timeout(config.deadlineMs);
+      await verifyVersioning(signal);
+      await read(signal);
+    },
+    stop: () => {
+      client.destroy();
+    },
+  };
 }

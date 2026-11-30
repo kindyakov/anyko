@@ -1,6 +1,7 @@
 """Durable release reservation and local intake for the Linux executor."""
 
 from contextlib import contextmanager
+from hashlib import sha256
 import json
 import os
 import re
@@ -13,6 +14,7 @@ import time
 
 ATTEMPT = re.compile(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}')
 DIGEST = re.compile(r'[a-f0-9]{64}')
+PUBLISHER = re.compile(r'[1-9][0-9]{0,19}-[1-9][0-9]{0,9}')
 MAX_MANIFEST = 8192
 MAX_SIGNAL = 512
 
@@ -22,7 +24,7 @@ class Busy(ValueError):
 
 
 @contextmanager
-def project_lock(directory, *, publication=None):
+def project_lock(directory, *, publication=None, external_reconciliation=False, activation=None):
     with (directory / 'delivery.lock').open('ab') as lock:
         try:
             if os.name == 'nt':
@@ -37,6 +39,13 @@ def project_lock(directory, *, publication=None):
             raise Busy('an earlier executor owns state/running')
         if (directory / 'registry-delete.json').exists():
             raise Busy('registry deletion outcome must be reconciled')
+        if (directory / 'external-command.json').exists() and not external_reconciliation:
+            raise Busy('external command outcome must be reconciled')
+        accepted = directory / 'accepted.json'
+        if accepted.exists():
+            gate = read_json(accepted).get('gate', {})
+            if gate.get('phase') == 'authorized' and gate['attempt'] != activation:
+                raise Busy('ingress activation must be reconciled')
         claim = directory / 'publication.json'
         if claim.exists():
             owner = read_json(claim)['attempt']
@@ -87,11 +96,12 @@ def validate_identity(attempt, digest):
 
 
 class Delivery:
-    def __init__(self, directory, project, load_manifest, execute):
+    def __init__(self, directory, project, load_manifest, execute, verify_source=None):
         self.directory = directory
         self.project = project
         self.load_manifest = load_manifest
         self.execute = execute
+        self.verify_source = verify_source
         self.ledger = directory / 'delivery.json'
 
     def read(self):
@@ -128,28 +138,74 @@ class Delivery:
             result = {**result, 'outcome': 'cancelled'}
         return {**result, 'pending': state['pending'] == record['attempt']}
 
-    def begin_publication(self, attempt):
+    def begin_publication(self, attempt, publisher, token):
         validate_identity(attempt, '0' * 64)
+        self.validate_publisher(publisher)
+        ownership = self.publisher_token(token)
         with project_lock(self.directory):
             state = self.read()
             if state['pending'] is not None or attempt in state['attempts']:
                 raise ValueError('publication requires a new attempt with no pending release')
-            atomic_json(self.directory / 'publication.json', {'attempt': attempt})
-        return {'publication': attempt}
+            path = self.directory / f'publication-{attempt}-{publisher}.json'
+            if path.exists():
+                raise ValueError('this publisher was fenced')
+            atomic_json(self.directory / 'publication.json', {
+                'attempt': attempt, 'publisher': publisher, 'phase': 'publishing',
+                'ownership': ownership,
+            })
+        return {'publication': attempt, 'publisher': publisher}
 
-    def reserve(self, attempt, contents, *, published=False):
+    @staticmethod
+    def validate_publisher(publisher):
+        if not isinstance(publisher, str) or not PUBLISHER.fullmatch(publisher):
+            raise ValueError('invalid publisher identity')
+
+    @staticmethod
+    def publisher_token(token):
+        if not isinstance(token, str) or not DIGEST.fullmatch(token):
+            raise ValueError('invalid publication token')
+        return sha256(token.encode()).hexdigest()
+
+    def publication(self, attempt, publisher, phase, *, token=None, evidence=None):
+        validate_identity(attempt, '0' * 64)
+        self.validate_publisher(publisher)
+        with project_lock(self.directory, publication=attempt):
+            path = self.directory / 'publication.json'
+            claim = read_json(path)
+            if (claim['attempt'], claim.get('publisher')) != (attempt, publisher):
+                raise ValueError('publication belongs to a different owner')
+            if evidence is None and claim.get('ownership') != self.publisher_token(token):
+                raise ValueError('invalid publication ownership')
+            if phase == 'finished':
+                atomic_json(path, {**claim, 'phase': phase})
+                return {'publication': attempt, 'publisher': publisher, 'phase': phase}
+            if claim['phase'] != 'finished' and not evidence:
+                raise ValueError('publication requires terminal publisher and registry evidence')
+            atomic_json(self.directory / f'publication-{attempt}-{publisher}.json', {
+                **claim, 'phase': 'abandoned', 'evidence': evidence,
+            })
+            path.unlink()
+            sync_directory(self.directory)
+            return {'publication': attempt, 'publisher': publisher, 'phase': 'abandoned'}
+
+    def reserve(self, attempt, contents, *, publisher=None, token=None):
         if len(contents) > MAX_MANIFEST:
             raise ValueError('manifest exceeds size limit')
         manifest = contents.decode('utf-8')
         source, _, digest = self.load_manifest(contents)
         validate_identity(attempt, digest)
-        with project_lock(self.directory, publication=attempt if published else None):
+        with project_lock(self.directory, publication=attempt if publisher else None):
             state = self.read()
             claim = self.directory / 'publication.json'
-            if published and not claim.exists():
-                raise ValueError('publication claim is missing')
+            if publisher:
+                self.validate_publisher(publisher)
+                owner = read_json(claim)
+                if (owner.get('publisher'), owner.get('phase'), owner.get('ownership')) != (
+                    publisher, 'finished', self.publisher_token(token),
+                ):
+                    raise ValueError('reservation requires the finished publication owner')
             if attempt in state['attempts']:
-                if published:
+                if publisher:
                     result = self.receipt(state, self.find(state, attempt, digest))
                     claim.unlink()
                     sync_directory(self.directory)
@@ -166,6 +222,7 @@ class Delivery:
                     raise ValueError('reconcile the legacy release before reserving a delivery')
                 if previous['manifestSha256'] == digest:
                     raise ValueError('this manifest was already accepted by the manual release')
+            self.verify_source(source)
             record = {
                 'attempt': attempt, 'sourceSha': source, 'manifestSha256': digest,
                 'project': self.project, 'intake': 'reserved', 'manifest': manifest,
@@ -173,9 +230,22 @@ class Delivery:
             state['attempts'][attempt] = record
             state['pending'] = attempt
             atomic_json(self.ledger, state)
-            if published:
+            if publisher:
                 claim.unlink()
                 sync_directory(self.directory)
+            return self.receipt(state, record)
+
+    def reconcile_publication(self, attempt, digest):
+        validate_identity(attempt, digest)
+        with project_lock(self.directory, publication=attempt):
+            state = self.read()
+            record = self.find(state, attempt, digest)
+            path = self.directory / 'publication.json'
+            claim = read_json(path)
+            if claim['attempt'] != attempt or claim['phase'] != 'finished':
+                raise ValueError('publication has no finished reservation to reconcile')
+            path.unlink()
+            sync_directory(self.directory)
             return self.receipt(state, record)
 
     def status(self, attempt, digest):
@@ -204,7 +274,7 @@ class Delivery:
             return result
 
     def run(self, attempt, digest, report, *, queued_only=False):
-        with project_lock(self.directory) as lock:
+        with project_lock(self.directory, activation=attempt) as lock:
             state = self.read()
             record = self.find(state, attempt, digest)
             result = self.receipt(state, record)
@@ -221,6 +291,8 @@ class Delivery:
             contents = record['manifest'].encode('utf-8')
             if self.load_manifest(contents)[2] != digest:
                 raise ValueError('stored manifest does not match reservation')
+            if not any(result.get(key) for key in ('switchStarted', 'maintenance')):
+                self.verify_source(record['sourceSha'])
             return self.execute(
                 contents, self.checkpoint(attempt), attempt, lock,
                 lambda status: report({**status, 'pending': True}),
@@ -261,14 +333,23 @@ class Delivery:
         if not isinstance(data, dict):
             raise ValueError('invalid control request')
         action = data.get('action')
-        if action == 'begin-publication' and set(data) == {'action', 'attempt'}:
-            return self.begin_publication(data['attempt'])
-        if action in ('reserve', 'reserve-published') and set(data) == {'action', 'attempt', 'manifest'}:
-            if isinstance(data['manifest'], str):
-                return self.reserve(data['attempt'], data['manifest'].encode('utf-8'),
-                                    published=action == 'reserve-published')
-        if action in ('status', 'manifest', 'reconcile') and set(data) == {'action', 'attempt', 'manifestSha256'}:
-            return getattr(self, action)(data['attempt'], data['manifestSha256'])
+        if set(data) == {'action', 'attempt', 'publisher', 'token'}:
+            if action == 'begin-publication':
+                return self.begin_publication(data['attempt'], data['publisher'], data['token'])
+            if action in ('publication-finished', 'abandon-publication'):
+                return self.publication(data['attempt'], data['publisher'],
+                                        'finished' if action == 'publication-finished' else 'abandoned',
+                                        token=data['token'])
+        if action == 'reserve' and set(data) == {'action', 'attempt', 'manifest'}:
+            return self.reserve(data['attempt'], data['manifest'].encode('utf-8'))
+        if action == 'reserve-published' and set(data) == {'action', 'attempt', 'manifest', 'publisher', 'token'}:
+            self.validate_publisher(data['publisher'])
+            return self.reserve(data['attempt'], data['manifest'].encode('utf-8'),
+                                publisher=data['publisher'], token=data['token'])
+        if action in ('status', 'manifest', 'reconcile', 'reconcile-publication') and set(data) == {
+            'action', 'attempt', 'manifestSha256',
+        }:
+            return getattr(self, action.replace('-', '_'))(data['attempt'], data['manifestSha256'])
         if action == 'lookup' and set(data) == {'action', 'attempt'}:
             validate_identity(data['attempt'], '0' * 64)
             state = self.read()
@@ -277,7 +358,10 @@ class Delivery:
                 result = self.receipt(state, record)
                 claim = self.directory / 'publication.json'
                 try:
-                    result['publicationClaim'] = read_json(claim)['attempt'] == data['attempt']
+                    owner = read_json(claim)
+                    if owner['attempt'] == data['attempt']:
+                        result['publicationClaim'] = True
+                        result['publisher'] = owner.get('publisher')
                 except FileNotFoundError:
                     pass
                 return result

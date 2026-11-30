@@ -5,6 +5,8 @@ import { type JobRuntime, type WorkerQueue } from '@anyko/backend/jobs';
 
 import { dispatchOutbox } from '../loops/dispatcher';
 
+import { sendRunJob } from './send-run-job';
+
 export async function deliverBeforeStartingConsumers(runtime: JobRuntime) {
   const connection = new Redis(runtime.redisUrl, {
     connectTimeout: 5000,
@@ -25,13 +27,7 @@ export async function deliverBeforeStartingConsumers(runtime: JobRuntime) {
             queue = new Queue(name, { connection });
             queues.set(name, queue);
           }
-          await queue.add(definition.name, data, {
-            jobId: id,
-            attempts: definition.retry.attempts,
-            backoff: { type: 'exponential', delay: definition.retry.backoffMs },
-            removeOnComplete: 100,
-            removeOnFail: 100,
-          });
+          await sendRunJob(queue, definition, data, id);
         },
       );
       total += delivered;

@@ -30,8 +30,8 @@ export function createWorkDeletionApi(deps: {
     actorId: string | null,
     correlationId?: string,
   ) {
-    return deps.locks.run(workLockKey(workspaceId, workId), () =>
-      deps.uow.run(async (tx) => {
+    return deps.locks.run(workLockKey(workspaceId, workId), async () => {
+      const result = await deps.uow.run(async (tx) => {
         const work = deps.works.in(tx);
         const existing = await work.internal.deletion(workspaceId, workId);
         if (existing)
@@ -46,8 +46,6 @@ export function createWorkDeletionApi(deps: {
         }
         const documents = await work.internal.documents(workspaceId, workId);
         await deps.processing.in(tx).internal.cancel(workspaceId, workId);
-        if (actorId !== null)
-          await deps.recordOffHost?.('work', workspaceId, workId);
         await work.internal.requestDeletion(
           workspaceId,
           workId,
@@ -69,8 +67,12 @@ export function createWorkDeletionApi(deps: {
         });
         await work.internal.event(workspaceId, workId, 'work.deleting');
         return { status: 'deleting' as const };
-      }),
-    );
+      });
+      // Only a committed deletion intent may be copied outside PostgreSQL.
+      if (actorId !== null && result.status === 'deleting')
+        await deps.recordOffHost?.('work', workspaceId, workId);
+      return result;
+    });
   }
 
   return {

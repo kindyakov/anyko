@@ -29,6 +29,8 @@ class Promotion:
         self.attempt = selection['attempt']
         self.source = selection['sourceSha']
         self.digest = None
+        self.publisher = os.environ.get('GITHUB_RUN_ID', '') + '-' + os.environ.get('GITHUB_RUN_ATTEMPT', '')
+        self.publication_owner = {'publisher': self.publisher, 'token': os.environ.get('ANYKO_PUBLICATION_TOKEN')}
         self.git_env = {
             **os.environ, 'GIT_TERMINAL_PROMPT': '0',
             'GIT_CONFIG_COUNT': '1',
@@ -106,11 +108,17 @@ class Promotion:
         existing = self.reservation()
         if existing:
             if existing[0].get('publicationClaim'):
-                self.control('reserve-published', manifest=existing[1].decode('utf-8'))
+                self.control('reconcile-publication', manifestSha256=self.digest)
             return existing
-        self.require_source_tip()
+        if published:
+            self.control('publication-finished', **self.publication_owner)
+        if self.tip(f'refs/heads/{SOURCE_BRANCH}') != self.source:
+            if published:
+                self.control('abandon-publication', **self.publication_owner)
+            raise ValueError('verified commit is no longer the source branch head')
         action = 'reserve-published' if published else 'reserve'
-        status = self.check_identity(self.control(action, manifest=manifest.decode('utf-8')))
+        owner = self.publication_owner if published else {}
+        status = self.check_identity(self.control(action, manifest=manifest.decode('utf-8'), **owner))
         return status, manifest
 
     def write_promotion(self, parent, manifest, signal):
@@ -159,7 +167,7 @@ class Promotion:
                 status = self.status()
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
                 status = None
-            if status and status['outcome'] in ('failed', 'cancelled', 'succeeded', 'rolled_back'):
+            if status and status['outcome'] in ('failed', 'cancelled', 'succeeded', 'rolled_back', 'unknown'):
                 return status
             if time.monotonic() >= deadline:
                 if status:
@@ -172,7 +180,7 @@ class Promotion:
         parent = self.tip(DEPLOYMENT_REF)
         status, manifest = self.reserve(manifest, published=published)
         print(json.dumps(status), flush=True)
-        if status['pending'] and status['outcome'] not in ('failed', 'cancelled', 'rolled_back'):
+        if status['pending'] and status['outcome'] not in ('failed', 'cancelled', 'rolled_back', 'unknown'):
             self.promote(parent, manifest)
             status = self.await_result(wait_seconds)
             print(json.dumps(status), flush=True)
@@ -201,7 +209,7 @@ def main():
         promotion = Promotion(args.checkout, eligible(args.event), Path(directory))
         if args.begin_publication:
             promotion.require_source_tip()
-            print(json.dumps(promotion.control('begin-publication')))
+            print(json.dumps(promotion.control('begin-publication', **promotion.publication_owner)))
             return 0
         if args.recover_only:
             existing = promotion.reservation()
