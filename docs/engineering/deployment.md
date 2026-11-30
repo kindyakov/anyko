@@ -112,9 +112,120 @@ Stdout и `state/status.json` содержат ID попытки, SHA, digest м
 перед снятием блокировки `state/running`. Используйте один каталог
 состояния для одного Compose-проекта.
 
-Исполнитель обслуживает первый выпуск. Автоматическое продвижение и
-восстановление выката оформляются отдельно. Для тестового HTTPS с собственной
-CA можно указать доверенный сертификат через `--ca-file`.
+Для тестового HTTPS с собственной CA можно указать доверенный сертификат
+через `--ca-file`. Доставка из CI использует тот же исполнитель в режиме
+зарезервированной попытки.
+
+## Доставка проверенного выпуска
+
+[Workflow выпуска](../../.github/workflows/production-release.yml) реагирует на
+успешное завершение `Scaffold CI` для `push` в `kindyakov/anyko:master`. Checkout
+и метки всех пяти образов используют `workflow_run.head_sha`. После публикации
+workflow сверяет доступность каждого digest в GHCR. Манифест включает два
+закреплённых образа инфраструктуры, их версии и `rollbackCompatibility:
+unverified`. Это значение требует отдельной проверки совместимости перед
+автоматическим откатом.
+
+Workflow резервирует выпуск на VPS через ограниченную SSH-команду и обновляет
+`deploy/production`. Продвижение требует исходный SHA в вершине `master` при
+первой резервации. В ветку входят только `manifest.json`, `signal.json`,
+`compose.yml` и `intake.py`. Commit добавляется к известной вершине. Если
+удалённая ветка успела сдвинуться, push останавливается. До сверки результата
+попытка удерживает единственный слот. Способ публикации образов и ветки
+описан в [документации GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
+
+Оператор настраивает выделенный credential публикации ветки, среду
+`production-release`, секреты `ANYKO_DEPLOY_PUSH_TOKEN` и
+`ANYKO_RELEASE_CONTROL_KEY`, переменные `ANYKO_RELEASE_CONTROL_TARGET`
+(`user@host`, порт 22) и `ANYKO_RELEASE_KNOWN_HOSTS` с закреплённым ключом
+сервера. Для записи пакетов используется `GITHUB_TOKEN`; выделенный
+credential ветки должен иметь право обновить защищённую `deploy/production`.
+Ограничьте запись ветки этим издателем. На VPS исполнитель использует свой
+credential чтения образов. После проверки конфигурации оператор может
+включить выпуск переменной репозитория `ANYKO_PRODUCTION_RELEASE_ENABLED=true`.
+
+Храните доверенный checkout исполнителя отдельно от каталогов Dokploy.
+Исполнитель и SSH-команда должны работать с одним Compose-проектом,
+каталогом состояния и конфигурацией. Для сервиса с правами Docker можно
+использовать следующий запуск под systemd. Группа с GID 10001 должна быть
+выделена для IPC, каталог принадлежит оператору и недоступен группе на запись.
+Пути хранилищ и минимум свободного места подберите по конфигурации Docker.
+
+```ini
+[Service]
+Type=simple
+User=root
+UMask=0077
+ExecStartPre=/usr/bin/install -d -o root -g 10001 -m 2710 /run/anyko-intake
+ExecStart=/usr/bin/python3 -B /opt/anyko/infra/deploy/release.py delivery --env-file /srv/anyko-release/runtime.env --bootstrap-env-file /srv/anyko-release/bootstrap.env --state-dir /srv/anyko-release/state --storage-dir /var/lib/docker --minimum-free-gib 20 serve /run/anyko-intake/intake.sock
+Restart=on-failure
+```
+
+Для отдельного SSH-ключа настройте `restrict,command="..."` на
+root-owned wrapper. Wrapper вызывает тот же `release.py delivery` с теми же
+фиксированными параметрами и действием `control`. Если ключ принадлежит
+непривилегированному пользователю, разрешите через sudo только вызов этого
+wrapper без аргументов. `control` читает ограниченный JSON из stdin и
+поддерживает резервацию, чтение статуса и сверку успешного результата.
+
+В Dokploy настройте отдельный Docker Compose с GitHub-источником
+`kindyakov/anyko`, веткой `deploy/production` и путём `./compose.yml`.
+Отключите создание env-файла, isolated deployment, домены и дополнительные
+mounts для входа. В поле команды после префикса `docker` задайте:
+
+```sh
+compose -p anyko-intake -f compose.yml run --rm -T --no-deps intake
+```
+
+Webhook должен отслеживать push только ветки продвижения. Используйте
+подписанный GitHub webhook Dokploy. Intake передаёт попытку и digest через
+Unix socket. Контейнер работает под UID 10001 с выключенной сетью и
+read-only mounts. IPC принимает только эти два поля, а исполнитель берёт
+содержимое манифеста из своей резервации. Успех Compose означает
+квитанцию доставки. Статус миграции, запуска и smoke сообщает исполнитель.
+Поведение команды проверено в изолированном Dokploy v0.31.4 на
+`linux/amd64`, образ
+`dokploy/dokploy@sha256:5598a24f115f6ace99e4632278761252f1c45f297645bcc9bf7393126b77f4a3`.
+Для изолированной проверки использован локальный Git-источник и webhook
+Compose с синтетическим событием push. Источник GitHub и провайдера Dokploy
+сверьте на целевом VPS перед включением автодоставки.
+[Документация настройки Compose](https://docs.dokploy.com/docs/core/docker-compose).
+
+### Повтор и отмена
+
+В командах ниже `anyko-release` обозначает локальный операторский wrapper
+над `release.py delivery` с фиксированными путями сервиса и без действия
+`control`. ID и digest берутся из workflow либо из `signal.json`.
+
+```sh
+anyko-release status "$ATTEMPT" "$MANIFEST_SHA256"
+anyko-release run "$ATTEMPT" "$MANIFEST_SHA256"
+anyko-release cancel "$ATTEMPT" "$MANIFEST_SHA256"
+anyko-release reconcile "$ATTEMPT" "$MANIFEST_SHA256"
+```
+
+- После таймаута сначала запросите `status`. Если сигнал потерян и попытка
+  `reserved`, повторите доставку того же webhook либо вызовите `run`. При
+  `queued` или активном `running` дождитесь результата исполнителя.
+- После успешной миграции повтор той же попытки пропускает мигратор.
+  При сбое или прерывании самой миграции исполнитель блокирует повтор до
+  операторской сверки схемы. При прерванном `running` сначала установите
+  состояние дочерних команд Docker и схему.
+- После `succeeded` workflow сверяет попытку и завершает резервацию. Если
+  workflow не получил ответ, повторный запуск того же workflow читает
+  прежнюю попытку и её манифест. Для отмены сначала убедитесь, что исполнение
+  остановлено и состояние зависимостей известно. Затем выполните `cancel`
+  и отдельно `reconcile`. Для прерванной попытки с последним статусом
+  `running` используйте `cancel --after-inspection` после сверки дочерних
+  Docker-команд и схемы. Запоздалый intake отклоняется. Сигнал старого
+  push может вызвать клонирование актуальной ветки и разбудить только её
+  уже зарезервированную попытку.
+- Для первого полностью ручного запуска остаётся интерфейс `release.py
+MANIFEST ...`. При переходе на доставку из CI, после успешного завершения
+  старой попытки, операторский запуск выполняется только через `delivery
+run`. В `state/delivery.json` хранятся резервации, а в
+  `state/<attempt>.json` — контрольные точки исполнения. Сохраняйте каталог
+  при переклонировании ветки и предоставляйте его только исполнителю.
 
 Поведенческая проверка исполнителя:
 

@@ -6,10 +6,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 from uuid import uuid4
+
+from delivery import Delivery, atomic_json, project_lock, serve
 
 
 ROLES = ('postgres', 'redis', 'mineru', 'migrator', 'worker', 'api', 'web')
@@ -23,11 +26,18 @@ SETTINGS = (
 )
 
 
-def load_manifest(path):
-    contents = path.read_bytes()
+def load_manifest(contents):
     manifest = json.loads(contents)
-    if not isinstance(manifest, dict) or set(manifest) != {'sourceSha', 'images'}:
+    base = {'sourceSha', 'images'}
+    if not isinstance(manifest, dict) or set(manifest) not in (
+        base, base | {'infrastructure', 'rollbackCompatibility'},
+    ):
         raise ValueError('manifest requires sourceSha and images')
+    if 'infrastructure' in manifest and (
+        manifest['infrastructure'] != {'postgres': '18.6', 'redis': '8.10.3'}
+        or manifest['rollbackCompatibility'] != 'unverified'
+    ):
+        raise ValueError('unsupported infrastructure or rollback compatibility')
     release = manifest['sourceSha']
     if not isinstance(release, str) or not re.fullmatch(r'[a-f0-9]{40}', release):
         raise ValueError('sourceSha must be a full lowercase Git SHA')
@@ -77,34 +87,30 @@ def verify_compose(services, images):
 
 
 def emit(status):
-    print(json.dumps(status, ensure_ascii=False), flush=True)
+    try:
+        print(json.dumps(status, ensure_ascii=False), flush=True)
+    except BrokenPipeError:
+        pass
 
 
-def save_status(path, status):
-    pending = path.with_suffix('.tmp')
-    with pending.open('w', encoding='utf-8') as stream:
-        json.dump(status, stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-    pending.replace(path)
-    emit(status)
+def launch(args, release, images, digest, status_path, attempt, report):
+    def save_status(status):
+        atomic_json(status_path, status)
+        report(status)
 
-
-def launch(args, release, images, digest):
-    status_path = args.state_dir / 'status.json'
     if status_path.exists():
         status = json.loads(status_path.read_text(encoding='utf-8'))
         if (status['manifestSha256'], status['project']) != (digest, args.project_name):
             raise ValueError('release state belongs to a different manifest or Compose project')
         if status['outcome'] == 'succeeded':
-            emit(status)
+            report(status)
             return 0
         if status['stage'] == 'migrate' and not status['migrated']:
-            emit(status)
+            report(status)
             raise ValueError('inspect migration outcome before resuming this attempt')
     else:
         status = {
-            'attempt': str(uuid4()), 'sourceSha': release, 'manifestSha256': digest,
+            'attempt': attempt, 'sourceSha': release, 'manifestSha256': digest,
             'project': args.project_name, 'migrated': False,
             'catalogPublished': False, 'versions': {},
         }
@@ -131,13 +137,16 @@ def launch(args, release, images, digest):
 
     def stage(name):
         status.update(stage=name, outcome='running')
-        save_status(status_path, status)
+        save_status(status)
 
     try:
         stage('preflight')
         for path in (args.env_file, args.bootstrap_env_file):
             if not path.is_file() or (os.name == 'posix' and path.stat().st_mode & 0o077):
                 raise ValueError('secret files must exist and be accessible only to the operator')
+        for path in args.storage_dir:
+            if shutil.disk_usage(path).free < args.minimum_free_gib * 1024**3:
+                raise ValueError('insufficient free space on image storage')
         verify_compose(json.loads(compose('config', '--format', 'json'))['services'], images)
         stage('pull')
         compose('pull', '--policy', 'missing', *ROLES)
@@ -157,13 +166,13 @@ def launch(args, release, images, digest):
             stage('migrate')
             one_shot('migrator')
             status['migrated'] = True
-            save_status(status_path, status)
+            save_status(status)
 
         if not status['catalogPublished']:
             stage('catalog')
             one_shot('migrator', 'bun', '/app/scripts/publish-packages.ts', '--adopt')
             status['catalogPublished'] = True
-            save_status(status_path, status)
+            save_status(status)
 
         stage('bootstrap')
         one_shot('bootstrap')
@@ -195,35 +204,92 @@ def launch(args, release, images, digest):
             status['smoke'] = {'processorVersion': version, 'ocrMarker': True}
     except (RuntimeError, OSError, ValueError) as error:
         status['outcome'] = 'failed'
-        save_status(status_path, status)
+        save_status(status)
         print(str(error), file=sys.stderr)
         return 1
     status['outcome'] = 'succeeded'
-    save_status(status_path, status)
+    save_status(status)
     return 0
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('manifest', type=Path)
+def common_arguments(parser):
     parser.add_argument('--env-file', type=Path, required=True)
     parser.add_argument('--bootstrap-env-file', type=Path, required=True)
     parser.add_argument('--state-dir', type=Path, required=True)
     parser.add_argument('--project-name', default='anyko')
     parser.add_argument('--ca-file', type=Path)
     parser.add_argument('--docker', default='docker')
-    args = parser.parse_args()
-    release, images, digest = load_manifest(args.manifest)
+    parser.add_argument('--storage-dir', action='append', default=[], type=Path)
+    parser.add_argument('--minimum-free-gib', type=int, default=20)
+
+
+def prepare_state(args):
+    if args.minimum_free_gib < 1:
+        raise ValueError('minimum free space must be positive')
     args.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    lock = args.state_dir / 'running'
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        raise ValueError('another release owns the state directory') from None
-    try:
-        return launch(args, release, images, digest)
-    finally:
-        lock.rmdir()
+    if os.name == 'posix':
+        stat = args.state_dir.stat()
+        if stat.st_uid != os.getuid() or stat.st_mode & 0o077:
+            raise ValueError('state directory must be private and owned by the executor')
+
+
+def delivery_main():
+    parser = argparse.ArgumentParser(description='Coordinate one pending release per Compose project')
+    common_arguments(parser)
+    commands = parser.add_subparsers(dest='action', required=True)
+    reserve = commands.add_parser('reserve')
+    reserve.add_argument('attempt')
+    reserve.add_argument('manifest', type=Path)
+    for action in ('status', 'manifest', 'run', 'cancel', 'reconcile'):
+        command = commands.add_parser(action)
+        command.add_argument('attempt')
+        command.add_argument('digest')
+        if action == 'cancel':
+            command.add_argument('--after-inspection', action='store_true')
+    commands.add_parser('serve').add_argument('socket', type=Path)
+    commands.add_parser('control')
+    args = parser.parse_args(sys.argv[2:])
+    prepare_state(args)
+
+    def execute(contents, path, attempt, report):
+        return launch(args, *load_manifest(contents), path, attempt, report)
+
+    delivery = Delivery(args.state_dir, args.project_name, load_manifest, execute)
+    if args.action == 'serve':
+        return serve(delivery, args.socket, emit)
+    if args.action == 'control':
+        emit(delivery.control(sys.stdin.buffer))
+        return 0
+    if args.action == 'reserve':
+        emit(delivery.reserve(args.attempt, args.manifest.read_bytes()))
+        return 0
+    if args.action == 'run':
+        return delivery.run(args.attempt, args.digest, emit)
+    if args.action == 'cancel':
+        emit(delivery.cancel(args.attempt, args.digest, args.after_inspection))
+        return 0
+    emit(getattr(delivery, args.action)(args.attempt, args.digest))
+    return 0
+
+
+def main():
+    if sys.argv[1:2] == ['delivery']:
+        return delivery_main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('manifest', type=Path)
+    common_arguments(parser)
+    args = parser.parse_args()
+    release, images, digest = load_manifest(args.manifest.read_bytes())
+    prepare_state(args)
+    with project_lock(args.state_dir):
+        if (args.state_dir / 'delivery.json').exists():
+            raise ValueError('use delivery run with the reserved attempt and digest')
+        legacy_lock = args.state_dir / 'running'
+        legacy_lock.mkdir()
+        try:
+            return launch(args, release, images, digest, args.state_dir / 'status.json', str(uuid4()), emit)
+        finally:
+            legacy_lock.rmdir()
 
 
 if __name__ == '__main__':

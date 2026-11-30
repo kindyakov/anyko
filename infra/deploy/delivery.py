@@ -1,0 +1,308 @@
+"""Durable release reservation and local intake for the Linux executor."""
+
+from contextlib import contextmanager
+import json
+import os
+import re
+import socket
+import sys
+import tempfile
+import threading
+import time
+
+
+ATTEMPT = re.compile(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}')
+DIGEST = re.compile(r'[a-f0-9]{64}')
+MAX_MANIFEST = 8192
+MAX_SIGNAL = 512
+
+
+class Busy(ValueError):
+    pass
+
+
+@contextmanager
+def project_lock(directory):
+    with (directory / 'delivery.lock').open('ab') as lock:
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise Busy('another release operation owns the project lock') from error
+        if (directory / 'running').exists():
+            raise Busy('an earlier executor owns state/running')
+        yield
+
+
+def sync_directory(path):
+    if os.name == 'posix':
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+
+
+def atomic_json(path, value):
+    with tempfile.NamedTemporaryFile(
+        mode='w', encoding='utf-8', dir=path.parent, delete=False,
+    ) as stream:
+        temporary = path.parent / os.path.basename(stream.name)
+        try:
+            json.dump(value, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        except BaseException:
+            stream.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        temporary.replace(path)
+        sync_directory(path.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+def validate_identity(attempt, digest):
+    if not isinstance(attempt, str) or not ATTEMPT.fullmatch(attempt):
+        raise ValueError('invalid attempt identifier')
+    if not isinstance(digest, str) or not DIGEST.fullmatch(digest):
+        raise ValueError('invalid manifest digest')
+
+
+class Delivery:
+    def __init__(self, directory, project, load_manifest, execute):
+        self.directory = directory
+        self.project = project
+        self.load_manifest = load_manifest
+        self.execute = execute
+        self.ledger = directory / 'delivery.json'
+
+    def read(self):
+        try:
+            state = read_json(self.ledger)
+        except FileNotFoundError:
+            return {'project': self.project, 'pending': None, 'attempts': {}}
+        if state['project'] != self.project:
+            raise ValueError('delivery state belongs to a different Compose project')
+        return state
+
+    def checkpoint(self, attempt):
+        return self.directory / f'{attempt}.json'
+
+    def find(self, state, attempt, digest):
+        validate_identity(attempt, digest)
+        record = state['attempts'].get(attempt)
+        if record is None or record['manifestSha256'] != digest:
+            raise ValueError('unknown attempt or manifest digest')
+        return record
+
+    def receipt(self, state, record):
+        identity = {
+            key: record[key] for key in ('attempt', 'sourceSha', 'manifestSha256', 'project')
+        }
+        path = self.checkpoint(record['attempt'])
+        try:
+            result = read_json(path)
+        except FileNotFoundError:
+            result = {**identity, 'stage': 'delivery', 'outcome': record['intake']}
+        if any(result[key] != value for key, value in identity.items()):
+            raise ValueError('release checkpoint does not match reservation')
+        if record['intake'] == 'cancelled':
+            result = {**result, 'outcome': 'cancelled'}
+        return {**result, 'pending': state['pending'] == record['attempt']}
+
+    def reserve(self, attempt, contents):
+        if len(contents) > MAX_MANIFEST:
+            raise ValueError('manifest exceeds size limit')
+        manifest = contents.decode('utf-8')
+        source, _, digest = self.load_manifest(contents)
+        validate_identity(attempt, digest)
+        with project_lock(self.directory):
+            state = self.read()
+            if attempt in state['attempts']:
+                return self.receipt(state, self.find(state, attempt, digest))
+            if state['pending'] is not None:
+                raise ValueError('a prior release is pending reconciliation')
+            if any(record['manifestSha256'] == digest for record in state['attempts'].values()):
+                raise ValueError('manifest is already bound to an earlier attempt')
+            legacy = self.directory / 'status.json'
+            if legacy.exists():
+                previous = read_json(legacy)
+                if previous['outcome'] != 'succeeded' or previous['project'] != self.project:
+                    raise ValueError('reconcile the legacy release before reserving a delivery')
+                if previous['manifestSha256'] == digest:
+                    raise ValueError('this manifest was already accepted by the manual release')
+            record = {
+                'attempt': attempt, 'sourceSha': source, 'manifestSha256': digest,
+                'project': self.project, 'intake': 'reserved', 'manifest': manifest,
+            }
+            state['attempts'][attempt] = record
+            state['pending'] = attempt
+            atomic_json(self.ledger, state)
+            return self.receipt(state, record)
+
+    def status(self, attempt, digest):
+        state = self.read()
+        return self.receipt(state, self.find(state, attempt, digest))
+
+    def manifest(self, attempt, digest):
+        record = self.find(self.read(), attempt, digest)
+        return {'manifest': record['manifest']}
+
+    def submit(self, attempt, digest):
+        try:
+            with project_lock(self.directory):
+                state = self.read()
+                record = self.find(state, attempt, digest)
+                if state['pending'] != attempt or record['intake'] == 'cancelled':
+                    raise ValueError('attempt is stale or cancelled')
+                if record['intake'] == 'reserved' and not self.checkpoint(attempt).exists():
+                    record['intake'] = 'queued'
+                    atomic_json(self.ledger, state)
+                return self.receipt(state, record)
+        except Busy:
+            result = self.status(attempt, digest)
+            if not result['pending'] or result['outcome'] in ('reserved', 'cancelled'):
+                raise
+            return result
+
+    def run(self, attempt, digest, report, *, queued_only=False):
+        with project_lock(self.directory):
+            state = self.read()
+            record = self.find(state, attempt, digest)
+            result = self.receipt(state, record)
+            if result['outcome'] == 'succeeded':
+                report(result)
+                return 0
+            if not result['pending'] or result['outcome'] == 'cancelled':
+                raise ValueError('attempt is stale or cancelled')
+            if queued_only and result['outcome'] != 'queued':
+                return 0
+            contents = record['manifest'].encode('utf-8')
+            if self.load_manifest(contents)[2] != digest:
+                raise ValueError('stored manifest does not match reservation')
+            return self.execute(
+                contents, self.checkpoint(attempt), attempt,
+                lambda status: report({**status, 'pending': True}),
+            )
+
+    def cancel(self, attempt, digest, after_inspection):
+        with project_lock(self.directory):
+            state = self.read()
+            record = self.find(state, attempt, digest)
+            result = self.receipt(state, record)
+            if result['outcome'] in ('cancelled', 'succeeded') or not result['pending']:
+                return result
+            if result['outcome'] == 'running' and not after_inspection:
+                raise ValueError('inspect the interrupted execution before cancelling')
+            record['intake'] = 'cancelled'
+            atomic_json(self.ledger, state)
+            return self.receipt(state, record)
+
+    def reconcile(self, attempt, digest):
+        with project_lock(self.directory):
+            state = self.read()
+            record = self.find(state, attempt, digest)
+            result = self.receipt(state, record)
+            if result['pending']:
+                if result['outcome'] not in ('succeeded', 'cancelled'):
+                    raise ValueError('attempt must succeed or be cancelled before reconciliation')
+                state['pending'] = None
+                atomic_json(self.ledger, state)
+            return self.receipt(state, record)
+
+    def control(self, stream):
+        request = stream.read(2 * MAX_MANIFEST + 1)
+        if len(request) > 2 * MAX_MANIFEST:
+            raise ValueError('control request exceeds size limit')
+        data = json.loads(request)
+        if not isinstance(data, dict):
+            raise ValueError('invalid control request')
+        action = data.get('action')
+        if action == 'reserve' and set(data) == {'action', 'attempt', 'manifest'}:
+            if isinstance(data['manifest'], str):
+                return self.reserve(data['attempt'], data['manifest'].encode('utf-8'))
+        if action in ('status', 'manifest', 'reconcile') and set(data) == {'action', 'attempt', 'manifestSha256'}:
+            return getattr(self, action)(data['attempt'], data['manifestSha256'])
+        if action == 'lookup' and set(data) == {'action', 'attempt'}:
+            validate_identity(data['attempt'], '0' * 64)
+            state = self.read()
+            record = state['attempts'].get(data['attempt'])
+            return self.receipt(state, record) if record else {'outcome': 'unknown'}
+        raise ValueError('invalid control request')
+
+
+def receive_signal(connection):
+    message = bytearray()
+    deadline = time.monotonic() + 3
+    while b'\n' not in message and len(message) <= MAX_SIGNAL:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('intake deadline expired')
+        connection.settimeout(remaining)
+        part = connection.recv(MAX_SIGNAL + 1 - len(message))
+        if not part:
+            break
+        message.extend(part)
+    if len(message) > MAX_SIGNAL or not message.endswith(b'\n'):
+        raise ValueError('invalid intake frame')
+    data = json.loads(message)
+    if not isinstance(data, dict) or set(data) != {'attempt', 'manifestSha256'}:
+        raise ValueError('invalid intake request')
+    return data['attempt'], data['manifestSha256']
+
+
+def receive_connections(delivery, listener):
+    while True:
+        connection, _ = listener.accept()
+        with connection:
+            try:
+                result = delivery.submit(*receive_signal(connection))
+                reply = {'received': True, 'attempt': result['attempt'], 'manifestSha256': result['manifestSha256']}
+            except (ValueError, OSError):
+                reply = {'received': False}
+            try:
+                connection.settimeout(1)
+                connection.sendall(json.dumps(reply).encode('utf-8') + b'\n')
+            except OSError:
+                continue
+
+
+def serve(delivery, path, report):
+    # A separate lock prevents a second listener from unlinking a live socket.
+    with project_lock(path.parent), socket.socket(socket.AF_UNIX) as listener:
+        if path.exists():
+            if not path.is_socket():
+                raise ValueError('intake path must be a Unix socket')
+            path.unlink()
+        listener.bind(str(path))
+        path.chmod(0o660)
+        listener.listen(8)
+        threading.Thread(target=receive_connections, args=(delivery, listener), daemon=True).start()
+        try:
+            while True:
+                state = delivery.read()
+                attempt = state['pending']
+                if attempt:
+                    record = state['attempts'][attempt]
+                    if delivery.receipt(state, record)['outcome'] == 'queued':
+                        try:
+                            delivery.run(
+                                attempt, record['manifestSha256'], report, queued_only=True,
+                            )
+                        except Busy:
+                            pass
+                        except ValueError as error:
+                            print(str(error), file=sys.stderr, flush=True)
+                time.sleep(0.25)
+        finally:
+            path.unlink(missing_ok=True)

@@ -1,0 +1,37 @@
+services:
+  intake:
+    image: python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    user: '10001:10001'
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    command:
+      [
+        'python',
+        '-I',
+        '-B',
+        '/input/intake.py',
+        '/input/signal.json',
+        '/ipc/intake.sock',
+      ]
+    volumes:
+      - type: bind
+        source: /run/anyko-intake
+        target: /ipc
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./intake.py
+        target: /input/intake.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./signal.json
+        target: /input/signal.json
+        read_only: true
+        bind:
+          create_host_path: false
