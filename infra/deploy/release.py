@@ -1,0 +1,234 @@
+"""Run the first Linux release from an operator-selected manifest."""
+
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from uuid import uuid4
+
+
+ROLES = ('postgres', 'redis', 'mineru', 'migrator', 'worker', 'api', 'web')
+IMAGE_REF = re.compile(r'[a-z0-9][a-z0-9./_:-]*@sha256:[a-f0-9]{64}')
+HOST = re.compile(r'https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?')
+COMPOSE = Path(__file__).resolve().parents[1] / 'compose/dokploy.yml'
+SETTINGS = (
+    'ANYKO_DOMAIN', 'TRAEFIK_NETWORK', 'TRAEFIK_CERT_RESOLVER',
+    'POSTGRES_PASSWORD', 'S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY',
+    'S3_SECRET_KEY', 'LLM_CONFIG_ENCRYPTION_KEY', 'AUTH_SECRET',
+)
+
+
+def load_manifest(path):
+    contents = path.read_bytes()
+    manifest = json.loads(contents)
+    if not isinstance(manifest, dict) or set(manifest) != {'sourceSha', 'images'}:
+        raise ValueError('manifest requires sourceSha and images')
+    release = manifest['sourceSha']
+    if not isinstance(release, str) or not re.fullmatch(r'[a-f0-9]{40}', release):
+        raise ValueError('sourceSha must be a full lowercase Git SHA')
+    images = manifest['images']
+    if not isinstance(images, dict) or set(images) != set(ROLES):
+        raise ValueError('manifest must contain the complete image set')
+    for role, image in images.items():
+        if not isinstance(image, str) or not IMAGE_REF.fullmatch(image):
+            raise ValueError(f'{role} must use an immutable digest')
+    return release, images, sha256(contents).hexdigest()
+
+
+def docker_command(args, env):
+    result = subprocess.run(
+        args, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, encoding='utf-8', errors='replace', check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(f'Docker command exited with status {result.returncode}')
+    return result.stdout.strip()
+
+
+def verify_images(docker, images, release):
+    for role, reference in images.items():
+        image, = json.loads(docker('image', 'inspect', reference))
+        if (image['Os'], image['Architecture']) != ('linux', 'amd64'):
+            raise ValueError(f'{role} requires a linux/amd64 image')
+        config = image['Config']
+        if role == 'postgres' and 'PG_MAJOR=18' not in (config.get('Env') or []):
+            raise ValueError('PostgreSQL image must be version 18')
+        if role in ('postgres', 'redis'):
+            continue
+        labels = config.get('Labels') or {}
+        if (labels.get('org.opencontainers.image.revision'), labels.get('io.anyko.component')) != (release, role):
+            raise ValueError(f'{role} image labels do not match the manifest')
+
+
+def verify_compose(services, images):
+    for role, image in images.items():
+        if services[role]['image'] != image:
+            raise ValueError(f'rendered {role} image does not match the manifest')
+    if not HOST.fullmatch(services['web']['environment']['APP_ORIGIN']):
+        raise ValueError('ANYKO_DOMAIN must be a lowercase DNS hostname')
+    password = services['postgres']['environment']['POSTGRES_PASSWORD']
+    if not re.fullmatch(r'[A-Za-z0-9._~-]{24,}', password):
+        raise ValueError('POSTGRES_PASSWORD requires at least 24 URL-safe characters')
+
+
+def emit(status):
+    print(json.dumps(status, ensure_ascii=False), flush=True)
+
+
+def save_status(path, status):
+    pending = path.with_suffix('.tmp')
+    with pending.open('w', encoding='utf-8') as stream:
+        json.dump(status, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    pending.replace(path)
+    emit(status)
+
+
+def launch(args, release, images, digest):
+    status_path = args.state_dir / 'status.json'
+    if status_path.exists():
+        status = json.loads(status_path.read_text(encoding='utf-8'))
+        if (status['manifestSha256'], status['project']) != (digest, args.project_name):
+            raise ValueError('release state belongs to a different manifest or Compose project')
+        if status['outcome'] == 'succeeded':
+            emit(status)
+            return 0
+        if status['stage'] == 'migrate' and not status['migrated']:
+            emit(status)
+            raise ValueError('inspect migration outcome before resuming this attempt')
+    else:
+        status = {
+            'attempt': str(uuid4()), 'sourceSha': release, 'manifestSha256': digest,
+            'project': args.project_name, 'migrated': False,
+            'catalogPublished': False, 'versions': {},
+        }
+
+    env = {key: value for key, value in os.environ.items() if key not in SETTINGS}
+    env.update({f'ANYKO_{role.upper()}_IMAGE': image for role, image in images.items()})
+    env.update(ANYKO_RELEASE=release, ANYKO_BOOTSTRAP_ENV_FILE=str(args.bootstrap_env_file.resolve()))
+    compose_args = (
+        'compose', '--project-name', args.project_name, '--file', str(COMPOSE),
+        '--env-file', str(args.env_file.resolve()), '--profile', 'operator',
+    )
+
+    def docker(*command):
+        return docker_command([args.docker, *command], env)
+
+    def compose(*command):
+        return docker(*compose_args, *command)
+
+    def up(*services):
+        compose('up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', '--pull', 'never', *services)
+
+    def one_shot(service, *command, options=()):
+        return compose('run', '-T', '--rm', '--no-deps', '--pull', 'never', *options, service, *command)
+
+    def stage(name):
+        status.update(stage=name, outcome='running')
+        save_status(status_path, status)
+
+    try:
+        stage('preflight')
+        for path in (args.env_file, args.bootstrap_env_file):
+            if not path.is_file() or (os.name == 'posix' and path.stat().st_mode & 0o077):
+                raise ValueError('secret files must exist and be accessible only to the operator')
+        verify_compose(json.loads(compose('config', '--format', 'json'))['services'], images)
+        stage('pull')
+        compose('pull', '--policy', 'missing', *ROLES)
+        verify_images(docker, images, release)
+        status['versions'] = {role: image for role, image in images.items()}
+
+        stage('dependencies')
+        up('postgres', 'redis', 'mineru')
+        status['versions'].update(
+            postgresRuntime=compose('exec', '-T', 'postgres', 'postgres', '--version'),
+            redisRuntime=compose('exec', '-T', 'redis', 'redis-server', '--version'),
+            mineruRuntime=compose('exec', '-T', 'mineru', 'python', '-c',
+                                  "from importlib.metadata import version; print(version('mineru'))"),
+        )
+
+        if not status['migrated']:
+            stage('migrate')
+            one_shot('migrator')
+            status['migrated'] = True
+            save_status(status_path, status)
+
+        if not status['catalogPublished']:
+            stage('catalog')
+            one_shot('migrator', 'bun', '/app/scripts/publish-packages.ts', '--adopt')
+            status['catalogPublished'] = True
+            save_status(status_path, status)
+
+        stage('bootstrap')
+        one_shot('bootstrap')
+        stage('worker')
+        up('worker')
+        stage('http')
+        up('api', 'web')
+        stage('smoke')
+        with tempfile.TemporaryDirectory(dir=args.state_dir.resolve()) as temporary:
+            fixture = Path(temporary) / 'smoke.pdf'
+            compose('cp', 'mineru:/app/work/mineru/smoke-basic.pdf', str(fixture))
+            fixture.chmod(0o644)
+            options = ['--volume', f'{fixture}:/smoke.pdf:ro']
+            if args.ca_file:
+                options += [
+                    '--volume', f'{args.ca_file.resolve()}:/release-ca.pem:ro',
+                    '--env', 'NODE_EXTRA_CA_CERTS=/release-ca.pem',
+                ]
+            smoke = json.loads(one_shot('smoke', options=options))
+            if not isinstance(smoke, dict):
+                raise ValueError('invalid HTTPS smoke result')
+            version = smoke.get('processorVersion')
+            sdk_version = status['versions']['mineruRuntime']
+            if (smoke.get('status') != 'succeeded' or smoke.get('ocrMarker') is not True
+                    or not isinstance(version, str)
+                    or not sdk_version
+                    or not version.startswith(f'mineru-{sdk_version}+')):
+                raise ValueError('HTTPS smoke did not confirm the running MinerU version')
+            status['smoke'] = {'processorVersion': version, 'ocrMarker': True}
+    except (RuntimeError, OSError, ValueError) as error:
+        status['outcome'] = 'failed'
+        save_status(status_path, status)
+        print(str(error), file=sys.stderr)
+        return 1
+    status['outcome'] = 'succeeded'
+    save_status(status_path, status)
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('manifest', type=Path)
+    parser.add_argument('--env-file', type=Path, required=True)
+    parser.add_argument('--bootstrap-env-file', type=Path, required=True)
+    parser.add_argument('--state-dir', type=Path, required=True)
+    parser.add_argument('--project-name', default='anyko')
+    parser.add_argument('--ca-file', type=Path)
+    parser.add_argument('--docker', default='docker')
+    args = parser.parse_args()
+    release, images, digest = load_manifest(args.manifest)
+    args.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = args.state_dir / 'running'
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise ValueError('another release owns the state directory') from None
+    try:
+        return launch(args, release, images, digest)
+    finally:
+        lock.rmdir()
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)

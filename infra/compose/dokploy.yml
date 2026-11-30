@@ -1,75 +1,51 @@
 name: anyko
-x-logging: &logging
-  driver: journald
-  options:
-    mode: non-blocking
-    max-buffer-size: '4m'
+x-log-options: &log-options
+  mode: non-blocking
+  max-buffer-size: '4m'
 x-runtime: &runtime
+  platform: linux/amd64
   restart: unless-stopped
   stop_grace_period: 40s
-  networks: [private]
   security_opt: ['no-new-privileges:true']
+x-origin: &origin
+  APP_ORIGIN: https://${ANYKO_DOMAIN:?Specify public HTTPS hostname}
+x-database: &database
+  DATABASE_URL: postgresql://anyko:${POSTGRES_PASSWORD:?Specify URL-safe PostgreSQL password}@postgres:5432/anyko
+x-backend: &backend
+  <<: *database
+  NODE_ENV: production
+  RELEASE: ${ANYKO_RELEASE:?Specify source SHA from release manifest}
+  DOCUMENTS_ENABLED: 'true'
+  WORKS_ENABLED: 'true'
+  REDIS_URL: redis://redis:6379
+  S3_ENDPOINT: ${S3_ENDPOINT:?Specify the working S3 endpoint}
+  S3_BUCKET: ${S3_BUCKET:?Specify the working S3 bucket}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Specify S3 access key}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?Specify S3 secret key}
+  LLM_CONFIG_ENCRYPTION_KEY: ${LLM_CONFIG_ENCRYPTION_KEY:?Specify the encryption key}
+x-auth: &auth
+  <<: *origin
+  AUTH_SECRET: ${AUTH_SECRET:?Specify the auth secret}
+
 services:
-  web:
+  postgres:
     <<: *runtime
-    image: ${ANYKO_WEB_IMAGE:?Specify immutable web image}
+    image: ${ANYKO_POSTGRES_IMAGE:?Specify immutable PostgreSQL image}
     environment:
-      NODE_ENV: production
-      API_ORIGIN: http://api:3021
-      APP_ORIGIN: ${APP_ORIGIN:?Specify public application origin}
-      RELEASE: ${ANYKO_RELEASE:?Specify release}
-      PORT: '3020'
-    expose: ['3020']
-    logging:
-      <<: *logging
-      options:
-        mode: non-blocking
-        max-buffer-size: '4m'
-        tag: anyko-production-web
-  api:
-    <<: *runtime
-    image: ${ANYKO_API_IMAGE:?Specify immutable API image}
-    environment:
-      NODE_ENV: production
-      API_HOST: 0.0.0.0
-      API_PORT: '3021'
-      REDIS_URL: redis://redis:6379
-      LOG_LEVEL: info
-      RELEASE: ${ANYKO_RELEASE:?Specify release}
-    expose: ['3021']
-    depends_on:
-      redis:
-        condition: service_healthy
-    logging:
-      <<: *logging
-      options:
-        mode: non-blocking
-        max-buffer-size: '4m'
-        tag: anyko-production-api
-  worker:
-    <<: *runtime
-    image: ${ANYKO_WORKER_IMAGE:?Specify immutable worker image}
-    environment:
-      NODE_ENV: production
-      WORKER_HOST: 0.0.0.0
-      WORKER_PORT: '3022'
-      WORKER_QUEUES: ${WORKER_QUEUES:-ocr,llm,render,maintenance}
-      REDIS_URL: redis://redis:6379
-      LOG_LEVEL: info
-      RELEASE: ${ANYKO_RELEASE:?Specify release}
-    expose: ['3022']
-    depends_on:
-      redis:
-        condition: service_healthy
-    logging:
-      <<: *logging
-      options:
-        mode: non-blocking
-        max-buffer-size: '4m'
-        tag: anyko-production-worker
+      POSTGRES_DB: anyko
+      POSTGRES_USER: anyko
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Specify URL-safe PostgreSQL password}
+    networks: [private]
+    volumes: ['postgres-data:/var/lib/postgresql']
+    healthcheck:
+      test:
+        ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'anyko', '-d', 'anyko']
+      interval: 5s
+      timeout: 3s
+      retries: 20
   redis:
     <<: *runtime
-    image: redis:8.10.3-alpine
+    image: ${ANYKO_REDIS_IMAGE:?Specify immutable Redis image}
     command:
       [
         'redis-server',
@@ -82,19 +58,172 @@ services:
         '--maxmemory-policy',
         'noeviction',
       ]
+    networks: [private]
     volumes: ['redis-data:/data']
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
-      timeout: 2s
-      retries: 10
+      timeout: 3s
+      retries: 20
     logging:
-      <<: *logging
+      driver: journald
       options:
-        mode: non-blocking
-        max-buffer-size: '4m'
+        <<: *log-options
         tag: anyko-production-redis
+  mineru:
+    <<: *runtime
+    image: ${ANYKO_MINERU_IMAGE:?Specify immutable MinerU image}
+    networks: [ocr]
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8020/v1/health', timeout=3))['mode'] == 'stateless-sdk'",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+  migrator:
+    platform: linux/amd64
+    image: ${ANYKO_MIGRATOR_IMAGE:?Specify immutable migrator image}
+    profiles: [operator]
+    networks: [private]
+    environment: *database
+  bootstrap:
+    platform: linux/amd64
+    image: ${ANYKO_MIGRATOR_IMAGE:?Specify immutable migrator image}
+    profiles: [operator]
+    networks: [private]
+    env_file:
+      - path: ${ANYKO_BOOTSTRAP_ENV_FILE:?Specify the operator credential file}
+        format: raw
+    environment:
+      <<: [*auth, *database]
+    command: ['bun', '/app/scripts/provision-production.ts']
+  smoke:
+    platform: linux/amd64
+    image: ${ANYKO_MIGRATOR_IMAGE:?Specify immutable migrator image}
+    profiles: [operator]
+    networks: [ingress]
+    env_file:
+      - path: ${ANYKO_BOOTSTRAP_ENV_FILE:?Specify the operator credential file}
+        format: raw
+    environment:
+      <<: *origin
+      ANYKO_PRODUCTION_SMOKE: 'true'
+    working_dir: /app
+    command: ['bun', '/app/scripts/smoke-document.ts', '/smoke.pdf']
+  worker:
+    <<: *runtime
+    image: ${ANYKO_WORKER_IMAGE:?Specify immutable worker image}
+    environment:
+      <<: *backend
+      WORKER_HOST: 0.0.0.0
+      WORKER_PORT: '3022'
+      WORKER_QUEUES: ocr,llm,render,maintenance
+      MINERU_BASE_URL: http://mineru:8020
+      MINERU_TIMEOUT_MS: '240000'
+    networks: [private, egress, ocr]
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'bun',
+          '-e',
+          "if (!(await fetch('http://127.0.0.1:3022/health/ready')).ok) process.exit(1)",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+    logging:
+      driver: journald
+      options:
+        <<: *log-options
+        tag: anyko-production-worker
+  api:
+    <<: *runtime
+    image: ${ANYKO_API_IMAGE:?Specify immutable API image}
+    environment:
+      <<: [*backend, *auth]
+      AUTH_BASE_URL: https://${ANYKO_DOMAIN:?Specify public HTTPS hostname}
+      API_HOST: 0.0.0.0
+      API_PORT: '3021'
+    networks:
+      private:
+        aliases: ['${COMPOSE_PROJECT_NAME}-api-private']
+      ingress: {}
+      egress: {}
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'bun',
+          '-e',
+          "if (!(await fetch('http://127.0.0.1:3021/health/ready')).ok) process.exit(1)",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+    logging:
+      driver: journald
+      options:
+        <<: *log-options
+        tag: anyko-production-api
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.docker.network=${TRAEFIK_NETWORK:-dokploy-network}'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.rule=Host(`${ANYKO_DOMAIN}`) && (Path(`/api`) || PathPrefix(`/api/`))'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.priority=100'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.entrypoints=websecure'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.tls=true'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-letsencrypt}'
+      - 'traefik.http.services.${COMPOSE_PROJECT_NAME}-api.loadbalancer.server.port=3021'
+  web:
+    <<: *runtime
+    image: ${ANYKO_WEB_IMAGE:?Specify immutable Web image}
+    environment:
+      <<: *origin
+      NODE_ENV: production
+      API_ORIGIN: http://${COMPOSE_PROJECT_NAME}-api-private:3021
+      RELEASE: ${ANYKO_RELEASE:?Specify source SHA from release manifest}
+      PORT: '3020'
+    networks: [private, ingress]
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'bun',
+          '-e',
+          "if (!(await fetch('http://127.0.0.1:3020/sign-in')).ok) process.exit(1)",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+    logging:
+      driver: journald
+      options:
+        <<: *log-options
+        tag: anyko-production-web
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.docker.network=${TRAEFIK_NETWORK:-dokploy-network}'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.rule=Host(`${ANYKO_DOMAIN}`)'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.priority=10'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.entrypoints=websecure'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.tls=true'
+      - 'traefik.http.routers.${COMPOSE_PROJECT_NAME}-web.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-letsencrypt}'
+      - 'traefik.http.services.${COMPOSE_PROJECT_NAME}-web.loadbalancer.server.port=3020'
 networks:
   private:
+    internal: true
+  ocr:
+    internal: true
+  egress:
+  ingress:
+    external: true
+    name: ${TRAEFIK_NETWORK:-dokploy-network}
 volumes:
+  postgres-data:
   redis-data:
