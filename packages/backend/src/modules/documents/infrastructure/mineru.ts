@@ -180,6 +180,7 @@ export function createMineruParser(options: {
       format: SourceFormat,
       attemptId: string,
       mode?: 'visual-inputs',
+      trace?: { correlationId: string; jobId: string },
     ): Promise<DocumentResult> {
       if (bytes.length < 5 || bytes.length > 20 * 1024 * 1024)
         throw new Error('MINERU_INPUT_TOO_LARGE');
@@ -191,7 +192,13 @@ export function createMineruParser(options: {
         const response = await fetch(url, {
           method: 'PUT',
           body: Uint8Array.from(bytes),
-          headers: { 'content-type': 'application/octet-stream' },
+          headers: {
+            'content-type': 'application/octet-stream',
+            ...(trace && {
+              'x-correlation-id': trace.correlationId,
+              'x-anyko-job-id': trace.jobId,
+            }),
+          },
           signal,
           redirect: 'error',
         });

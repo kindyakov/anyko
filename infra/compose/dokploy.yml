@@ -79,7 +79,15 @@ services:
   mineru:
     <<: *runtime
     image: ${ANYKO_MINERU_IMAGE:?Specify immutable MinerU image}
+    environment:
+      RELEASE: ${ANYKO_RELEASE:?Specify source SHA from release manifest}
+    command: ['python', 'serve.py']
     networks: [ocr]
+    logging:
+      driver: journald
+      options:
+        <<: *log-options
+        tag: anyko-production-mineru
     healthcheck:
       test:
         [

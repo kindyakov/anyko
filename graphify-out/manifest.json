@@ -234,9 +234,9 @@
     "semantic_hash": ""
   },
   "knip.json": {
-    "mtime": 1796041880.4996114,
-    "seen": 1796042107.968777,
-    "ast_hash": "782e9cccfa9fdeb8d0b19deb61fda209",
+    "mtime": 1796042243.589968,
+    "seen": 1796042277.632645,
+    "ast_hash": "5cf9eb30bd404c36f35b189ad6919213",
     "semantic_hash": ""
   },
   "package.json": {
@@ -522,21 +522,21 @@
     "semantic_hash": ""
   },
   "scripts/read-logs.py": {
-    "mtime": 1796040847.1523345,
-    "seen": 1796042107.9697526,
-    "ast_hash": "20a0c0f6ab5f60eb5c19e432347faa7d",
+    "mtime": 1796042243.591968,
+    "seen": 1796042277.6975787,
+    "ast_hash": "080d386dd98f0b8057bb7b604880b0cb",
     "semantic_hash": ""
   },
   "tests/diagnostics/test_read_logs.py": {
-    "mtime": 1796040847.1670792,
-    "seen": 1796042107.969811,
-    "ast_hash": "15c5e6cb7b03b8bf2ffb82c6273e480d",
+    "mtime": 1796042243.592969,
+    "seen": 1796042277.701113,
+    "ast_hash": "9a8ee06e40583ca7bff6e10d3629eb88",
     "semantic_hash": ""
   },
   "docs/engineering/deployment.md": {
-    "mtime": 1796040846.650069,
-    "seen": 1796042107.9702148,
-    "ast_hash": "842ee6ce82db7f49d0796bc2764734b8",
+    "mtime": 1796042243.5589654,
+    "seen": 1796042277.7224996,
+    "ast_hash": "60538ad9d23baaea2a29f87dbfcd3238",
     "semantic_hash": ""
   },
   "docs/engineering/runtime-foundation.md": {
@@ -546,9 +546,9 @@
     "semantic_hash": ""
   },
   "infra/compose/dokploy.yml": {
-    "mtime": 1796041330.328964,
-    "seen": 1796042107.9702437,
-    "ast_hash": "b5c450781a2f162bc186556f58bb68cb",
+    "mtime": 1796042243.5849636,
+    "seen": 1796042277.7247517,
+    "ast_hash": "5eb5470d738848101eddac54d25bdfe0",
     "semantic_hash": ""
   },
   "infra/compose/local.yml": {
@@ -624,9 +624,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/modules/documents/application/ports.ts": {
-    "mtime": 1796040846.4686854,
-    "seen": 1796042107.9688575,
-    "ast_hash": "dcd82b2b50f4bfbdc95db5e26a9f1126",
+    "mtime": 1796042243.589968,
+    "seen": 1796042277.6405575,
+    "ast_hash": "a3497a5c411d8156b584a5fcefc9fad7",
     "semantic_hash": ""
   },
   "packages/backend/src/modules/documents/application/result-schema.ts": {
@@ -654,9 +654,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/modules/documents/infrastructure/mineru.ts": {
-    "mtime": 1796040846.487718,
-    "seen": 1796042107.9688878,
-    "ast_hash": "706f0455ec02ae21b5eb57a48eab570c",
+    "mtime": 1796042243.590968,
+    "seen": 1796042277.643721,
+    "ast_hash": "ef2bb627993222775ae5492da77a09fb",
     "semantic_hash": ""
   },
   "packages/backend/src/modules/documents/infrastructure/read-model.ts": {
@@ -936,9 +936,9 @@
     "semantic_hash": ""
   },
   "infra/mineru/processor.py": {
-    "mtime": 1796040846.697344,
-    "seen": 1796042107.968768,
-    "ast_hash": "bb817206e85ce274d7522317122f03fb",
+    "mtime": 1796042243.5889678,
+    "seen": 1796042277.6318834,
+    "ast_hash": "2bba38d389cf7a7e7c528e1cf66eb124",
     "semantic_hash": ""
   },
   "packages/backend/src/modules/documents/application/checksum.ts": {
@@ -2916,9 +2916,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/workflows/document-ocr/index.ts": {
-    "mtime": 1796040846.6624694,
-    "seen": 1796042107.9691634,
-    "ast_hash": "f087baefe5a82d6d9597a5826f689d1d",
+    "mtime": 1796042243.591968,
+    "seen": 1796042277.6662574,
+    "ast_hash": "8f8c8c784ebe43bf1b99b4f45cad0d0e",
     "semantic_hash": ""
   },
   "packages/backend/src/workflows/work-analysis/continue-session.ts": {
@@ -6330,9 +6330,9 @@
     "semantic_hash": ""
   },
   "infra/deploy/release.py": {
-    "mtime": 1796041880.4986124,
-    "seen": 1796042107.9687603,
-    "ast_hash": "55ef2d36638a2533dc1a0e9887cf5090",
+    "mtime": 1796042243.5859706,
+    "seen": 1796042277.631371,
+    "ast_hash": "e4537eadae4f34e9d3e3b73b530428b4",
     "semantic_hash": ""
   },
   "scripts/provision-production.ts": {
@@ -6342,9 +6342,9 @@
     "semantic_hash": ""
   },
   "tests/deployment/test_release.py": {
-    "mtime": 1796040847.1665232,
-    "seen": 1796042107.969809,
-    "ast_hash": "ad76a049caffee3ad005b2f276794685",
+    "mtime": 1796042243.592969,
+    "seen": 1796042277.7011108,
+    "ast_hash": "efa16c6974aa6e0d332ecfcacb896f59",
     "semantic_hash": ""
   },
   "infra/deploy/delivery.py": {
@@ -6447,6 +6447,12 @@
     "mtime": 1796042167.928084,
     "seen": 1796042206.3665366,
     "ast_hash": "be7175d97009a447479e11b82bb5fd3d",
+    "semantic_hash": ""
+  },
+  "infra/mineru/serve.py": {
+    "mtime": 1796042243.5889678,
+    "seen": 1796042277.6318853,
+    "ast_hash": "90e90985a66aee656e5413d618091672",
     "semantic_hash": ""
   }
 }

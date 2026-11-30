@@ -156,6 +156,9 @@ credential чтения образов. После проверки конфиг
 Type=simple
 User=root
 UMask=0077
+StandardOutput=null
+StandardError=journal
+SyslogIdentifier=anyko-production-release
 ExecStartPre=/usr/bin/install -d -o root -g 10001 -m 2710 /run/anyko-intake
 ExecStart=/usr/bin/python3 -B /opt/anyko/infra/deploy/release.py delivery --env-file /srv/anyko-release/runtime.env --bootstrap-env-file /srv/anyko-release/bootstrap.env --state-dir /srv/anyko-release/state --storage-dir /var/lib/docker --minimum-free-gib 20 serve /run/anyko-intake/intake.sock
 Restart=on-failure
@@ -245,18 +248,34 @@ volume принадлежат проекту `anyko-foundation-local`. Не пр
 
 ## Хранение логов
 
-Manifest включает journald driver только для сервисов Anyko, non-blocking
-доставку и ограниченный буфер. Стабильные теги имеют вид
-`anyko-production-api`; container ID не является ключом исторического поиска.
-Приложение передаёт release в собственные JSON-события.
+Compose передаёт вывод API, worker, MinerU, Web и Redis через journald driver
+с неблокирующей доставкой и буфером 4 MiB на контейнер. Тег
+`anyko-production-<service>` сохраняется при пересоздании контейнера.
+Выделите один production-проект на этот тег на выделенном VPS.
+MinerU сохраняет структурированные события запроса обработки и коды ошибки,
+а вывод OCR SDK, Uvicorn и его access log отключены в production.
+События исполнителя идут в stderr, квитанции команд остаются в stdout.
+Для ручного запуска или `delivery run` из Bash от root направьте stderr в тот же тег,
+добавив `2> >(systemd-cat --identifier=anyko-production-release)` к команде.
 
-Пример `infra/diagnostics/60-anyko-journal.conf` устанавливается оператором
-в `/etc/systemd/journald.conf.d/60-anyko.conf`. Бюджет 2G и резерв 1G — стартовые
-значения для проверки по размеру диска. Настройка относится к системному
-журналу выделенного сервера, включая системные события. 14 дней — верхний
-целевой срок; размер, резерв и rate limiting могут сократить историю. Ввести
-контроль диска и наличия журналов. При отказе хранилища технические события
-могут теряться; это не журнал финансового или предметного аудита.
+На подготовленном VPS оператор устанавливает профиль и применяет его до
+запуска Compose:
+
+```sh
+sudo install -D -m 0644 infra/diagnostics/60-anyko-journal.conf /etc/systemd/journald.conf.d/60-anyko.conf
+sudo systemctl restart systemd-journald
+sudo journalctl --flush
+systemd-analyze cat-config systemd/journald.conf
+sudo journalctl --disk-usage
+```
+
+Проверьте итоговые `Storage=persistent`, `SystemMaxUse=2G`,
+`SystemKeepFree=1G`, `MaxRetentionSec=14day` и `MaxFileSec=1day` с учётом всех
+drop-in. Бюджет относится ко всему persistent-журналу выделенного VPS.
+Journald удаляет архивные файлы, поэтому активные файлы и старые накопленные
+журналы нужно учитывать при проверке фактического размера. Ротация, резерв
+диска и rate limiting могут сократить историю. Полная потеря VPS уничтожает
+эту историю.
 
 ## Ограниченное чтение агентом
 
@@ -296,13 +315,33 @@ restrict,command="/usr/bin/sudo -n /usr/bin/python3 -I /usr/local/libexec/anyko-
 }
 ```
 
-Разрешены сервисы api, worker, web, redis и среды production, staging. Без
+Разрешены сервисы api, worker, mineru, release, web, redis и среды production, staging. Без
 дат берутся последние 30 минут; since/until — ISO timestamp с timezone,
-интервал не более суток. Фильтры requestId, correlationId, jobId, release,
-event сравниваются буквально. Логи возвращаются от новых к старым; последняя
+интервал не более суток. Фильтры `requestId`, `correlationId`, `jobId`,
+`errorDigest`, `release`, `releaseAttempt`, `phase` и `event` сравниваются
+буквально. Логи возвращаются от новых к старым. Последняя
 JSONL-запись summary содержит scanned, returned и truncated. Scope сервиса
-проверяется повторно после journalctl. Текстовый crash-вывод имеет parseStatus
-text. Oversized или повреждённые записи отмечаются усечением в summary.
+проверяется повторно после journalctl. Поиск ограничен записями с доверенным
+`_UID=0` от rootful Docker или исполнителя, который пишет от root.
+Reader выдаёт только поля событий из
+разрешённого списка. Текстовый crash-вывод даёт `parseStatus: "text"` без
+самого текста. Oversized или повреждённые записи отмечаются усечением в summary.
+
+Для сбоя обработки выполните запросы с тем же историческим интервалом:
+
+1. `{"service":"api","requestId":"<код обращения>"}` возвращает `failure`
+   и `correlationId`.
+2. `{"service":"worker","correlationId":"<correlationId>"}` возвращает
+   события обработки и `jobId`.
+3. `{"service":"mineru","correlationId":"<correlationId>","jobId":"<jobId>"}`
+   возвращает `processorAttempt` и `errorCode`, если запрос дошёл до
+   обработки. При недоступном MinerU исход сбоя остаётся в worker.
+
+Для выпуска возьмите `sourceSha` и `attempt` из квитанции. Запрос
+`{"service":"release","release":"<sourceSha>","releaseAttempt":"<attempt>"}`
+возвращает фазы этой попытки. Добавьте `"phase":"migrate"` или
+`"phase":"smoke"`, чтобы увидеть `outcome`, безопасный `errorCode`
+и код возврата Docker при его отказе.
 
 Reader ограничивает запрос 8 KiB, число просмотренных строк 5000, ответ 1000
 событиями/2 MiB, journal subprocess 15 секундами и 8 MiB временного файла.
@@ -313,8 +352,12 @@ Reader ограничивает запрос 8 KiB, число просмотр�
 ## Приёмка на реальном сервере
 
 До объявления release готовым проверить реальные health endpoints, выполнение
-задания, reconnect Redis и остановку процессов. Создать событие старого release,
-пересоздать контейнер и найти его по service/release; повторить после reboot
-хоста. Проверить отказ произвольного SSH-command, PTY, forwarding, чужого scope
+задания, reconnect Redis и остановку процессов. Для приёмки журнала создайте
+событие синтетической обработки и сбоя выпуска. Сохраните их идентификаторы,
+время и boot ID (`cat /proc/sys/kernel/random/boot_id`). После пересоздания
+контейнера прочитайте обе цепочки ограниченным ключом. После запланированного
+reboot подтвердите смену boot ID и повторите те же запросы за исходный интервал.
+Сравните вывод `journalctl --disk-usage` и параметры журнала до и после.
+Проверить отказ произвольного SSH-command, PTY, forwarding, чужого scope
 и слишком широкого интервала. Проверить поведение при недоступном журнале и
 превышении лимитов. Эти действия данным документом не объявлены выполненными.
