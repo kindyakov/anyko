@@ -137,7 +137,8 @@ class Project:
         if input_data is not None:
             stdin = subprocess.PIPE
         with subprocess.Popen([self.args.docker, *command], env=self.env, stdin=stdin,
-                              stdout=stdout, stderr=subprocess.PIPE) as process:
+                              stdout=stdout, stderr=subprocess.PIPE,
+                              pass_fds=getattr(self.args, 'release_lock', ())) as process:
             data, _ = process.communicate(input_data)
             if process.returncode:
                 raise RuntimeError(f'Docker recovery command failed ({process.returncode})')
@@ -216,7 +217,8 @@ ORDER BY schemaname, tablename
 SELECT pg_backend_pid();
 """
         with subprocess.Popen(self.fence_command(), env=self.env, stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              pass_fds=getattr(self.args, 'release_lock', ())) as process:
             process.stdin.write(query)
             process.stdin.flush()
             try:
@@ -316,6 +318,16 @@ def key_fingerprint(settings):
     if not re.fullmatch(r'[a-fA-F0-9]{64}', key):
         raise ValueError('invalid encryption key')
     return digest(bytes.fromhex(key))
+
+
+def publish_checkpoint(project, manifest, working, archive, installation, key_ref, secret_ref, temp):
+    project.require_source_release()
+    point = checkpoint_quiesced(project, working, archive, installation, key_ref, secret_ref, temp)
+    prefix = point_prefix(point['point'])
+    archive.put(prefix + 'manifest.json', manifest)
+    verify_point(archive, point, archive.get(prefix + 'manifest.json'), temp)
+    archive.put(prefix + 'point.json', encode(point))
+    return point
 
 
 def point_prefix(point):
@@ -431,13 +443,8 @@ def main():
                 raise ValueError('deletion journal requires archive versioning')
             archive.put(JOURNAL, encode({'schema': 1, 'installation': installation, 'records': []}))
         elif args.action == 'checkpoint-quiesced':
-            project.require_source_release()
-            point = checkpoint_quiesced(project, working, archive, installation,
-                                        args.encryption_key_ref, args.secrets_ref, temp)
-            prefix = point_prefix(point['point'])
-            archive.put(prefix + 'manifest.json', manifest)
-            verify_point(archive, point, archive.get(prefix + 'manifest.json'), temp)
-            archive.put(prefix + 'point.json', encode(point))
+            point = publish_checkpoint(project, manifest, working, archive, installation,
+                                       args.encryption_key_ref, args.secrets_ref, temp)
             print(json.dumps({key: value for key, value in point.items() if key != 'objects'}))
         elif args.action == 'restore-offline':
             prefix = point_prefix(args.point)

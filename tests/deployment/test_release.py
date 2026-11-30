@@ -40,6 +40,7 @@ class ReleaseTest(unittest.TestCase):
         stub = self.directory / 'engine.py'
         stub.write_text(
             'import json, os, sys\n'
+            'import signal\n'
             'from pathlib import Path\n'
             'args = sys.argv[1:]\n'
             'with open(os.environ["DOCKER_CALLS"], "a") as log:\n'
@@ -47,18 +48,30 @@ class ReleaseTest(unittest.TestCase):
             'if args[:2] == ["image", "inspect"]:\n'
             '    role = args[-1].split("/")[-1].split("@")[0]\n'
             '    print(json.dumps([{"Os":"linux","Architecture":"amd64","Id":"sha256:"+role,'
-            '"Config":{"Env":["PG_MAJOR=18"],"Labels":{"org.opencontainers.image.revision":os.environ.get("SOURCE_SHA","a"*40),"io.anyko.component":role}}}]))\n'
+            '"Config":{"Env":["PG_MAJOR=18"],"Labels":{"org.opencontainers.image.revision":'
+            '("b"*40 if args[-1].endswith("8"*64) else os.environ.get("SOURCE_SHA","a"*40)),'
+            '"io.anyko.component":role}}}]))\n'
             'if "exec" in args and "postgres" in args: print("postgres (PostgreSQL) 18.6")\n'
             'if "exec" in args and "redis" in args: print("Redis server v=8.10.3")\n'
             'if "exec" in args and "mineru" in args: print("4.2.3")\n'
             'if "config" in args:\n'
             '    print(json.dumps({"services":{'
             'role:{"image":value,"environment":{"APP_ORIGIN":"https://example.invalid","POSTGRES_PASSWORD":"a"*24}} '
-            'for role,value in json.loads(Path(os.environ["MANIFEST"]).read_text())["images"].items()}}))\n'
+            'for role in ("postgres","redis","mineru","migrator","worker","api","web") '
+            'for value in [os.environ["ANYKO_"+role.upper()+"_IMAGE"]]}}))\n'
+            'if "pull" in args and args[:1] == ["compose"] and "--policy" in args and os.environ.get("OFFLINE"): sys.exit(24)\n'
             'if "cp" in args: Path(args[-1]).touch()\n'
             'if "run" in args and os.environ.get("FAIL_SERVICE") in args:\n'
             '    print("Cookie: synthetic-cookie; document=synthetic-pdf", file=sys.stderr)\n'
             '    sys.exit(34)\n'
+            'if "run" in args and "--name" in args and os.environ.get("KILL_AFTER_MIGRATION"):\n'
+            '    os.kill(os.getppid(), signal.SIGKILL)\n'
+            'if args[:2] == ["container", "inspect"] and os.environ.get("MIGRATION_EXIT"):\n'
+            '    attempt = args[-1].removeprefix("anyko-migration-")\n'
+            '    print(json.dumps([{"Config":{"Image":os.environ["ANYKO_MIGRATOR_IMAGE"],'
+            '"Labels":{"com.docker.compose.project":"anyko","com.docker.compose.service":"migrator",'
+            '"io.anyko.release-attempt":attempt}},"State":{"Status":"exited",'
+            '"ExitCode":int(os.environ["MIGRATION_EXIT"]),"OOMKilled":False,"Error":""}}]))\n'
             'if "run" in args and "smoke" in args: print(json.dumps({'
             '"status":"succeeded","ocrMarker":True,"processorVersion":"mineru-4.2.3+cyrillic-pdf.2"}))\n',
             encoding='utf-8',
@@ -113,7 +126,8 @@ class ReleaseTest(unittest.TestCase):
         self.assertFalse(any('run' in call and 'smoke' in call for call in calls))
         repeat = self.run_release()
         self.assertNotEqual(repeat.returncode, 0, repeat.stdout)
-        self.assertEqual(self.docker_calls(), calls)
+        self.assertEqual([call[:2] for call in self.docker_calls()[len(calls):]],
+                         [['container', 'inspect']])
 
     def test_failed_release_emits_safe_attempt_and_phase(self):
         result = self.run_release(FAIL_SERVICE='migrator')
@@ -199,6 +213,99 @@ class ReleaseTest(unittest.TestCase):
     def receipt(self, result, code=0):
         self.assertEqual(result.returncode, code, result.stderr)
         return json.loads(result.stdout.splitlines()[-1])
+
+    def reserve_update(self, compatible):
+        reserved, prior = self.reserve(ATTEMPT_A)
+        self.receipt(reserved)
+        self.receipt(self.delivery('run', ATTEMPT_A, prior))
+        self.receipt(self.delivery('reconcile', ATTEMPT_A, prior))
+        self.data['sourceSha'] = 'b' * 40
+        for role in ('mineru', 'migrator', 'worker', 'api', 'web'):
+            self.data['images'][role] = f'example.invalid/anyko/{role}@sha256:' + '8' * 64
+        self.data.update(infrastructure={'postgres': '18.6', 'redis': '8.10.3'},
+                         rollbackCompatibility={'verifiedAgainst': prior} if compatible else 'unverified')
+        return self.reserve(ATTEMPT_B)
+
+    def test_pull_failure_preserves_accepted_release_and_can_retry(self):
+        reserved, digest = self.reserve_update(compatible=True)
+        self.receipt(reserved)
+        before = len(self.docker_calls())
+        failed = self.receipt(self.delivery('run', ATTEMPT_B, digest, OFFLINE='1'), 1)
+        self.assertEqual((failed['stage'], failed['outcome']), ('pull', 'failed'))
+        self.assertFalse(any(set(call) & {'up', 'stop', 'run', 'rm'} for call in self.docker_calls()[before:]))
+        self.assertEqual(self.receipt(self.delivery('run', ATTEMPT_B, digest))['outcome'], 'succeeded')
+
+    def test_failed_acceptance_rolls_back_locally_and_signal_is_terminal(self):
+        reserved, digest = self.reserve_update(compatible=True)
+        self.receipt(reserved)
+        before = len(self.docker_calls())
+        result = self.receipt(self.delivery('run', ATTEMPT_B, digest, FAIL_SERVICE='smoke'), 1)
+        self.assertEqual((result['outcome'], result['activeSourceSha']), ('rolled_back', RELEASE))
+        calls = self.docker_calls()[before:]
+        smoke = next(index for index, call in enumerate(calls) if 'run' in call and 'smoke' in call)
+        rollback = calls[smoke + 1:]
+        self.assertTrue(any('up' in call and 'web' in call and 'never' in call for call in rollback))
+        self.assertTrue(any('image' in call and call[-1].endswith('7' * 64) for call in rollback))
+        self.assertFalse(any('--policy' in call or 'run' in call for call in rollback))
+        self.receipt(self.delivery('run', ATTEMPT_B, digest), 1)
+        self.assertEqual(self.docker_calls()[before:], calls)
+        self.assertFalse(self.receipt(self.delivery('reconcile', ATTEMPT_B, digest))['pending'])
+
+    def test_unverified_upgrade_requires_maintenance_before_any_mutation(self):
+        reserved, digest = self.reserve_update(compatible=False)
+        self.receipt(reserved)
+        before = len(self.docker_calls())
+        result = self.receipt(self.delivery('run', ATTEMPT_B, digest), 1)
+        self.assertEqual((result['stage'], result['outcome']), ('maintenance', 'failed'))
+        self.assertFalse(any(set(call) & {'up', 'stop', 'run', 'rm'} for call in self.docker_calls()[before:]))
+
+    @unittest.skipUnless(os.name == 'posix', 'maintenance command is a Linux executable')
+    def test_failed_hold_leaves_persistent_maintenance_and_blocks_migration(self):
+        reserved, digest = self.reserve_update(compatible=False)
+        self.receipt(reserved)
+        command = self.directory / 'fence'
+        command.write_text(
+            '#!/bin/sh\n'
+            'case "$1" in\n'
+            '  close) touch "$FENCE_MARKER" ;;\n'
+            '  check) test -f "$FENCE_MARKER" ;;\n'
+            '  hold) exit 32 ;;\n'
+            '  open) rm "$FENCE_MARKER" ;;\n'
+            'esac\n', encoding='utf-8',
+        )
+        command.chmod(0o700)
+        marker = self.directory / 'fenced'
+        before = len(self.docker_calls())
+        result = self.receipt(self.delivery(
+            '--maintenance-command', str(command), '--operator-storage-file', str(self.secret_env),
+            '--encryption-key-ref', 'key-v1', '--secrets-ref', 'secret-v1',
+            'run', ATTEMPT_B, digest, FENCE_MARKER=str(marker),
+        ), 1)
+        self.assertEqual((result['stage'], result['outcome'], result['maintenance']),
+                         ('maintenance', 'failed', True))
+        self.assertTrue(marker.exists())
+        calls = self.docker_calls()[before:]
+        self.assertTrue(any('stop' in call and {'api', 'web', 'worker'} <= set(call) for call in calls))
+        self.assertFalse(any('run' in call or 'up' in call for call in calls))
+        self.assertNotEqual(self.delivery('cancel', ATTEMPT_B, digest, '--after-inspection').returncode, 0)
+        self.assertEqual(self.receipt(self.delivery('status', ATTEMPT_B, digest)), result)
+
+    @unittest.skipUnless(os.name == 'posix', 'requires SIGKILL')
+    def test_interrupted_migration_reconciles_container_without_rerunning(self):
+        reserved, digest = self.reserve(ATTEMPT_A)
+        self.receipt(reserved)
+        killed = self.delivery('run', ATTEMPT_A, digest, KILL_AFTER_MIGRATION='1')
+        self.assertEqual(killed.returncode, -9, killed.stderr)
+        receipt = self.receipt(self.delivery('status', ATTEMPT_A, digest))
+        self.assertEqual((receipt['stage'], receipt['outcome'], receipt['migrated']),
+                         ('migrate', 'running', False))
+        before = len(self.docker_calls())
+        self.receipt(self.delivery('run', ATTEMPT_A, digest, MIGRATION_EXIT='1'), 1)
+        self.assertEqual(self.receipt(self.delivery('status', ATTEMPT_A, digest)), receipt)
+        self.assertFalse(any(set(call) & {'up', 'run'} for call in self.docker_calls()[before:]))
+        result = self.receipt(self.delivery('run', ATTEMPT_A, digest, MIGRATION_EXIT='0', OFFLINE='1'))
+        self.assertEqual((result['outcome'], result['migrated']), ('succeeded', True))
+        self.assertEqual(sum('run' in call and '--name' in call for call in self.docker_calls()), 1)
 
     def test_lost_signal_and_reply_reuse_reservation_and_block_promotion(self):
         reserved, digest = self.reserve(ATTEMPT_A)
@@ -300,7 +407,8 @@ class ReleaseTest(unittest.TestCase):
         self.assertNotEqual(self.delivery('reconcile', ATTEMPT_A, digest).returncode, 0)
         calls = self.docker_calls()
         self.assertNotEqual(self.delivery('run', ATTEMPT_A, digest).returncode, 0)
-        self.assertEqual(self.docker_calls(), calls)
+        self.assertEqual([call[:2] for call in self.docker_calls()[len(calls):]],
+                         [['container', 'inspect']])
         self.receipt(self.delivery('cancel', ATTEMPT_A, digest))
         self.receipt(self.delivery('reconcile', ATTEMPT_A, digest))
 

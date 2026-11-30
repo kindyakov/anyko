@@ -34,6 +34,17 @@ class DockerCommandFailed(RuntimeError):
         super().__init__(f'Docker command exited with status {exit_code}')
 
 
+def compatibility(manifest):
+    value = manifest.get('rollbackCompatibility', 'unverified')
+    if value in ('unverified', 'incompatible'):
+        return None
+    if (isinstance(value, dict) and set(value) == {'verifiedAgainst'}
+            and isinstance(value['verifiedAgainst'], str)
+            and re.fullmatch(r'[a-f0-9]{64}', value['verifiedAgainst'])):
+        return value['verifiedAgainst']
+    raise ValueError('invalid rollback compatibility declaration')
+
+
 def load_manifest(contents):
     manifest = json.loads(contents)
     base = {'sourceSha', 'images'}
@@ -41,11 +52,9 @@ def load_manifest(contents):
         base, base | {'infrastructure', 'rollbackCompatibility'},
     ):
         raise ValueError('manifest requires sourceSha and images')
-    if 'infrastructure' in manifest and (
-        manifest['infrastructure'] != {'postgres': '18.6', 'redis': '8.10.3'}
-        or manifest['rollbackCompatibility'] != 'unverified'
-    ):
-        raise ValueError('unsupported infrastructure or rollback compatibility')
+    if 'infrastructure' in manifest and manifest['infrastructure'] != {'postgres': '18.6', 'redis': '8.10.3'}:
+        raise ValueError('unsupported infrastructure')
+    compatibility(manifest)
     release = manifest['sourceSha']
     if not isinstance(release, str) or not re.fullmatch(r'[a-f0-9]{40}', release):
         raise ValueError('sourceSha must be a full lowercase Git SHA')
@@ -58,10 +67,10 @@ def load_manifest(contents):
     return release, images, sha256(contents).hexdigest()
 
 
-def docker_command(args, env):
+def docker_command(args, env, lock=()):
     result = subprocess.run(
         args, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, encoding='utf-8', errors='replace', check=False,
+        text=True, encoding='utf-8', errors='replace', check=False, pass_fds=lock,
     )
     if result.returncode:
         raise DockerCommandFailed(result.returncode)
@@ -101,7 +110,68 @@ def emit(status):
         pass
 
 
-def launch(args, release, images, digest, status_path, attempt, report):
+def accepted_releases(args):
+    path = args.state_dir / 'accepted.json'
+    if path.exists():
+        accepted = json.loads(path.read_bytes())
+        if accepted['project'] != args.project_name:
+            raise ValueError('accepted releases belong to a different Compose project')
+        return accepted
+    manifests = []
+    ledger = args.state_dir / 'delivery.json'
+    if ledger.exists():
+        for record in json.loads(ledger.read_bytes())['attempts'].values():
+            checkpoint = args.state_dir / f"{record['attempt']}.json"
+            if checkpoint.exists() and json.loads(checkpoint.read_bytes())['outcome'] == 'succeeded':
+                manifests.append(record['manifest'])
+    return {
+        'project': args.project_name,
+        'current': manifests[-1] if manifests else None,
+        'previous': manifests[-2] if len(manifests) > 1 else None,
+    }
+
+
+def private_file(path):
+    if not path.is_file() or (os.name == 'posix' and path.stat().st_mode & 0o077):
+        raise ValueError('secret files must exist and be accessible only to the operator')
+
+
+def maintenance_checkpoint(args, manifest):
+    from botocore.exceptions import BotoCoreError, ClientError
+    from recovery import Project, clients, publish_checkpoint
+
+    private_file(args.operator_storage_file)
+    credentials = json.loads(args.operator_storage_file.read_bytes())
+    if set(credentials) != {'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'RECOVERY_S3_ACCESS_KEY', 'RECOVERY_S3_SECRET_KEY'}:
+        raise ValueError('invalid operator storage credential fields')
+    project = Project(args, manifest)
+    try:
+        stores = clients({**project.settings, **credentials})
+        with tempfile.TemporaryDirectory(dir=args.state_dir) as directory:
+            if project.sql('SELECT count(*) FROM "Run" WHERE status IN (\'queued\', \'running\');').strip() != b'0':
+                raise ValueError('processing runs must drain or be held before migration')
+            if project.sql('SELECT count(*) FROM "WorkUploadGroup" WHERE "dispatchedAt" IS NULL;').strip() != b'0':
+                raise ValueError('automatic upload groups must drain or be held before migration')
+            point = publish_checkpoint(project, manifest, *stores, args.encryption_key_ref,
+                                       args.secrets_ref, Path(directory))
+    except (BotoCoreError, ClientError) as error:
+        raise RuntimeError('checkpoint storage operation failed') from error
+    return point['point']
+
+
+def launch(args, contents, status_path, attempt, lock, report):
+    release, images, digest = load_manifest(contents)
+    manifest = contents.decode('utf-8')
+    accepted = accepted_releases(args)
+    prior = accepted['current']
+    committed = prior is not None and load_manifest(prior.encode())[2] == digest
+    if committed:
+        prior = accepted['previous']
+    previous = load_manifest(prior.encode()) if prior is not None else None
+    compatible = previous is not None and compatibility(json.loads(contents)) == previous[2]
+    if compatible:
+        compatible = all(images[role] == previous[1][role] for role in ('postgres', 'redis'))
+    maintenance = previous is not None and not compatible
     def log_phase(phase, outcome, **diagnostic):
         try:
             print(json.dumps({
@@ -121,28 +191,35 @@ def launch(args, release, images, digest, status_path, attempt, report):
         if (status['manifestSha256'], status['project']) != (digest, args.project_name):
             raise ValueError('release state belongs to a different manifest or Compose project')
         if status['outcome'] == 'succeeded':
+            if not committed:
+                atomic_json(args.state_dir / 'accepted.json', {**accepted, 'current': manifest})
             report(status)
             return 0
-        if status['stage'] == 'migrate' and not status['migrated']:
+        if status['outcome'] == 'rolled_back':
             report(status)
-            raise ValueError('inspect migration outcome before resuming this attempt')
+            return 1
     else:
+        if previous is None and (args.state_dir / 'status.json').exists():
+            raise ValueError('rerun the accepted manual manifest to record its image pins first')
         status = {
             'attempt': attempt, 'sourceSha': release, 'manifestSha256': digest,
             'project': args.project_name, 'migrated': False,
             'catalogPublished': False, 'versions': {},
         }
 
-    env = {key: value for key, value in os.environ.items() if key not in SETTINGS}
+    env = {key: value for key, value in os.environ.items() if key not in SETTINGS
+           and key not in ('COMPOSE_ENV_FILES', 'COMPOSE_PROFILES', 'COMPOSE_PROJECT_NAME')}
     env.update({f'ANYKO_{role.upper()}_IMAGE': image for role, image in images.items()})
     env.update(ANYKO_RELEASE=release, ANYKO_BOOTSTRAP_ENV_FILE=str(args.bootstrap_env_file.resolve()))
     compose_args = (
         'compose', '--project-name', args.project_name, '--file', str(COMPOSE),
         '--env-file', str(args.env_file.resolve()), '--profile', 'operator',
     )
+    # The same flock remains held while an orphaned Docker CLI operation finishes.
+    args.release_lock = (lock,) if os.name == 'posix' else ()
 
     def docker(*command):
-        return docker_command([args.docker, *command], env)
+        return docker_command([args.docker, *command], env, args.release_lock)
 
     def compose(*command):
         return docker(*compose_args, *command)
@@ -153,30 +230,139 @@ def launch(args, release, images, digest, status_path, attempt, report):
     def one_shot(service, *command, options=()):
         return compose('run', '-T', '--rm', '--no-deps', '--pull', 'never', *options, service, *command)
 
+    def fence(action):
+        if args.maintenance_command is None:
+            raise ValueError('maintenance command is unavailable')
+        docker_command([str(args.maintenance_command.resolve()), action, args.project_name,
+                        status['attempt'], digest], env, args.release_lock)
+
+    def migrate(resume):
+        name = f"{args.project_name}-migration-{status['attempt']}"
+        if resume:
+            container, = json.loads(docker('container', 'inspect', name))
+            config = container['Config']
+            labels = config['Labels']
+            if (config['Image'] != images['migrator']
+                    or labels.get('com.docker.compose.project') != args.project_name
+                    or labels.get('com.docker.compose.service') != 'migrator'
+                    or labels.get('io.anyko.release-attempt') != status['attempt']
+                    or container['State']['Status'] != 'exited' or container['State']['ExitCode'] != 0
+                    or container['State']['OOMKilled'] or container['State']['Error']):
+                raise ValueError('migration has no verified successful exit')
+        else:
+            compose('run', '-T', '--no-deps', '--pull', 'never', '--name', name,
+                    '--label', f"io.anyko.release-attempt={status['attempt']}", 'migrator')
+
     def stage(name):
         status.update(stage=name, outcome='running')
         save_status(status)
         log_phase(name, 'running')
 
+    def rollback():
+        if not compatible:
+            raise ValueError('rollback compatibility no longer matches the accepted release')
+        stage('rollback')
+        try:
+            prior_release, prior_images, prior_digest = previous
+            verify_images(docker, prior_images, prior_release)
+            env.update({f'ANYKO_{role.upper()}_IMAGE': image for role, image in prior_images.items()})
+            env['ANYKO_RELEASE'] = prior_release
+            verify_compose(json.loads(compose('config', '--format', 'json'))['services'], prior_images)
+            up('postgres', 'redis', 'mineru')
+            up('worker')
+            up('api', 'web')
+        except (RuntimeError, OSError, ValueError, KeyError, TypeError):
+            status['outcome'] = 'failed'
+            log_phase('rollback', 'failed', errorCode='RELEASE_ROLLBACK_FAILED')
+        else:
+            status.update(outcome='rolled_back', activeSourceSha=prior_release,
+                          activeManifestSha256=prior_digest)
+            log_phase('rollback', 'rolled_back')
+        save_status(status)
+        return 1
+
+    if status.get('stage') == 'rollback':
+        return rollback()
+
+    interrupted_migration = status.get('stage') == 'migrate' and not status['migrated']
+
+    def accept():
+        if maintenance:
+            stage('activate')
+            fence('open')
+        atomic_json(args.state_dir / 'accepted.json', {
+            'project': args.project_name, 'current': manifest, 'previous': prior,
+        })
+        if maintenance:
+            status['maintenance'] = False
+        status.update(outcome='succeeded', stage='smoke')
+        save_status(status)
+        log_phase(status['stage'], 'succeeded')
+        return 0
+
     try:
-        stage('preflight')
+        if interrupted_migration:
+            try:
+                migrate(resume=True)
+            except (RuntimeError, OSError, ValueError, KeyError, TypeError):
+                log_phase('migrate', 'blocked', errorCode='RELEASE_MIGRATION_UNVERIFIED')
+                report(status)
+                return 1
+        if not interrupted_migration and not status.get('smokeAccepted'):
+            stage('preflight')
         recovery = args.state_dir / 'recovery.json'
         if recovery.exists():
             receipt = json.loads(recovery.read_text(encoding='utf-8'))
-            if receipt.get('project') != args.project_name or receipt.get('outcome') != 'activated':
+            if (receipt.get('project') != args.project_name or receipt.get('outcome') != 'activated'
+                    or (previous is None and not committed and receipt.get('manifestSha256') != digest)):
                 raise ValueError('release blocked by offline recovery receipt')
         for path in (args.env_file, args.bootstrap_env_file):
-            if not path.is_file() or (os.name == 'posix' and path.stat().st_mode & 0o077):
-                raise ValueError('secret files must exist and be accessible only to the operator')
+            private_file(path)
         for path in args.storage_dir:
             if shutil.disk_usage(path).free < args.minimum_free_gib * 1024**3:
                 raise ValueError('insufficient free space on image storage')
         verify_compose(json.loads(compose('config', '--format', 'json'))['services'], images)
-        stage('pull')
-        compose('pull', '--policy', 'missing', *ROLES)
+        if not status.get('imagesReady'):
+            stage('pull')
+            compose('pull', '--policy', 'missing', *ROLES)
         verify_images(docker, images, release)
-        status['versions'] = {role: image for role, image in images.items()}
+        if compatible:
+            verify_images(docker, previous[1], previous[0])
+        status['versions'].update(images)
+        status['imagesReady'] = True
 
+        if previous is None and not status.get('switchStarted') and not recovery.exists():
+            if compose('ps', '-aq', 'api', 'web', 'worker'):
+                raise ValueError('project already has applications without an accepted manifest')
+
+        if maintenance:
+            if not interrupted_migration and not status.get('smokeAccepted'):
+                stage('maintenance')
+            if not all((args.maintenance_command, args.operator_storage_file,
+                        args.encryption_key_ref, args.secrets_ref)):
+                raise ValueError('upgrade requires configured maintenance and checkpoint controls')
+            if not status.get('smokeAccepted'):
+                status['maintenance'] = True
+                save_status(status)
+                fence('close')
+                fence('check')
+                if not status.get('recoveryPoint'):
+                    compose('stop', 'web', 'api', 'worker')
+                    fence('hold')
+                    stage('checkpoint')
+                    status['recoveryPoint'] = maintenance_checkpoint(args, prior.encode())
+                    fence('check')
+                    save_status(status)
+        if interrupted_migration:
+            status['migrated'] = True
+            save_status(status)
+        if status.get('smokeAccepted'):
+            up('postgres', 'redis', 'mineru')
+            up('worker')
+            up('api', 'web')
+            return accept()
+
+        status['switchStarted'] = True
         stage('dependencies')
         up('postgres', 'redis', 'mineru')
         status['versions'].update(
@@ -187,8 +373,10 @@ def launch(args, release, images, digest, status_path, attempt, report):
         )
 
         if not status['migrated']:
+            if maintenance:
+                fence('check')
             stage('migrate')
-            one_shot('migrator')
+            migrate(resume=False)
             status['migrated'] = True
             save_status(status)
 
@@ -200,6 +388,8 @@ def launch(args, release, images, digest, status_path, attempt, report):
 
         stage('bootstrap')
         one_shot('bootstrap')
+        if maintenance:
+            fence('check')
         stage('worker')
         up('worker')
         stage('http')
@@ -226,7 +416,10 @@ def launch(args, release, images, digest, status_path, attempt, report):
                     or not version.startswith(f'mineru-{sdk_version}+')):
                 raise ValueError('HTTPS smoke did not confirm the running MinerU version')
             status['smoke'] = {'processorVersion': version, 'ocrMarker': True}
-    except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
+        status['smokeAccepted'] = True
+        save_status(status)
+        return accept()
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError, ImportError) as error:
         status['outcome'] = 'failed'
         if isinstance(error, DockerCommandFailed):
             log_phase(status['stage'], 'failed', errorCode='DOCKER_COMMAND_FAILED',
@@ -234,12 +427,21 @@ def launch(args, release, images, digest, status_path, attempt, report):
         else:
             code = 'RELEASE_IO_FAILED' if isinstance(error, OSError) else 'RELEASE_CHECK_FAILED'
             log_phase(status['stage'], 'failed', errorCode=code)
+        if (compatible and not status.get('smokeAccepted')
+                and (status['migrated'] or status['stage'] == 'dependencies')):
+            status['failedStage'] = status['stage']
+            return rollback()
+        if status.get('maintenance'):
+            try:
+                fence('close')
+            except (RuntimeError, OSError, ValueError):
+                log_phase('maintenance', 'failed', errorCode='RELEASE_FENCE_RECHECK_FAILED')
+            try:
+                compose('stop', 'web', 'api', 'worker')
+            except (RuntimeError, OSError, ValueError):
+                log_phase('maintenance', 'failed', errorCode='RELEASE_WRITERS_STOP_FAILED')
         save_status(status)
         return 1
-    status['outcome'] = 'succeeded'
-    save_status(status)
-    log_phase(status['stage'], 'succeeded')
-    return 0
 
 
 def common_arguments(parser):
@@ -266,6 +468,10 @@ def prepare_state(args):
 def delivery_main():
     parser = argparse.ArgumentParser(description='Coordinate one pending release per Compose project')
     common_arguments(parser)
+    parser.add_argument('--maintenance-command', type=Path)
+    parser.add_argument('--operator-storage-file', type=Path)
+    parser.add_argument('--encryption-key-ref')
+    parser.add_argument('--secrets-ref')
     commands = parser.add_subparsers(dest='action', required=True)
     reserve = commands.add_parser('reserve')
     reserve.add_argument('attempt')
@@ -281,8 +487,8 @@ def delivery_main():
     args = parser.parse_args(sys.argv[2:])
     prepare_state(args)
 
-    def execute(contents, path, attempt, report):
-        return launch(args, *load_manifest(contents), path, attempt, report)
+    def execute(contents, path, attempt, lock, report):
+        return launch(args, contents, path, attempt, lock, report)
 
     delivery = Delivery(args.state_dir, args.project_name, load_manifest, execute)
     if args.action == 'serve':
@@ -309,17 +515,13 @@ def main():
     parser.add_argument('manifest', type=Path)
     common_arguments(parser)
     args = parser.parse_args()
-    release, images, digest = load_manifest(args.manifest.read_bytes())
+    contents = args.manifest.read_bytes()
+    load_manifest(contents)
     prepare_state(args)
-    with project_lock(args.state_dir):
+    with project_lock(args.state_dir) as lock:
         if (args.state_dir / 'delivery.json').exists():
             raise ValueError('use delivery run with the reserved attempt and digest')
-        legacy_lock = args.state_dir / 'running'
-        legacy_lock.mkdir()
-        try:
-            return launch(args, release, images, digest, args.state_dir / 'status.json', str(uuid4()), emit)
-        finally:
-            legacy_lock.rmdir()
+        return launch(args, contents, args.state_dir / 'status.json', str(uuid4()), lock, emit)
 
 
 if __name__ == '__main__':

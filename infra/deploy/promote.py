@@ -137,7 +137,7 @@ class Promotion:
             self.git('merge-base', '--is-ancestor', previous, self.source)
         commit = self.write_promotion(parent, manifest, signal)
         status = self.status()
-        if not status['pending'] or status['outcome'] in ('cancelled', 'failed'):
+        if not status['pending'] or status['outcome'] in ('cancelled', 'failed', 'rolled_back'):
             raise ValueError(f'cannot promote attempt in state {status["outcome"]}')
         try:
             self.git('push', f'--force-with-lease={DEPLOYMENT_REF}:{parent or ""}',
@@ -153,7 +153,7 @@ class Promotion:
                 status = self.status()
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
                 status = None
-            if status and status['outcome'] in ('failed', 'cancelled', 'succeeded'):
+            if status and status['outcome'] in ('failed', 'cancelled', 'succeeded', 'rolled_back'):
                 return status
             if time.monotonic() >= deadline:
                 if status:
@@ -166,7 +166,7 @@ class Promotion:
         parent = self.tip(DEPLOYMENT_REF)
         status, manifest = self.reserve(manifest)
         print(json.dumps(status), flush=True)
-        if status['pending'] and status['outcome'] not in ('failed', 'cancelled'):
+        if status['pending'] and status['outcome'] not in ('failed', 'cancelled', 'rolled_back'):
             self.promote(parent, manifest)
             status = self.await_result(wait_seconds)
             print(json.dumps(status), flush=True)

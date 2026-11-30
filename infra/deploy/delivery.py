@@ -35,7 +35,7 @@ def project_lock(directory):
             raise Busy('another release operation owns the project lock') from error
         if (directory / 'running').exists():
             raise Busy('an earlier executor owns state/running')
-        yield
+        yield lock.fileno()
 
 
 def sync_directory(path):
@@ -176,13 +176,16 @@ class Delivery:
             return result
 
     def run(self, attempt, digest, report, *, queued_only=False):
-        with project_lock(self.directory):
+        with project_lock(self.directory) as lock:
             state = self.read()
             record = self.find(state, attempt, digest)
             result = self.receipt(state, record)
             if result['outcome'] == 'succeeded':
                 report(result)
                 return 0
+            if result['outcome'] == 'rolled_back':
+                report(result)
+                return 1
             if not result['pending'] or result['outcome'] == 'cancelled':
                 raise ValueError('attempt is stale or cancelled')
             if queued_only and result['outcome'] != 'queued':
@@ -191,7 +194,7 @@ class Delivery:
             if self.load_manifest(contents)[2] != digest:
                 raise ValueError('stored manifest does not match reservation')
             return self.execute(
-                contents, self.checkpoint(attempt), attempt,
+                contents, self.checkpoint(attempt), attempt, lock,
                 lambda status: report({**status, 'pending': True}),
             )
 
@@ -200,8 +203,10 @@ class Delivery:
             state = self.read()
             record = self.find(state, attempt, digest)
             result = self.receipt(state, record)
-            if result['outcome'] in ('cancelled', 'succeeded') or not result['pending']:
+            if result['outcome'] in ('cancelled', 'succeeded', 'rolled_back') or not result['pending']:
                 return result
+            if result.get('maintenance') or result['stage'] == 'rollback':
+                raise ValueError('resolve the maintenance or rollback state before cancelling')
             if result['outcome'] == 'running' and not after_inspection:
                 raise ValueError('inspect the interrupted execution before cancelling')
             record['intake'] = 'cancelled'
@@ -214,8 +219,8 @@ class Delivery:
             record = self.find(state, attempt, digest)
             result = self.receipt(state, record)
             if result['pending']:
-                if result['outcome'] not in ('succeeded', 'cancelled'):
-                    raise ValueError('attempt must succeed or be cancelled before reconciliation')
+                if result['outcome'] not in ('succeeded', 'cancelled', 'rolled_back'):
+                    raise ValueError('attempt must succeed, roll back or be cancelled before reconciliation')
                 state['pending'] = None
                 atomic_json(self.ledger, state)
             return self.receipt(state, record)
