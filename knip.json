@@ -9,6 +9,7 @@
         "tests/e2e/playwright.config.ts",
         "tests/processor/create-junction.mjs",
         "infra/windows/bootstrap.mjs",
+        "scripts/provision-production.ts",
         "scripts/restore-windows-web-links.mjs",
         "scripts/stage-windows-web.mjs"
       ]
