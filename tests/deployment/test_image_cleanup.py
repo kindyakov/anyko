@@ -129,6 +129,7 @@ class RegistryCleanupTest(unittest.TestCase):
         self.source.mkdir()
         subprocess.check_output(['git', 'init', '--initial-branch=master'], cwd=self.source)
         self.revisions = {}
+        subprocess.check_output(['git', 'remote', 'add', 'origin', '.'], cwd=self.source)
         for revision in 'abcef89':
             subprocess.check_output(
                 ['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test',
@@ -272,11 +273,21 @@ class RegistryCleanupTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
+    def test_stale_delivery_releases_cleanup_slot(self):
+        self.assertEqual(self.delivery('reserve', manifest=self.active).returncode, 0)
+        subprocess.check_output(['git', 'update-ref', 'refs/heads/master', self.revisions['8']], cwd=self.source)
+        digest = sha256(self.active.encode()).hexdigest()
+        stale = run([sys.executable, '-B', str(RELEASE), 'delivery', *self.release_args,
+                     'run', self.attempt, digest])
+        self.assertEqual(json.loads(stale.stdout)['outcome'], 'stale')
+        self.assertEqual([item['id'] for item in self.plan()['candidates']], [99, 89])
+
     def test_protected_digests_download_after_reviewed_control_deletion(self):
         self.assertEqual(self.delivery('begin-publication').returncode, 0)
         blocked = run(self.command, env=self.env)
         self.assertIn('publication owns the image catalogue', blocked.stdout)
-        self.assertEqual(self.delivery('publication-finished').returncode, 0)
+        self.assertEqual(self.delivery('publication-finished',
+                                      candidateSha256=sha256(self.active.encode()).hexdigest()).returncode, 0)
         reserved = self.delivery('reserve-published', manifest=self.active)
         self.assertEqual(reserved.returncode, 0, reserved.stderr)
         plan = self.plan()

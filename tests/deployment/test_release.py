@@ -35,7 +35,11 @@ class ReleaseTest(unittest.TestCase):
         self.git('init', '--initial-branch=master')
         self.release_a = self.commit_source('A')
         self.release_b = self.commit_source('B')
+        self.upstream = self.directory / 'upstream'
+        self.git('clone', '--no-local', '.', str(self.upstream))
         self.git('reset', '--hard', self.release_a)
+        self.git('-C', str(self.upstream), 'reset', '--hard', self.release_a)
+        self.git('remote', 'add', 'origin', str(self.upstream))
         self.data = {
             'sourceSha': self.release_a,
             'images': {
@@ -49,18 +53,36 @@ class ReleaseTest(unittest.TestCase):
             'import signal\n'
             'from pathlib import Path\n'
             'args = sys.argv[1:]\n'
-            'if args[0] in ("state", "open"):\n'
+            'if args[0] in ("state", "open", "close"):\n'
             '    marker = Path(os.environ["INGRESS_MARKER"])\n'
             '    if args[0] == "state":\n'
-            '        state = "open" if marker.exists() else "technical"\n'
-            '        print(json.dumps({"web":state,"api":os.environ.get("INGRESS_API",state)}))\n'
+            '        if marker.exists() and marker.stat().st_size: print(marker.read_text())\n'
+            '        else:\n'
+            '            state = "open" if marker.exists() else "technical"\n'
+            '            print(json.dumps({"web":state,"api":os.environ.get("INGRESS_API",state)}))\n'
+            '    elif args[0] == "close":\n'
+            '        if os.environ.get("FAIL_CLOSE"): sys.exit(35)\n'
+            '        marker.unlink(missing_ok=True)\n'
             '    else:\n'
             '        if os.environ.get("FAIL_BEFORE_OPEN"): sys.exit(33)\n'
+            '        partial = os.environ.get("OPEN_ONLY")\n'
+            '        if partial:\n'
+            '            marker.write_text(json.dumps({route: "open" if route == partial else "technical" for route in ("web","api")}))\n'
+            '            sys.exit(36)\n'
             '        marker.touch()\n'
             '        if os.environ.get("FAIL_AFTER_OPEN"): sys.exit(34)\n'
             '    sys.exit(0)\n'
             'with open(os.environ["DOCKER_CALLS"], "a") as log:\n'
             '    log.write(json.dumps(args) + "\\n")\n'
+            'if os.environ.get("DOCKER_WRITERS"):\n'
+            '    writers_path = Path(os.environ["DOCKER_WRITERS"])\n'
+            '    writers = json.loads(writers_path.read_text())\n'
+            '    if args[:2] == ["ps", "-q"]:\n'
+            '        role = args[-1].split("=")[-1]\n'
+            '        print(writers.get(role, "")); sys.exit(0)\n'
+            '    if args[0] == "stop":\n'
+            '        writers_path.write_text(json.dumps({role: container for role, container in writers.items() if container not in args[1:]}))\n'
+            '        sys.exit(0)\n'
             'if args[:2] == ["image", "inspect"]:\n'
             '    role = args[-1].split("/")[-1].split("@")[0]\n'
             '    print(json.dumps([{"Os":"linux","Architecture":"amd64","Id":"sha256:"+role,'
@@ -75,20 +97,29 @@ class ReleaseTest(unittest.TestCase):
             'role:{"image":value,"environment":{"APP_ORIGIN":"https://example.invalid","POSTGRES_PASSWORD":"a"*24}} '
             'for role in ("postgres","redis","mineru","migrator","worker","api","web") '
             'for value in [os.environ["ANYKO_"+role.upper()+"_IMAGE"]]}}))\n'
+            'if "pull" in args and os.environ.get("OBSERVED_MUTATION"):\n'
+            '    receipt = Path(os.environ["MUTATION_RECEIPT"])\n'
+            '    Path(os.environ["OBSERVED_MUTATION"]).write_bytes(receipt.read_bytes() if receipt.exists() else b"missing")\n'
             'if "pull" in args and args[:1] == ["compose"] and "--policy" in args and os.environ.get("OFFLINE"): sys.exit(24)\n'
-            'if "pull" in args and os.environ.get("HANG_PULL"): __import__("time").sleep(20)\n'
+            'if "pull" in args and os.environ.get("HANG_PULL"):\n'
+            '    if os.environ.get("HUNG_PID"): Path(os.environ["HUNG_PID"]).write_text(str(os.getpid()))\n'
+            '    signal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
+            '    __import__("time").sleep(20)\n'
             'if "cp" in args: Path(args[-1]).touch()\n'
             'if "run" in args and os.environ.get("FAIL_SERVICE") in args:\n'
             '    print("Cookie: synthetic-cookie; document=synthetic-pdf", file=sys.stderr)\n'
             '    sys.exit(34)\n'
-            'if "run" in args and "--name" in args and os.environ.get("KILL_AFTER_MIGRATION"):\n'
-            '    os.kill(os.getppid(), signal.SIGKILL)\n'
-            'if args[:2] == ["container", "inspect"] and os.environ.get("MIGRATION_EXIT"):\n'
+            'if "run" in args and "--name" in args and os.environ.get("HUNG_MIGRATOR"):\n'
+            '    Path(os.environ["HUNG_MIGRATOR"]).write_text(str(os.getpid()))\n'
+            '    __import__("time").sleep(20)\n'
+            'if args[:2] == ["container", "inspect"] and (os.environ.get("MIGRATION_EXIT") or os.environ.get("FAIL_SERVICE") == "migrator"):\n'
             '    attempt = args[-1].removeprefix("anyko-migration-")\n'
             '    print(json.dumps([{"Config":{"Image":os.environ["ANYKO_MIGRATOR_IMAGE"],'
             '"Labels":{"com.docker.compose.project":"anyko","com.docker.compose.service":"migrator",'
             '"io.anyko.release-attempt":attempt}},"State":{"Status":"exited",'
-            '"ExitCode":int(os.environ["MIGRATION_EXIT"]),"OOMKilled":False,"Error":""}}]))\n'
+            '"ExitCode":int(os.environ.get("MIGRATION_EXIT", "34")),"OOMKilled":False,"Error":""}}]))\n'
+            'if "run" in args and "smoke" in args and os.environ.get("SMOKE_REJECTED"):\n'
+            '    print(json.dumps({"status":"failed","ocrMarker":False})); sys.exit(0)\n'
             'if "run" in args and "smoke" in args: print(json.dumps({'
             '"status":"succeeded","ocrMarker":True,"processorVersion":"mineru-4.2.3+cyrillic-pdf.2"}))\n',
             encoding='utf-8',
@@ -110,8 +141,14 @@ class ReleaseTest(unittest.TestCase):
         return self.git('rev-parse', 'HEAD')
 
     def select_update(self):
-        self.git('reset', '--hard', self.release_b)
+        self.git('-C', str(self.upstream), 'update-ref', 'refs/heads/master', self.release_b)
         self.data['sourceSha'] = self.release_b
+
+    def test_reserve_refreshes_authoritative_master_when_local_head_is_old(self):
+        self.select_update()
+        self.assertEqual(self.git('rev-parse', 'master'), self.release_a)
+        reserved, _ = self.reserve(ATTEMPT_B)
+        self.assertEqual(self.receipt(reserved)['sourceSha'], self.release_b)
 
     def run_release(self, **overrides):
         self.manifest.write_text(json.dumps(self.data), encoding='utf-8')
@@ -199,7 +236,10 @@ class ReleaseTest(unittest.TestCase):
         failed = self.run_release(FAIL_SERVICE='smoke')
         self.assertNotEqual(failed.returncode, 0, failed.stdout)
         status = json.loads(failed.stdout.splitlines()[-1])
-        self.assertEqual((status['stage'], status['outcome']), ('smoke', 'failed'))
+        self.assertEqual((status['stage'], status['outcome']), ('smoke', 'unknown'))
+        blocked = self.run_release()
+        self.assertIn('external command outcome', blocked.stderr)
+        self.receipt(self.inspect_external(status['attempt'], status['manifestSha256'], 'fixture: synthetic smoke writes inspected'))
         before = len(self.docker_calls())
         retried = self.run_release()
         self.assertEqual(retried.returncode, 0, retried.stderr)
@@ -220,6 +260,11 @@ class ReleaseTest(unittest.TestCase):
             '--bootstrap-env-file', str(self.bootstrap_env), '--docker', str(self.docker),
             *command,
         ]
+
+    def inspect_external(self, attempt, digest, evidence='fixture: terminal result inspected'):
+        receipt = json.loads((self.state / 'external-command.json').read_bytes())
+        return self.delivery('reconcile-external', attempt, digest, '--operation-id',
+                             receipt['operationId'], '--terminal-evidence', evidence)
 
     def engine_environment(self, **overrides):
         return {
@@ -252,7 +297,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stderr)
         return json.loads(result.stdout.splitlines()[-1])
 
-    def reserve_update(self, compatible):
+    def reserve_update(self, compatible, *, reserve=True):
         reserved, prior = self.reserve(ATTEMPT_A)
         prior_manifest = self.manifest.read_text()
         self.receipt(reserved)
@@ -271,15 +316,32 @@ class ReleaseTest(unittest.TestCase):
                 'candidateManifestSha256': sha256((json.dumps(unverified, indent=2) + '\n').encode()).hexdigest(),
                 'previousManifest': prior_manifest, 'approval': 'fixture',
             }))
-        return self.reserve(ATTEMPT_B)
+        if reserve:
+            return self.reserve(ATTEMPT_B)
+
+    def test_compatibility_rejects_substituted_candidate_and_stale_predecessor(self):
+        self.reserve_update(compatible=True, reserve=False)
+        approved = dict(self.data['images'])
+        self.data['images']['web'] = 'example.invalid/anyko/web@sha256:' + '9' * 64
+        substituted, _ = self.reserve(ATTEMPT_B)
+        self.assertIn('exact candidate', substituted.stderr)
+        self.data['images'] = approved
+        original = self.data['rollbackCompatibility']
+        self.data['rollbackCompatibility'] = {'verifiedAgainst': '0' * 64}
+        stale, _ = self.reserve(ATTEMPT_B)
+        self.assertIn('current accepted predecessor', stale.stderr)
+        self.data['rollbackCompatibility'] = original
+        self.receipt(self.reserve(ATTEMPT_B)[0])
 
     def test_pull_failure_preserves_accepted_release_and_can_retry(self):
         reserved, digest = self.reserve_update(compatible=True)
         self.receipt(reserved)
         before = len(self.docker_calls())
         failed = self.receipt(self.delivery('run', ATTEMPT_B, digest, OFFLINE='1'), 1)
-        self.assertEqual((failed['stage'], failed['outcome']), ('pull', 'failed'))
+        self.assertEqual((failed['stage'], failed['outcome']), ('pull', 'unknown'))
         self.assertFalse(any(set(call) & {'up', 'stop', 'run', 'rm'} for call in self.docker_calls()[before:]))
+        self.assertIn('external command outcome', self.delivery('run', ATTEMPT_B, digest).stderr)
+        self.receipt(self.inspect_external(ATTEMPT_B, digest, 'fixture: engine confirms no pull remains'))
         self.assertEqual(self.receipt(self.delivery('run', ATTEMPT_B, digest))['outcome'], 'succeeded')
 
     def test_upgrade_with_rotated_smoke_credentials_does_not_bootstrap(self):
@@ -312,9 +374,54 @@ class ReleaseTest(unittest.TestCase):
         self.assertFalse(public.exists())
         self.assertNotEqual(self.delivery(*command, FAIL_BEFORE_OPEN='1').returncode, 0)
         self.assertFalse(public.exists())
-        self.assertNotEqual(self.delivery(*command, FAIL_AFTER_OPEN='1').returncode, 0)
+        self.assertEqual(self.receipt(self.delivery(*command, FAIL_AFTER_OPEN='1'))['phase'], 'open')
         self.assertTrue(public.exists())
         self.assertEqual(self.receipt(self.delivery(*command, FAIL_BEFORE_OPEN='1'))['phase'], 'open')
+
+    def test_partial_open_and_interrupted_activation_restrict_both_routes_before_retry(self):
+        reserved, digest = self.reserve(ATTEMPT_A)
+        self.receipt(reserved)
+        self.receipt(self.delivery('run', ATTEMPT_A, digest))
+        command = ('activate-first', ATTEMPT_A, digest, '--acceptance-evidence', 'fixture')
+        public = self.directory / 'public'
+        for route in ('api', 'web'):
+            with self.subTest(route=route):
+                self.assertNotEqual(self.delivery(*command, OPEN_ONLY=route).returncode, 0)
+                self.assertFalse(public.exists())
+                accepted = json.loads((self.state / 'accepted.json').read_bytes())
+                self.assertEqual(accepted['gate']['phase'], 'authorized')
+                self.assertFalse((self.state / 'external-command.json').exists())
+        # An interrupted authorized open left only the API route public.
+        public.write_text(json.dumps({'api': 'open', 'web': 'technical'}))
+        self.assertNotEqual(self.delivery(*command).returncode, 0)
+        self.assertFalse(public.exists())
+        # The same interrupted state with the new durable receipt first requires
+        # operator confirmation that the old control-plane mutation has stopped.
+        public.write_text(json.dumps({'api': 'technical', 'web': 'open'}))
+        (self.state / 'external-command.json').write_text(json.dumps({
+            'project': 'anyko', 'attempt': ATTEMPT_A, 'manifestSha256': digest,
+            'operation': 'gate-open', 'operationId': ATTEMPT_B, 'outcome': 'in-flight',
+        }))
+        self.assertIn('external command outcome', self.delivery(*command).stderr)
+        self.receipt(self.inspect_external(ATTEMPT_A, digest, 'fixture: gate adapter has finished'))
+        self.assertFalse(public.exists())
+        self.assertEqual(self.receipt(self.delivery(*command))['phase'], 'open')
+
+    def test_unconfirmed_restriction_preserves_gate_receipt_and_checks_writers(self):
+        reserved, digest = self.reserve(ATTEMPT_A)
+        self.receipt(reserved)
+        self.receipt(self.delivery('run', ATTEMPT_A, digest))
+        command = ('activate-first', ATTEMPT_A, digest, '--acceptance-evidence', 'fixture')
+        before = len(self.docker_calls())
+        writers = self.directory / 'writers.json'
+        writers.write_text(json.dumps({'web': 'a' * 12, 'api': 'b' * 12,
+                                       'worker': 'c' * 12, 'postgres': 'd' * 12}))
+        self.assertNotEqual(self.delivery(*command, OPEN_ONLY='api', FAIL_CLOSE='1',
+                                          DOCKER_WRITERS=str(writers)).returncode, 0)
+        self.assertIn('external command outcome', self.delivery(*command).stderr)
+        self.assertEqual(json.loads((self.state / 'external-command.json').read_bytes())['operation'], 'gate-open')
+        self.assertEqual(len([call for call in self.docker_calls()[before:] if call[:2] == ['ps', '-q']]), 6)
+        self.assertEqual(json.loads(writers.read_bytes()), {'postgres': 'd' * 12})
 
     def test_maintenance_activation_preserves_selected_release_across_failed_open(self):
         reserved, digest = self.reserve_update(compatible=False)
@@ -333,14 +440,13 @@ class ReleaseTest(unittest.TestCase):
                    '--operator-storage-file', str(self.secret_env),
                    '--encryption-key-ref', 'fixture-key', '--secrets-ref', 'fixture-secret',
                    'run', ATTEMPT_B, digest)
-        for event, opened in [('FAIL_BEFORE_OPEN', False), ('FAIL_AFTER_OPEN', True)]:
-            result = self.receipt(self.delivery(*command, **{event: '1'}), 1)
-            accepted = json.loads((self.state / 'accepted.json').read_bytes())
-            self.assertEqual(sha256(accepted['current'].encode()).hexdigest(), digest)
-            self.assertEqual(accepted['gate']['phase'], 'authorized')
-            self.assertTrue(result['activationAuthorized'])
-            self.assertEqual(public.exists(), opened)
-        self.assertEqual(self.receipt(self.delivery(*command, FAIL_BEFORE_OPEN='1'))['outcome'], 'succeeded')
+        result = self.receipt(self.delivery(*command, OPEN_ONLY='web'), 1)
+        accepted = json.loads((self.state / 'accepted.json').read_bytes())
+        self.assertEqual(sha256(accepted['current'].encode()).hexdigest(), digest)
+        self.assertEqual(accepted['gate']['phase'], 'authorized')
+        self.assertTrue(result['activationAuthorized'])
+        self.assertFalse(public.exists())
+        self.assertEqual(self.receipt(self.delivery(*command, FAIL_AFTER_OPEN='1'))['outcome'], 'succeeded')
         self.assertEqual(json.loads((self.state / 'accepted.json').read_bytes())['gate']['phase'], 'open')
 
     def test_command_timeout_fences_project_until_inspected(self):
@@ -355,15 +461,36 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn('external command outcome', self.delivery('cancel', ATTEMPT_A, digest).stderr)
         self.assertEqual(self.docker_calls(), before)
         inspect = ('reconcile-external', ATTEMPT_A)
-        self.assertNotEqual(self.delivery(*inspect, '0' * 64, '--terminal-evidence', 'fixture').returncode, 0)
-        self.receipt(self.delivery(*inspect, digest, '--terminal-evidence', 'fixture: daemon finished'))
+        self.assertNotEqual(self.inspect_external(ATTEMPT_A, '0' * 64).returncode, 0)
+        self.assertIn('exact current operation ID', self.delivery(*inspect, digest, '--operation-id', ATTEMPT_B,
+                                                                 '--terminal-evidence', 'fixture').stderr)
+        self.receipt(self.inspect_external(ATTEMPT_A, digest, 'fixture: daemon finished'))
         self.assertEqual(self.receipt(self.delivery(*run))['outcome'], 'succeeded')
+
+    def test_docker_observes_durable_receipt_before_an_unconfirmed_mutation(self):
+        reserved, digest = self.reserve(ATTEMPT_A)
+        self.receipt(reserved)
+        observed = self.directory / 'observed-mutation'
+        receipt = self.state / 'external-command.json'
+        failed = self.receipt(self.delivery('run', ATTEMPT_A, digest, OFFLINE='1',
+                                           MUTATION_RECEIPT=str(receipt), OBSERVED_MUTATION=str(observed)), 1)
+        self.assertEqual(failed['outcome'], 'unknown')
+        recorded = json.loads(observed.read_bytes())
+        self.assertRegex(recorded.pop('operationId'), r'^[a-f0-9-]{36}$')
+        self.assertEqual(recorded, {
+            'project': 'anyko', 'attempt': ATTEMPT_A, 'manifestSha256': digest,
+            'operation': 'pull:pull', 'outcome': 'in-flight',
+        })
+        self.assertEqual(receipt.read_bytes(), observed.read_bytes())
+        calls = self.docker_calls()
+        self.assertIn('external command outcome', self.delivery('run', ATTEMPT_A, digest).stderr)
+        self.assertEqual(self.docker_calls(), calls)
 
     def test_failed_acceptance_rolls_back_locally_and_signal_is_terminal(self):
         reserved, digest = self.reserve_update(compatible=True)
         self.receipt(reserved)
         before = len(self.docker_calls())
-        result = self.receipt(self.delivery('run', ATTEMPT_B, digest, FAIL_SERVICE='smoke'), 1)
+        result = self.receipt(self.delivery('run', ATTEMPT_B, digest, SMOKE_REJECTED='1'), 1)
         self.assertEqual((result['outcome'], result['activeSourceSha']), ('rolled_back', self.release_a))
         calls = self.docker_calls()[before:]
         smoke = next(index for index, call in enumerate(calls) if 'run' in call and 'smoke' in call)
@@ -406,7 +533,7 @@ class ReleaseTest(unittest.TestCase):
             'run', ATTEMPT_B, digest, FENCE_MARKER=str(marker),
         ), 1)
         self.assertEqual((result['stage'], result['outcome'], result['maintenance']),
-                         ('maintenance', 'failed', True))
+                         ('maintenance', 'unknown', True))
         self.assertTrue(marker.exists())
         calls = self.docker_calls()[before:]
         self.assertTrue(any('stop' in call and {'api', 'web', 'worker'} <= set(call) for call in calls))
@@ -418,18 +545,82 @@ class ReleaseTest(unittest.TestCase):
     def test_interrupted_migration_reconciles_container_without_rerunning(self):
         reserved, digest = self.reserve(ATTEMPT_A)
         self.receipt(reserved)
-        killed = self.delivery('run', ATTEMPT_A, digest, KILL_AFTER_MIGRATION='1')
-        self.assertEqual(killed.returncode, -9, killed.stderr)
+        marker = self.directory / 'migration-pid'
+        with subprocess.Popen(
+            self.delivery_command('--command-timeout', '3', 'run', ATTEMPT_A, digest),
+            env=self.engine_environment(HUNG_MIGRATOR=str(marker)),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        ) as executor:
+            self.wait_fixture(marker.exists)
+            executor.kill()
+            self.assertEqual(executor.wait(timeout=5), -9)
         receipt = self.receipt(self.delivery('status', ATTEMPT_A, digest))
         self.assertEqual((receipt['stage'], receipt['outcome'], receipt['migrated']),
                          ('migrate', 'running', False))
         before = len(self.docker_calls())
+        self.wait_fixture(lambda: 'external command outcome' in self.delivery('run', ATTEMPT_A, digest).stderr)
+        self.receipt(self.inspect_external(ATTEMPT_A, digest, 'fixture: recorded migration container inspected'))
         self.receipt(self.delivery('run', ATTEMPT_A, digest, MIGRATION_EXIT='1'), 1)
         self.assertEqual(self.receipt(self.delivery('status', ATTEMPT_A, digest)), receipt)
         self.assertFalse(any(set(call) & {'up', 'run'} for call in self.docker_calls()[before:]))
         result = self.receipt(self.delivery('run', ATTEMPT_A, digest, MIGRATION_EXIT='0', OFFLINE='1'))
         self.assertEqual((result['outcome'], result['migrated']), ('succeeded', True))
         self.assertEqual(sum('run' in call and '--name' in call for call in self.docker_calls()), 1)
+
+    def wait_fixture(self, ready):
+        deadline = time.monotonic() + 12
+        while not ready():
+            if time.monotonic() >= deadline:
+                self.fail('fixture did not reach the expected state')
+            time.sleep(0.05)
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'requires real Linux flock and SIGKILL')
+    def test_dead_executor_cannot_orphan_flock_or_permit_a_second_mutation(self):
+        reserved, digest = self.reserve(ATTEMPT_A)
+        self.receipt(reserved)
+        marker = self.directory / 'pull-pid'
+        run = ('--command-timeout', '3', 'run', ATTEMPT_A, digest)
+        with subprocess.Popen(
+            self.delivery_command(*run), env=self.engine_environment(HANG_PULL='1', HUNG_PID=str(marker)),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        ) as executor:
+            self.wait_fixture(marker.exists)
+            receipt = json.loads((self.state / 'external-command.json').read_bytes())
+            self.assertEqual((receipt['attempt'], receipt['manifestSha256'], receipt['outcome']),
+                             (ATTEMPT_A, digest, 'in-flight'))
+            executor.kill()
+            executor.wait(timeout=5)
+        before = self.docker_calls()
+        self.wait_fixture(lambda: 'external command outcome' in self.delivery(*run).stderr)
+        self.assertFalse(Path(f'/proc/{marker.read_text()}').exists())
+        self.assertIn('external command outcome', self.delivery('cancel', ATTEMPT_A, digest).stderr)
+        self.assertEqual(self.docker_calls(), before)
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'requires the Linux intake socket')
+    def test_webhook_queues_a_then_authoritative_b_retires_a_without_docker(self):
+        reserved, digest = self.reserve(ATTEMPT_A)
+        self.receipt(reserved)
+        self.select_update()
+        socket_dir = self.directory / 'ipc'
+        socket_dir.mkdir()
+        path = socket_dir / 'intake.sock'
+        with subprocess.Popen(
+            self.delivery_command('serve', str(path)), env=self.engine_environment(),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        ) as server:
+            try:
+                self.wait_fixture(path.is_socket)
+                with socket.socket(socket.AF_UNIX) as client:
+                    client.connect(str(path))
+                    client.sendall(json.dumps({'attempt': ATTEMPT_A, 'manifestSha256': digest}).encode() + b'\n')
+                    self.assertIn(b'"received": true', client.recv(1024))
+                result = self.await_status(ATTEMPT_A, digest, 'stale')
+                self.assertFalse(result['pending'])
+                self.assertFalse((self.directory / 'docker.jsonl').exists())
+                self.receipt(self.reserve(ATTEMPT_B)[0])
+            finally:
+                server.terminate()
+                server.wait(timeout=5)
 
     def test_lost_signal_and_reply_reuse_reservation_and_block_promotion(self):
         reserved, digest = self.reserve(ATTEMPT_A)
@@ -483,15 +674,33 @@ class ReleaseTest(unittest.TestCase):
         self.select_update()
         self.assertNotEqual(self.control('abandon-publication', ATTEMPT_A, **owner).returncode, 0)
         wrong = {**owner, 'token': 'b' * 64}
-        self.assertNotEqual(self.control('publication-finished', ATTEMPT_A, **wrong).returncode, 0)
+        self.assertNotEqual(self.control('publication-finished', ATTEMPT_A,
+                                        candidateSha256=sha256(source_a.encode()).hexdigest(), **wrong).returncode, 0)
         stale, _ = self.reserve(ATTEMPT_B)
         self.assertIn('publication owns', stale.stderr)
-        self.receipt(self.control('publication-finished', ATTEMPT_A, **owner))
+        self.receipt(self.control('publication-finished', ATTEMPT_A,
+                                  candidateSha256=sha256(source_a.encode()).hexdigest(), **owner))
         outdated = self.control('reserve-published', ATTEMPT_A, manifest=source_a, **owner)
         self.assertIn('source branch tip', outdated.stderr)
-        self.receipt(self.control('abandon-publication', ATTEMPT_A, **owner))
+        self.assertFalse((self.state / 'publication.json').exists())
         self.assertIn('fenced', self.control('begin-publication', ATTEMPT_A, **owner).stderr)
         self.receipt(self.reserve(ATTEMPT_B)[0])
+
+    def test_finished_claim_binds_candidate_even_when_upstream_is_unavailable(self):
+        candidate = json.dumps(self.data)
+        owner = {'publisher': '101-1', 'token': 'a' * 64}
+        self.receipt(self.control('begin-publication', ATTEMPT_A, **owner))
+        digest = sha256(candidate.encode()).hexdigest()
+        self.receipt(self.control('publication-finished', ATTEMPT_A, candidateSha256=digest, **owner))
+        self.assertNotEqual(self.control('publication-finished', ATTEMPT_A, candidateSha256='b' * 64,
+                                        **owner).returncode, 0)
+        self.git('remote', 'set-url', 'origin', str(self.directory / 'unavailable'))
+        result = self.control('reserve-published', ATTEMPT_A, manifest=candidate, **owner)
+        self.assertIn('could not verify source ordering', result.stderr)
+        self.assertTrue((self.state / 'publication.json').exists())
+        substituted = self.control('reserve-published', ATTEMPT_A, manifest=candidate + '\n', **owner)
+        self.assertIn('candidate bytes', substituted.stderr)
+        self.assertFalse((self.state / 'publication.json').exists())
 
     def await_status(self, attempt, digest, outcome):
         deadline = time.monotonic() + 20
@@ -580,8 +789,9 @@ class ReleaseTest(unittest.TestCase):
         self.receipt(reserved)
         self.receipt(self.delivery('run', ATTEMPT_B, digest, SOURCE_SHA=self.release_b, FAIL_SERVICE='smoke'), code=1)
         actual = self.receipt(self.delivery('status', ATTEMPT_B, digest))
-        self.assertEqual((actual['stage'], actual['outcome'], actual['migrated']), ('smoke', 'failed', True))
+        self.assertEqual((actual['stage'], actual['outcome'], actual['migrated']), ('smoke', 'unknown', True))
         self.assertNotEqual(self.delivery('reconcile', ATTEMPT_B, digest).returncode, 0)
+        self.receipt(self.inspect_external(ATTEMPT_B, digest, 'fixture: smoke operation inspected'))
         before = len(self.docker_calls())
         actual = self.receipt(self.delivery('run', ATTEMPT_B, digest, SOURCE_SHA=self.release_b))
         self.assertEqual((actual['attempt'], actual['outcome']), (ATTEMPT_B, 'succeeded'))

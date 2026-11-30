@@ -1,6 +1,6 @@
 """Synthetic recovery against disposable Linux PostgreSQL, Redis and RustFS."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import io
 import json
@@ -39,12 +39,12 @@ class LinuxFixture(Project):
         self.settings = {'LLM_CONFIG_ENCRYPTION_KEY': KEY}
         self.fixture = args
 
-    def docker(self, *command, stdin=None, stdout=subprocess.PIPE, input_data=None):
+    def docker(self, *command, stdin=None, stdout=subprocess.PIPE, input_data=None, mutation=None):
         return subprocess.run([self.args.docker, *command], stdin=stdin, stdout=stdout,
                               input=input_data, check=True, timeout=self.args.command_timeout).stdout
 
-    def unknown(self, stage):
-        raise RuntimeError(f'recovery fixture command outcome is unknown: {stage}')
+    def external(self, _operation):
+        return nullcontext()
 
     def compose(self, *command, **kwargs):
         if command[0] == 'exec':

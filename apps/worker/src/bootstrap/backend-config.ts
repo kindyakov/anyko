@@ -17,6 +17,18 @@ const schema = z
   .object({
     ANYKO_RECOVERY_REQUIRED: z.enum(['true', 'false']).optional(),
     RECOVERY_INSTALLATION: z.string().optional(),
+    RECOVERY_JOURNAL_CAS_ATTEMPTS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(10)
+      .default(5),
+    RECOVERY_JOURNAL_DEADLINE_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(10000)
+      .default(3000),
     RECOVERY_S3_ENDPOINT: z.string().optional(),
     RECOVERY_S3_BUCKET: z.string().optional(),
     RECOVERY_S3_ACCESS_KEY: z.string().optional(),
@@ -114,6 +126,8 @@ export function parseBackendEnv(
     ...(value.RECOVERY_INSTALLATION && {
       deletionJournal: {
         installation: value.RECOVERY_INSTALLATION,
+        casAttempts: value.RECOVERY_JOURNAL_CAS_ATTEMPTS,
+        deadlineMs: value.RECOVERY_JOURNAL_DEADLINE_MS,
         endpoint: value.RECOVERY_S3_ENDPOINT ?? '',
         bucket: value.RECOVERY_S3_BUCKET ?? '',
         accessKeyId: value.RECOVERY_S3_ACCESS_KEY ?? '',

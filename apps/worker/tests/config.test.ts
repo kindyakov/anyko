@@ -17,6 +17,32 @@ const worker = {
   shutdownTimeoutMs: 10000,
 };
 
+test('deletion journal limits are optional and bounded', () => {
+  expect(parseBackendEnv(backendEnv, worker)).not.toHaveProperty(
+    'deletionJournal',
+  );
+  expect(
+    parseBackendEnv(
+      {
+        ...backendEnv,
+        RECOVERY_INSTALLATION: 'fixture',
+        RECOVERY_JOURNAL_CAS_ATTEMPTS: '10',
+        RECOVERY_JOURNAL_DEADLINE_MS: '10000',
+      },
+      worker,
+    ).deletionJournal,
+  ).toMatchObject({ casAttempts: 10, deadlineMs: 10000 });
+  expect(() =>
+    parseBackendEnv(
+      {
+        ...backendEnv,
+        RECOVERY_JOURNAL_DEADLINE_MS: '99',
+      },
+      worker,
+    ),
+  ).toThrow('RECOVERY_JOURNAL_DEADLINE_MS');
+});
+
 test('both mode flags default to empty and are parsed as explicit values', () => {
   const defaults = parseWorkerConfig({ REDIS_URL: 'redis://127.0.0.1:16379' });
   expect(defaults.DOCUMENTS_ENABLED).toBe('false');

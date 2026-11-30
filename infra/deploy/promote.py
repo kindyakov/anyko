@@ -3,6 +3,7 @@
 import argparse
 from base64 import b64encode
 from hashlib import sha256
+import hmac
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ import tempfile
 import time
 
 from publish import SOURCE_BRANCH, eligible
-from release import load_manifest
+from release import load_manifest, manifest_bytes, verified_compatibility
 
 
 DEPLOYMENT_REF = 'refs/heads/deploy/production'
@@ -21,6 +22,7 @@ INTAKE_FILES = {
     'compose.yml': 'dokploy-intake.yml',
     'intake.py': 'intake.py',
 }
+TERMINAL = ('failed', 'cancelled', 'succeeded', 'rolled_back', 'unknown', 'stale', 'source_unverified')
 
 
 class Promotion:
@@ -29,8 +31,17 @@ class Promotion:
         self.attempt = selection['attempt']
         self.source = selection['sourceSha']
         self.digest = None
-        self.publisher = os.environ.get('GITHUB_RUN_ID', '') + '-' + os.environ.get('GITHUB_RUN_ATTEMPT', '')
-        self.publication_owner = {'publisher': self.publisher, 'token': os.environ.get('ANYKO_PUBLICATION_TOKEN')}
+        self.publisher = os.environ.get('GITHUB_RUN_ID', '') + '-' + os.environ.get(
+            'ANYKO_PUBLICATION_RUN_ATTEMPT', os.environ.get('GITHUB_RUN_ATTEMPT', ''),
+        )
+        publication_key = os.environ.get('ANYKO_PUBLICATION_KEY')
+        if publication_key:
+            if len(publication_key) < 32:
+                raise ValueError('publication ownership key must have at least 32 characters')
+            token = hmac.new(publication_key.encode(), self.publisher.encode(), sha256).hexdigest()
+        else:
+            token = os.environ.get('ANYKO_PUBLICATION_TOKEN')
+        self.publication_owner = {'publisher': self.publisher, 'token': token}
         self.git_env = {
             **os.environ, 'GIT_TERMINAL_PROMPT': '0',
             'GIT_CONFIG_COUNT': '1',
@@ -101,7 +112,7 @@ class Promotion:
         if self.tip(f'refs/heads/{SOURCE_BRANCH}') != self.source:
             raise ValueError('verified commit is no longer the source branch head')
 
-    def reserve(self, manifest, *, published=False):
+    def reserve(self, manifest, *, published=False, compatibility_proof=None):
         source, _, self.digest = load_manifest(manifest)
         if source != self.source:
             raise ValueError('published manifest does not match the verified source')
@@ -111,7 +122,19 @@ class Promotion:
                 self.control('reconcile-publication', manifestSha256=self.digest)
             return existing
         if published:
-            self.control('publication-finished', **self.publication_owner)
+            self.control('publication-finished', candidateSha256=self.digest, **self.publication_owner)
+        if compatibility_proof:
+            try:
+                candidate = json.loads(manifest)
+                if candidate.get('rollbackCompatibility') != 'unverified' or manifest != manifest_bytes(candidate):
+                    raise ValueError('approval requires exact original published candidate bytes')
+                candidate['rollbackCompatibility'] = verified_compatibility(candidate, compatibility_proof)
+                manifest = manifest_bytes(candidate)
+                self.digest = sha256(manifest).hexdigest()
+            except (ValueError, KeyError, OSError, TypeError):
+                if published:
+                    self.control('abandon-publication', **self.publication_owner)
+                raise
         if self.tip(f'refs/heads/{SOURCE_BRANCH}') != self.source:
             if published:
                 self.control('abandon-publication', **self.publication_owner)
@@ -167,7 +190,7 @@ class Promotion:
                 status = self.status()
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
                 status = None
-            if status and status['outcome'] in ('failed', 'cancelled', 'succeeded', 'rolled_back', 'unknown'):
+            if status and status['outcome'] in TERMINAL:
                 return status
             if time.monotonic() >= deadline:
                 if status:
@@ -175,12 +198,12 @@ class Promotion:
                 raise ValueError('executor result is pending or unreachable; query the same attempt before retrying')
             time.sleep(5)
 
-    def deliver(self, manifest, wait_seconds, *, published=False):
+    def deliver(self, manifest, wait_seconds, *, published=False, compatibility_proof=None):
         # Capture the branch before reserving; an old writer cannot overwrite a newer promotion.
         parent = self.tip(DEPLOYMENT_REF)
-        status, manifest = self.reserve(manifest, published=published)
+        status, manifest = self.reserve(manifest, published=published, compatibility_proof=compatibility_proof)
         print(json.dumps(status), flush=True)
-        if status['pending'] and status['outcome'] not in ('failed', 'cancelled', 'rolled_back', 'unknown'):
+        if status['pending'] and status['outcome'] not in TERMINAL:
             self.promote(parent, manifest)
             status = self.await_result(wait_seconds)
             print(json.dumps(status), flush=True)
@@ -202,14 +225,25 @@ def main():
     parser.add_argument('manifest', type=Path)
     parser.add_argument('--recover-only', action='store_true')
     parser.add_argument('--begin-publication', action='store_true')
+    parser.add_argument('--finish-publication', action='store_true')
     parser.add_argument('--published', action='store_true')
+    parser.add_argument('--compatibility-proof', type=Path)
     parser.add_argument('--wait-seconds', type=int, default=900)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         promotion = Promotion(args.checkout, eligible(args.event), Path(directory))
+        if promotion.git('rev-parse', 'HEAD') != promotion.source:
+            raise ValueError('promotion checkout does not match the CI-tested source')
         if args.begin_publication:
             promotion.require_source_tip()
             print(json.dumps(promotion.control('begin-publication', **promotion.publication_owner)))
+            return 0
+        if args.finish_publication:
+            source, _, digest = load_manifest(args.manifest.read_bytes())
+            if source != promotion.source:
+                raise ValueError('finished publication does not match the tested source')
+            print(json.dumps(promotion.control('publication-finished', candidateSha256=digest,
+                                              **promotion.publication_owner)))
             return 0
         if args.recover_only:
             existing = promotion.reservation()
@@ -217,7 +251,8 @@ def main():
                 args.manifest.write_bytes(existing[1])
             print('true' if existing else 'false')
             return 0
-        return promotion.deliver(args.manifest.read_bytes(), args.wait_seconds, published=args.published)
+        return promotion.deliver(args.manifest.read_bytes(), args.wait_seconds, published=args.published,
+                                 compatibility_proof=args.compatibility_proof)
 
 
 if __name__ == '__main__':

@@ -23,6 +23,14 @@ class Busy(ValueError):
     pass
 
 
+class StaleSource(ValueError):
+    pass
+
+
+class SourceUnavailable(ValueError):
+    pass
+
+
 @contextmanager
 def project_lock(directory, *, publication=None, external_reconciliation=False, activation=None):
     with (directory / 'delivery.lock').open('ab') as lock:
@@ -96,12 +104,13 @@ def validate_identity(attempt, digest):
 
 
 class Delivery:
-    def __init__(self, directory, project, load_manifest, execute, verify_source=None):
+    def __init__(self, directory, project, load_manifest, execute, verify_source=None, verify_candidate=None):
         self.directory = directory
         self.project = project
         self.load_manifest = load_manifest
         self.execute = execute
         self.verify_source = verify_source
+        self.verify_candidate = verify_candidate
         self.ledger = directory / 'delivery.json'
 
     def read(self):
@@ -134,8 +143,8 @@ class Delivery:
             result = {**identity, 'stage': 'delivery', 'outcome': record['intake']}
         if any(result[key] != value for key, value in identity.items()):
             raise ValueError('release checkpoint does not match reservation')
-        if record['intake'] == 'cancelled':
-            result = {**result, 'outcome': 'cancelled'}
+        if record['intake'] in ('cancelled', 'stale'):
+            result = {**result, 'outcome': record['intake']}
         return {**result, 'pending': state['pending'] == record['attempt']}
 
     def begin_publication(self, attempt, publisher, token):
@@ -166,7 +175,7 @@ class Delivery:
             raise ValueError('invalid publication token')
         return sha256(token.encode()).hexdigest()
 
-    def publication(self, attempt, publisher, phase, *, token=None, evidence=None):
+    def publication(self, attempt, publisher, phase, *, token=None, evidence=None, candidate_digest=None):
         validate_identity(attempt, '0' * 64)
         self.validate_publisher(publisher)
         with project_lock(self.directory, publication=attempt):
@@ -177,16 +186,22 @@ class Delivery:
             if evidence is None and claim.get('ownership') != self.publisher_token(token):
                 raise ValueError('invalid publication ownership')
             if phase == 'finished':
-                atomic_json(path, {**claim, 'phase': phase})
+                validate_identity(attempt, candidate_digest)
+                if claim.get('candidateSha256', candidate_digest) != candidate_digest:
+                    raise ValueError('finished publication already belongs to different candidate bytes')
+                atomic_json(path, {**claim, 'phase': phase, 'candidateSha256': candidate_digest})
                 return {'publication': attempt, 'publisher': publisher, 'phase': phase}
             if claim['phase'] != 'finished' and not evidence:
                 raise ValueError('publication requires terminal publisher and registry evidence')
-            atomic_json(self.directory / f'publication-{attempt}-{publisher}.json', {
-                **claim, 'phase': 'abandoned', 'evidence': evidence,
-            })
-            path.unlink()
-            sync_directory(self.directory)
+            self.abandon_claim(path, claim, evidence)
             return {'publication': attempt, 'publisher': publisher, 'phase': 'abandoned'}
+
+    def abandon_claim(self, path, claim, evidence):
+        atomic_json(self.directory / f"publication-{claim['attempt']}-{claim['publisher']}.json", {
+            **claim, 'phase': 'abandoned', 'evidence': evidence,
+        })
+        path.unlink()
+        sync_directory(self.directory)
 
     def reserve(self, attempt, contents, *, publisher=None, token=None):
         if len(contents) > MAX_MANIFEST:
@@ -204,6 +219,15 @@ class Delivery:
                     publisher, 'finished', self.publisher_token(token),
                 ):
                     raise ValueError('reservation requires the finished publication owner')
+                candidate = json.loads(contents)
+                published_bytes = contents
+                if isinstance(candidate.get('rollbackCompatibility'), dict):
+                    published_bytes = json.dumps(
+                        {**candidate, 'rollbackCompatibility': 'unverified'}, indent=2,
+                    ).encode() + b'\n'
+                if sha256(published_bytes).hexdigest() != owner['candidateSha256']:
+                    self.abandon_claim(claim, owner, 'candidate bytes differed from the finished publication')
+                    raise ValueError('candidate bytes do not match the finished publication')
             if attempt in state['attempts']:
                 if publisher:
                     result = self.receipt(state, self.find(state, attempt, digest))
@@ -222,7 +246,19 @@ class Delivery:
                     raise ValueError('reconcile the legacy release before reserving a delivery')
                 if previous['manifestSha256'] == digest:
                     raise ValueError('this manifest was already accepted by the manual release')
-            self.verify_source(source)
+            try:
+                self.verify_source(source)
+            except StaleSource:
+                if publisher:
+                    self.abandon_claim(claim, owner, 'authenticated upstream rejected the finished candidate')
+                raise
+            if self.verify_candidate:
+                try:
+                    self.verify_candidate(contents)
+                except ValueError:
+                    if publisher:
+                        self.abandon_claim(claim, owner, 'candidate failed protected admission validation')
+                    raise
             record = {
                 'attempt': attempt, 'sourceSha': source, 'manifestSha256': digest,
                 'project': self.project, 'intake': 'reserved', 'manifest': manifest,
@@ -281,7 +317,7 @@ class Delivery:
             if result['outcome'] == 'succeeded':
                 report(result)
                 return 0
-            if result['outcome'] == 'rolled_back':
+            if result['outcome'] in ('rolled_back', 'stale'):
                 report(result)
                 return 1
             if not result['pending'] or result['outcome'] == 'cancelled':
@@ -292,7 +328,21 @@ class Delivery:
             if self.load_manifest(contents)[2] != digest:
                 raise ValueError('stored manifest does not match reservation')
             if not any(result.get(key) for key in ('switchStarted', 'maintenance')):
-                self.verify_source(record['sourceSha'])
+                try:
+                    self.verify_source(record['sourceSha'])
+                except StaleSource as error:
+                    record['intake'] = 'stale'
+                    state['pending'] = None
+                    atomic_json(self.ledger, state)
+                    print(str(error), file=sys.stderr, flush=True)
+                    report(self.receipt(state, record))
+                    return 1
+                except SourceUnavailable as error:
+                    record['intake'] = 'source_unverified'
+                    atomic_json(self.ledger, state)
+                    print(str(error), file=sys.stderr, flush=True)
+                    report(self.receipt(state, record))
+                    return 1
             return self.execute(
                 contents, self.checkpoint(attempt), attempt, lock,
                 lambda status: report({**status, 'pending': True}),
@@ -336,10 +386,13 @@ class Delivery:
         if set(data) == {'action', 'attempt', 'publisher', 'token'}:
             if action == 'begin-publication':
                 return self.begin_publication(data['attempt'], data['publisher'], data['token'])
-            if action in ('publication-finished', 'abandon-publication'):
-                return self.publication(data['attempt'], data['publisher'],
-                                        'finished' if action == 'publication-finished' else 'abandoned',
-                                        token=data['token'])
+            if action == 'abandon-publication':
+                return self.publication(data['attempt'], data['publisher'], 'abandoned', token=data['token'])
+        if action == 'publication-finished' and set(data) == {
+            'action', 'attempt', 'publisher', 'token', 'candidateSha256',
+        }:
+            return self.publication(data['attempt'], data['publisher'], 'finished', token=data['token'],
+                                    candidate_digest=data['candidateSha256'])
         if action == 'reserve' and set(data) == {'action', 'attempt', 'manifest'}:
             return self.reserve(data['attempt'], data['manifest'].encode('utf-8'))
         if action == 'reserve-published' and set(data) == {'action', 'attempt', 'manifest', 'publisher', 'token'}:

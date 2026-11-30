@@ -30,6 +30,8 @@ x-recovery: &recovery
   RECOVERY_S3_BUCKET: ${RECOVERY_S3_BUCKET:?Specify off-host S3 bucket}
   RECOVERY_S3_ACCESS_KEY: ${RECOVERY_S3_ACCESS_KEY:?Specify off-host S3 access key}
   RECOVERY_S3_SECRET_KEY: ${RECOVERY_S3_SECRET_KEY:?Specify off-host S3 secret key}
+  RECOVERY_JOURNAL_CAS_ATTEMPTS: ${RECOVERY_JOURNAL_CAS_ATTEMPTS:-5}
+  RECOVERY_JOURNAL_DEADLINE_MS: ${RECOVERY_JOURNAL_DEADLINE_MS:-3000}
 x-auth: &auth
   <<: *origin
   AUTH_SECRET: ${AUTH_SECRET:?Specify the auth secret}

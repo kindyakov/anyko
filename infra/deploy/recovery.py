@@ -9,16 +9,16 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from delivery import atomic_json, project_lock
-from process import CommandOutcomeUnknown, client, run_client
+from process import CommandOutcomeUnknown, run_client, supervised_client
 from release import (
     COMPOSE, ROLES, SETTINGS, accepted_releases, common_arguments, load_manifest, prepare_state,
-    operator_file_settings, private_file, record_external_unknown, verify_compose, verify_images,
+    external_mutation, operator_file_settings, private_file, verify_compose, verify_images,
 )
 
 ID = re.compile(r'[A-Za-z0-9_.-]{1,128}')
@@ -140,26 +140,26 @@ class Project:
         self.settings = services['worker']['environment']
         self.api_settings = services['api']['environment']
 
-    def docker(self, *command, stdin=None, stdout=subprocess.PIPE, input_data=None):
+    def docker(self, *command, stdin=None, stdout=subprocess.PIPE, input_data=None, mutation=None):
         if input_data is not None:
             stdin = subprocess.PIPE
-        try:
+        with self.external(mutation) if mutation else nullcontext():
             code, data = run_client(
                 [self.args.docker, *command], self.args.command_timeout, env=self.env,
                 stdin=stdin, stdout=stdout, stderr=subprocess.PIPE, input_data=input_data,
                 pass_fds=getattr(self.args, 'release_lock', ()),
             )
-        except CommandOutcomeUnknown:
-            self.unknown('recovery-docker')
-            raise
-        if code:
-            raise RuntimeError(f'Docker recovery command failed ({code})')
+            if code:
+                if mutation:
+                    raise CommandOutcomeUnknown('recovery mutation requires terminal read-back')
+                raise RuntimeError(f'Docker recovery command failed ({code})')
         return data
 
-    def unknown(self, stage):
-        if getattr(self.args, 'release_attempt', None) is None:
-            record_external_unknown(self.args, self.operation_id, self.manifest_digest, stage)
-            print(f'Unknown recovery operation {self.operation_id} ({self.manifest_digest})', file=sys.stderr)
+    def external(self, operation):
+        return external_mutation(
+            self.args, getattr(self.args, 'release_attempt', self.operation_id),
+            getattr(self.args, 'release_digest', self.manifest_digest), operation,
+        )
 
     def compose(self, *command, **kwargs):
         return self.docker(*self.prefix, *command, **kwargs)
@@ -214,10 +214,10 @@ class Project:
             if self.docker(*command, '--filter',
                            f'label=com.docker.compose.project={self.args.project_name}').strip():
                 raise ValueError('restore requires a fresh Compose project')
-        self.compose('pull', '--policy', 'missing', *ROLES)
+        self.compose('pull', '--policy', 'missing', *ROLES, mutation='recovery-pull')
         verify_images(self.docker, self.images, self.source)
         self.compose('up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', '--pull', 'never',
-                     'postgres', 'redis', 'mineru')
+                     'postgres', 'redis', 'mineru', mutation='recovery-dependencies')
 
     def fence_command(self):
         return [self.args.docker, *self.prefix, 'exec', '-T', 'postgres',
@@ -236,10 +236,11 @@ ORDER BY schemaname, tablename
 \gexec
 SELECT pg_backend_pid();
 """
-        try:
-            with client(self.fence_command(), env=self.env, stdin=subprocess.PIPE,
-                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                        pass_fds=getattr(self.args, 'release_lock', ())) as process:
+        with self.external('postgres-snapshot-fence'):
+            with supervised_client(
+                self.fence_command(), self.args.command_timeout, env=self.env, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=getattr(self.args, 'release_lock', ()),
+            ) as process:
                 process.stdin.write(query)
                 process.stdin.flush()
                 pid = self.fence_pid(process)
@@ -258,9 +259,6 @@ SELECT pg_backend_pid();
                         raise CommandOutcomeUnknown('PostgreSQL snapshot fence did not close cleanly')
                 except subprocess.TimeoutExpired as error:
                     raise CommandOutcomeUnknown('PostgreSQL snapshot fence close exceeded its deadline') from error
-        except CommandOutcomeUnknown:
-            self.unknown('postgres-snapshot-fence')
-            raise
 
     def fence_pid(self, process):
         deadline = time.monotonic() + self.args.command_timeout
@@ -285,7 +283,8 @@ SELECT pg_backend_pid();
     def restore(self, path):
         with path.open('rb') as source:
             self.compose('exec', '-T', 'postgres', 'pg_restore', '-U', 'anyko', '-d', 'anyko',
-                         '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', stdin=source)
+                         '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', stdin=source,
+                         mutation='postgres-restore')
 
     def inventory(self):
         return json.loads(self.sql(INVENTORY.read_text(encoding='utf-8')))
@@ -453,7 +452,8 @@ def restore_point(project, working, archive, catalog, manifest, installation, te
         working.put(key, data)
         check_object(working.get(key), archived['sha256'], archived['size'])
     summary = project.compose('run', '-T', '--rm', '--no-deps', '--pull', 'never', 'worker',
-                              'bun', 'src/bootstrap/recover.ts', input_data=encode(deletions))
+                              'bun', 'src/bootstrap/recover.ts', input_data=encode(deletions),
+                              mutation='recovery-replay')
     if journal_records(installation, archive.journal(installation)) != deletions:
         raise ValueError('deletion journal advanced during restore; keep ingress closed')
     project.quiesced()
@@ -492,7 +492,8 @@ def main():
         if args.action == 'init-journal':
             if archive.client.get_bucket_versioning(Bucket=archive.name).get('Status') != 'Enabled':
                 raise ValueError('deletion journal requires archive versioning')
-            archive.put(JOURNAL, encode({'schema': 1, 'installation': installation, 'records': []}))
+            with project.external('recovery-init-journal'):
+                archive.put(JOURNAL, encode({'schema': 1, 'installation': installation, 'records': []}))
         elif args.action == 'checkpoint-quiesced':
             point = publish_checkpoint(project, manifest, working, archive, installation,
                                        args.encryption_key_ref, args.secrets_ref, temp)
@@ -531,7 +532,7 @@ def main():
             working.assert_working()
             for services in (('worker',), ('api', 'web')):
                 project.compose('up', '-d', '--no-deps', '--wait', '--wait-timeout', '180',
-                                '--pull', 'never', *services)
+                                '--pull', 'never', *services, mutation='recovery-start-writers')
             receipt['outcome'] = 'activated'
             atomic_json(gate, receipt)
             print(json.dumps(receipt))

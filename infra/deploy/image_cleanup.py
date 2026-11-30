@@ -8,11 +8,12 @@ from pathlib import Path
 import re
 import sys
 from urllib.error import HTTPError
+from uuid import uuid4
 
 from delivery import atomic_json, project_lock, read_json, sync_directory
 from ghcr import Registry, remote_inventory
 from image_inventory import PACKAGES, local_inventory, manifest, plan_digest, recovery_evidence, release_evidence
-from release import docker_command, emit, prepare_state
+from release import docker_command, emit, external_mutation, prepare_state
 
 
 def retained_image_sets(releases, points, *, include_history=False):
@@ -42,14 +43,16 @@ def execute(args):
         releases = release_evidence(args)
         if args.scope == 'local':
             def docker(*command):
-                return docker_command([args.docker, *command], os.environ, (lock,) if os.name == 'posix' else ())
+                return docker_command([args.docker, *command], os.environ,
+                                      (lock,) if os.name == 'posix' else (), args.command_timeout)
 
             retained = retained_image_sets(releases, {})
             pins = protection_reasons(retained)
             protected, inventory = local_inventory(docker, pins)
 
             def delete(item):
-                docker('image', 'rm', '--no-prune', item['id'])
+                with external_mutation(args, str(uuid4()), approval, f"local-image-delete:{item['id']}"):
+                    docker('image', 'rm', '--no-prune', item['id'])
 
         else:
             points = recovery_evidence(args, releases.current, (lock,) if os.name == 'posix' else ())

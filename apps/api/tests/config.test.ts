@@ -19,6 +19,17 @@ test('full Dokploy profile requires the off-host deletion journal', () => {
   expect(() =>
     parseBackendEnv({ ...env, ANYKO_RECOVERY_REQUIRED: 'true' }),
   ).toThrow('RECOVERY_INSTALLATION');
+  expect(
+    parseBackendEnv({
+      ...env,
+      RECOVERY_INSTALLATION: 'fixture',
+      RECOVERY_JOURNAL_CAS_ATTEMPTS: '2',
+      RECOVERY_JOURNAL_DEADLINE_MS: '100',
+    }).deletionJournal,
+  ).toMatchObject({ casAttempts: 2, deadlineMs: 100 });
+  expect(() =>
+    parseBackendEnv({ ...env, RECOVERY_JOURNAL_CAS_ATTEMPTS: '11' }),
+  ).toThrow('RECOVERY_JOURNAL_CAS_ATTEMPTS');
 });
 test('rejects invalid env without including values', () => {
   expect(() => parseApiConfig({ API_PORT: 'private-fixture' })).toThrow(

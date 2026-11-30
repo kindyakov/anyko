@@ -12,8 +12,8 @@ import sys
 import tempfile
 from uuid import uuid4
 
-from delivery import Delivery, atomic_json, project_lock, serve, sync_directory, validate_identity
-from process import CommandOutcomeUnknown, run_client
+from delivery import Delivery, SourceUnavailable, StaleSource, atomic_json, project_lock, serve, sync_directory, validate_identity
+from process import CommandOutcomeUnknown, mutation_receipt, run_client
 
 
 ROLES = ('postgres', 'redis', 'mineru', 'migrator', 'worker', 'api', 'web')
@@ -26,6 +26,7 @@ SETTINGS = (
     'S3_SECRET_KEY', 'LLM_CONFIG_ENCRYPTION_KEY', 'AUTH_SECRET',
     'RECOVERY_INSTALLATION', 'RECOVERY_S3_ENDPOINT', 'RECOVERY_S3_BUCKET',
     'RECOVERY_S3_ACCESS_KEY', 'RECOVERY_S3_SECRET_KEY',
+    'RECOVERY_JOURNAL_CAS_ATTEMPTS', 'RECOVERY_JOURNAL_DEADLINE_MS',
 )
 
 
@@ -136,22 +137,31 @@ def verify_source(args, source):
     if args.source_repository is None:
         raise ValueError('configure the trusted source repository before admitting a release')
     command = ['git', '--no-replace-objects', '-C', str(args.source_repository.resolve())]
+    env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
+    env['GIT_TERMINAL_PROMPT'] = '0'
     try:
+        # origin is a protected operator setting, never supplied by a delivery request.
+        subprocess.run([*command, '-c', 'http.sslVerify=true', 'fetch', '--no-tags', 'origin',
+                        '+refs/heads/master:refs/anyko/source-tip'],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, env=env)
         tip = subprocess.check_output(
-            [*command, 'rev-parse', '--verify', 'refs/heads/master^{commit}'],
-            text=True, stderr=subprocess.DEVNULL, timeout=10,
+            [*command, 'rev-parse', '--verify', 'refs/anyko/source-tip^{commit}'],
+            text=True, stderr=subprocess.DEVNULL, timeout=10, env=env,
         ).strip()
         if source != tip:
-            raise ValueError('selected release is no longer the verified source branch tip')
+            raise StaleSource('selected release is no longer the verified source branch tip')
         current = accepted_releases(args)['current']
         if current is not None:
             predecessor = load_manifest(current.encode())[0]
             if source == predecessor:
-                raise ValueError('source is already accepted; use the original attempt')
-            subprocess.run([*command, 'merge-base', '--is-ancestor', predecessor, source],
-                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                raise StaleSource('source is already accepted; use the original attempt')
+            ancestry = subprocess.run([*command, 'merge-base', '--is-ancestor', predecessor, source],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, env=env)
+            if ancestry.returncode == 1:
+                raise StaleSource('verified source no longer descends from the accepted release')
+            ancestry.check_returncode()
     except subprocess.SubprocessError as error:
-        raise ValueError('could not verify source ordering against the accepted release') from error
+        raise SourceUnavailable('could not verify source ordering against the accepted release') from error
 
 
 def private_file(path):
@@ -170,6 +180,8 @@ def verified_compatibility(candidate, proof_path):
         raise ValueError('invalid compatibility approval')
     if not isinstance(proof['approval'], str) or not proof['approval'].strip():
         raise ValueError('compatibility approval requires an operator evidence reference')
+    if not isinstance(proof['previousManifest'], str):
+        raise ValueError('compatibility approval requires the exact previous manifest bytes')
     contents = manifest_bytes({**candidate, 'rollbackCompatibility': 'unverified'})
     if proof['candidateManifestSha256'] != sha256(contents).hexdigest():
         raise ValueError('compatibility approval does not match the exact candidate')
@@ -179,6 +191,16 @@ def verified_compatibility(candidate, proof_path):
     ):
         raise ValueError('compatibility approval requires a distinct predecessor and unchanged infrastructure')
     return {'verifiedAgainst': old_digest}
+
+
+def approved_compatibility(candidate, previous, proof_path):
+    declaration = compatibility(candidate)
+    if declaration is None:
+        return False
+    if (previous is None or declaration != previous[2] or
+            verified_compatibility(candidate, proof_path) != candidate['rollbackCompatibility']):
+        raise ValueError('compatibility proof does not match the current accepted predecessor')
+    return True
 
 
 def operator_file_settings(args):
@@ -202,6 +224,73 @@ def ingress_state(path, project, attempt, digest, env, lock, timeout):
     if result == {'web': 'technical', 'api': 'technical'}:
         return 'technical'
     raise ValueError('actual API and Web ingress state is mixed or unknown')
+
+
+def external_mutation(args, attempt, digest, operation):
+    return mutation_receipt(args.state_dir, args.project_name, attempt, digest, operation)
+
+
+def restore_technical_ingress(change, state):
+    change('close')
+    if state() != 'technical':
+        raise CommandOutcomeUnknown('both technical ingress restrictions could not be confirmed')
+
+
+def activate_ingress(args, attempt, digest, change, read_state, stop_writers):
+    def state():
+        try:
+            return read_state()
+        except (ValueError, OSError, RuntimeError):
+            return 'unconfirmed'
+
+    with external_mutation(args, attempt, digest, 'gate-open'):
+        try:
+            before = state()
+            if before == 'open':
+                return
+            if before == 'technical':
+                try:
+                    change('open')
+                except DockerCommandFailed:
+                    # The adapter can fail after its control plane applied the change.
+                    pass
+                after = state()
+                if after == 'open':
+                    return
+                if after != 'technical':
+                    restore_technical_ingress(change, state)
+            else:
+                restore_technical_ingress(change, state)
+        except (RuntimeError, OSError, ValueError) as error:
+            try:
+                stop_writers()
+            except (RuntimeError, OSError, ValueError):
+                pass
+            raise CommandOutcomeUnknown('activation requires inspection of ingress and application writers') from error
+    raise ValueError('public ingress was not confirmed; both routes are restricted to technical access')
+
+
+def stop_application_writers(args, env, lock):
+    def docker(*command):
+        return docker_command([args.docker, *command], env, lock, args.command_timeout)
+
+    unconfirmed = []
+    for role in ('web', 'api', 'worker'):
+        filters = ('--filter', f'label=com.docker.compose.project={args.project_name}',
+                   '--filter', f'label=com.docker.compose.service={role}')
+        try:
+            ids = docker('ps', '-q', *filters).split()
+            if any(not re.fullmatch(r'[a-f0-9]{12,64}', identifier) for identifier in ids):
+                raise ValueError('could not identify application writer containers')
+            if ids:
+                docker('stop', *ids)
+            if not docker('ps', '-q', *filters):
+                continue
+        except (RuntimeError, OSError, ValueError):
+            pass
+        unconfirmed.append(role)
+    if unconfirmed:
+        raise CommandOutcomeUnknown(f"application writers could not be confirmed stopped: {', '.join(unconfirmed)}")
 
 
 def activate_first(args):
@@ -229,21 +318,18 @@ def activate_first(args):
             raise ValueError('resume with the original acceptance evidence')
         env = os.environ.copy()
         command = (args.project_name, args.attempt, args.digest, env, lock, args.command_timeout)
-        try:
-            actual = ingress_state(args.ingress_command, *command)
-            if gate['phase'] == 'technical' and actual != 'technical':
-                raise ValueError('first release unexpectedly exposes public routes')
-            gate.update(phase='authorized', evidence=evidence)
-            accepted['gate'] = gate
-            path = args.state_dir / 'accepted.json'
-            atomic_json(path, accepted)
-            if actual != 'open':
-                ingress_command(args.ingress_command, 'open', *command)
-            if ingress_state(args.ingress_command, *command) != 'open':
-                raise ValueError('activation did not open both routes')
-        except CommandOutcomeUnknown:
-            record_external_unknown(args, args.attempt, args.digest, 'gate-first')
-            raise
+        def state():
+            return ingress_state(args.ingress_command, *command)
+
+        if gate['phase'] == 'technical' and state() != 'technical':
+            raise ValueError('first release unexpectedly exposes public routes')
+        gate.update(phase='authorized', evidence=evidence)
+        accepted['gate'] = gate
+        path = args.state_dir / 'accepted.json'
+        atomic_json(path, accepted)
+        activate_ingress(args, args.attempt, args.digest,
+                         lambda action: ingress_command(args.ingress_command, action, *command),
+                         state, lambda: stop_application_writers(args, env, lock))
         gate['phase'] = 'open'
         atomic_json(path, accepted)
         emit(gate)
@@ -253,7 +339,7 @@ def activate_first(args):
 def record_external_unknown(args, attempt, digest, operation):
     atomic_json(args.state_dir / 'external-command.json', {
         'project': args.project_name, 'operation': operation,
-        'attempt': attempt, 'manifestSha256': digest,
+        'attempt': attempt, 'manifestSha256': digest, 'operationId': str(uuid4()),
     })
 
 
@@ -262,15 +348,39 @@ def reconcile_external_command(args):
     evidence = args.terminal_evidence.strip()
     if not evidence or len(evidence) > 512:
         raise ValueError('provide terminal external command evidence')
-    with project_lock(args.state_dir, external_reconciliation=True, activation=args.attempt):
+    with project_lock(args.state_dir, external_reconciliation=True, activation=args.attempt) as descriptor:
         path = args.state_dir / 'external-command.json'
         receipt = json.loads(path.read_bytes())
         if (receipt['project'], receipt['attempt'], receipt['manifestSha256']) != (
             args.project_name, args.attempt, args.digest,
         ):
             raise ValueError('external reconciliation does not match the recorded operation')
+        operation_id = receipt.get('operationId')
+        if operation_id is not None:
+            validate_identity(operation_id, args.digest)
+            if args.operation_id != operation_id:
+                raise ValueError('external reconciliation requires the exact current operation ID')
+        if receipt['operation'] == 'gate-open':
+            accepted = accepted_releases(args)
+            gate = accepted.get('gate', {})
+            if (gate.get('attempt'), gate.get('manifestSha256'), gate.get('phase')) != (
+                args.attempt, args.digest, 'authorized',
+            ):
+                raise ValueError('ingress reconciliation requires a matching authorized gate')
+            adapter = args.maintenance_command if accepted['previous'] is not None else args.ingress_command
+            env = os.environ.copy()
+            lock = (descriptor,) if os.name == 'posix' else ()
+            context = (args.project_name, args.attempt, args.digest, env, lock, args.command_timeout)
+            try:
+                restore_technical_ingress(
+                    lambda action: ingress_command(adapter, action, *context),
+                    lambda: ingress_state(adapter, *context),
+                )
+            except (RuntimeError, OSError, ValueError) as error:
+                stop_application_writers(args, env, lock)
+                raise CommandOutcomeUnknown('technical restrictions remain unverified') from error
         receipt.update(outcome='inspected', evidence=evidence)
-        atomic_json(args.state_dir / f'external-inspected-{args.attempt}.json', receipt)
+        atomic_json(args.state_dir / f'external-inspected-{operation_id or args.attempt}.json', receipt)
         path.unlink()
         sync_directory(args.state_dir)
         emit(receipt)
@@ -310,11 +420,7 @@ def launch(args, contents, status_path, attempt, lock, report):
         prior = accepted['previous']
     previous = load_manifest(prior.encode()) if prior is not None else None
     candidate = json.loads(contents)
-    declaration = compatibility(candidate)
-    compatible = (
-        previous is not None and args.compatibility_proof is not None and declaration == previous[2]
-        and verified_compatibility(candidate, args.compatibility_proof) == candidate['rollbackCompatibility']
-    )
+    compatible = approved_compatibility(candidate, previous, args.compatibility_proof)
     maintenance = previous is not None and not compatible
     accepted_gate = accepted.get('gate', {}) if committed else {}
     def log_phase(phase, outcome, **diagnostic):
@@ -363,47 +469,72 @@ def launch(args, contents, status_path, attempt, lock, report):
     # The same flock remains held while an orphaned Docker CLI operation finishes.
     args.release_lock = (lock,) if os.name == 'posix' else ()
     args.release_attempt = status['attempt']
+    args.release_digest = digest
 
     def docker(*command):
-        try:
-            return docker_command([args.docker, *command], env, args.release_lock, args.command_timeout)
-        except CommandOutcomeUnknown:
-            record_external_unknown(args, status['attempt'], digest, status['stage'])
-            raise
+        return docker_command([args.docker, *command], env, args.release_lock, args.command_timeout)
 
-    def compose(*command):
-        return docker(*compose_args, *command)
+    def compose(*command, mutation=False, failed_readback=None):
+        if not mutation:
+            return docker(*compose_args, *command)
+        terminal_failure = None
+        with external_mutation(args, status['attempt'], digest, f"{status['stage']}:{command[0]}"):
+            try:
+                return docker(*compose_args, *command)
+            except DockerCommandFailed as error:
+                try:
+                    confirmed = failed_readback is not None and failed_readback(error.exit_code)
+                except (RuntimeError, ValueError, OSError, KeyError, TypeError):
+                    confirmed = False
+                if not confirmed:
+                    raise CommandOutcomeUnknown('Docker mutation requires terminal read-back') from error
+                terminal_failure = error
+        raise terminal_failure
 
     def up(*services):
-        compose('up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', '--pull', 'never', *services)
+        compose('up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', '--pull', 'never', *services,
+                mutation=True)
 
     def one_shot(service, *command, options=()):
-        return compose('run', '-T', '--rm', '--no-deps', '--pull', 'never', *options, service, *command)
+        return compose('run', '-T', '--rm', '--no-deps', '--pull', 'never', *options, service, *command,
+                       mutation=True)
+
+    def ingress(action):
+        return ingress_command(args.maintenance_command, action, args.project_name,
+                               status['attempt'], digest, env, args.release_lock, args.command_timeout)
 
     def fence(action):
-        try:
-            return ingress_command(args.maintenance_command, action, args.project_name,
-                                   status['attempt'], digest, env, args.release_lock, args.command_timeout)
-        except CommandOutcomeUnknown:
-            record_external_unknown(args, status['attempt'], digest, f'gate-{action}')
-            raise
+        if action == 'check':
+            return ingress(action)
+        with external_mutation(args, status['attempt'], digest, f'gate-{action}'):
+            try:
+                ingress(action)
+                if action == 'close':
+                    ingress('check')
+            except (DockerCommandFailed, OSError) as error:
+                raise CommandOutcomeUnknown('ingress mutation requires terminal read-back') from error
 
     def migrate(resume):
         name = f"{args.project_name}-migration-{status['attempt']}"
-        if resume:
+
+        def terminal(exit_code):
             container, = json.loads(docker('container', 'inspect', name))
             config = container['Config']
             labels = config['Labels']
-            if (config['Image'] != images['migrator']
-                    or labels.get('com.docker.compose.project') != args.project_name
-                    or labels.get('com.docker.compose.service') != 'migrator'
-                    or labels.get('io.anyko.release-attempt') != status['attempt']
-                    or container['State']['Status'] != 'exited' or container['State']['ExitCode'] != 0
-                    or container['State']['OOMKilled'] or container['State']['Error']):
+            return (config['Image'] == images['migrator']
+                    and labels.get('com.docker.compose.project') == args.project_name
+                    and labels.get('com.docker.compose.service') == 'migrator'
+                    and labels.get('io.anyko.release-attempt') == status['attempt']
+                    and container['State']['Status'] == 'exited' and container['State']['ExitCode'] == exit_code
+                    and not container['State']['OOMKilled'] and not container['State']['Error'])
+
+        if resume:
+            if not terminal(0):
                 raise ValueError('migration has no verified successful exit')
         else:
             compose('run', '-T', '--no-deps', '--pull', 'never', '--name', name,
-                    '--label', f"io.anyko.release-attempt={status['attempt']}", 'migrator')
+                    '--label', f"io.anyko.release-attempt={status['attempt']}", 'migrator',
+                    mutation=True, failed_readback=terminal)
 
     def stage(name):
         status.update(stage=name, outcome='running')
@@ -455,12 +586,12 @@ def launch(args, contents, status_path, attempt, lock, report):
             atomic_json(args.state_dir / 'accepted.json', {**selected, 'gate': gate})
             status['activationAuthorized'] = True
             save_status(status)
-            if ingress_state(args.maintenance_command, args.project_name, status['attempt'],
-                             digest, env, args.release_lock, args.command_timeout) != 'open':
-                fence('open')
-            if ingress_state(args.maintenance_command, args.project_name, status['attempt'],
-                             digest, env, args.release_lock, args.command_timeout) != 'open':
-                raise ValueError('activation did not open both routes')
+            activate_ingress(
+                args, status['attempt'], digest, ingress,
+                lambda: ingress_state(args.maintenance_command, args.project_name, status['attempt'],
+                                      digest, env, args.release_lock, args.command_timeout),
+                lambda: stop_application_writers(args, env, args.release_lock),
+            )
             selected['gate'] = {**gate, 'phase': 'open'}
         elif previous is None:
             selected['gate'] = {'attempt': status['attempt'], 'manifestSha256': digest, 'phase': 'technical'}
@@ -510,7 +641,7 @@ def launch(args, contents, status_path, attempt, lock, report):
             raise ValueError('first release requires verified technical-only API and Web routes')
         if not status.get('imagesReady'):
             stage('pull')
-            compose('pull', '--policy', 'missing', *ROLES)
+            compose('pull', '--policy', 'missing', *ROLES, mutation=True)
         verify_images(docker, images, release)
         if compatible:
             verify_images(docker, previous[1], previous[0])
@@ -533,7 +664,7 @@ def launch(args, contents, status_path, attempt, lock, report):
                 fence('close')
                 fence('check')
                 if not status.get('recoveryPoint'):
-                    compose('stop', 'web', 'api', 'worker')
+                    compose('stop', 'web', 'api', 'worker', mutation=True)
                     fence('hold')
                     stage('checkpoint')
                     status['recoveryPoint'] = maintenance_checkpoint(args, prior.encode())
@@ -627,7 +758,7 @@ def launch(args, contents, status_path, attempt, lock, report):
         else:
             code = 'RELEASE_IO_FAILED' if isinstance(error, OSError) else 'RELEASE_CHECK_FAILED'
             log_phase(status['stage'], 'failed', errorCode=code)
-        if (compatible and not status.get('smokeAccepted')
+        if (compatible and not (args.state_dir / 'external-command.json').exists() and not status.get('smokeAccepted')
                 and (status['migrated'] or status['stage'] == 'dependencies')):
             status['failedStage'] = status['stage']
             return rollback()
@@ -641,7 +772,7 @@ def launch(args, contents, status_path, attempt, lock, report):
             except (RuntimeError, OSError, ValueError):
                 log_phase('maintenance', 'failed', errorCode='RELEASE_FENCE_RECHECK_FAILED')
             try:
-                compose('stop', 'web', 'api', 'worker')
+                compose('stop', 'web', 'api', 'worker', mutation=True)
             except CommandOutcomeUnknown:
                 status['outcome'] = 'unknown'
             except (RuntimeError, OSError, ValueError):
@@ -708,6 +839,7 @@ def delivery_main():
     reconcile_external = commands.add_parser('reconcile-external')
     reconcile_external.add_argument('attempt')
     reconcile_external.add_argument('digest')
+    reconcile_external.add_argument('--operation-id')
     reconcile_external.add_argument('--terminal-evidence', required=True)
     args = parser.parse_args(sys.argv[2:])
     prepare_state(args)
@@ -715,8 +847,13 @@ def delivery_main():
     def execute(contents, path, attempt, lock, report):
         return launch(args, contents, path, attempt, lock, report)
 
+    def verify_candidate(contents):
+        current = accepted_releases(args)['current']
+        predecessor = load_manifest(current.encode()) if current else None
+        approved_compatibility(json.loads(contents), predecessor, args.compatibility_proof)
+
     delivery = Delivery(args.state_dir, args.project_name, load_manifest, execute,
-                        lambda source: verify_source(args, source))
+                        lambda source: verify_source(args, source), verify_candidate)
     if args.action == 'serve':
         return serve(delivery, args.socket, emit)
     if args.action == 'control':

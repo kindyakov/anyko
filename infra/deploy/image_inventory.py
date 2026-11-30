@@ -51,7 +51,7 @@ def release_evidence(args):
             checkpoint_points.add(receipt['recoveryPoint'])
         if receipt['outcome'] == 'succeeded':
             successful.append(record['manifest'])
-        elif attempt != pending and receipt['outcome'] not in ('cancelled', 'rolled_back'):
+        elif attempt != pending and receipt['outcome'] not in ('cancelled', 'rolled_back', 'stale'):
             raise ValueError('unreconciled release missing from pending state')
 
     path = directory / 'accepted.json'

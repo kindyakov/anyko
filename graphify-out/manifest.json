@@ -534,9 +534,9 @@
     "semantic_hash": ""
   },
   "docs/engineering/deployment.md": {
-    "mtime": 1796049596.1127625,
-    "seen": 1796049840.4854338,
-    "ast_hash": "238fc24ac140f02cc256e9b41f7c7e7b",
+    "mtime": 1796051626.1683173,
+    "seen": 1796051667.5477304,
+    "ast_hash": "00f234515a016a338446ba03da24ba08",
     "semantic_hash": ""
   },
   "docs/engineering/runtime-foundation.md": {
@@ -546,9 +546,9 @@
     "semantic_hash": ""
   },
   "infra/compose/dokploy.yml": {
-    "mtime": 1796048440.81387,
-    "seen": 1796049840.485456,
-    "ast_hash": "d6d35a283c9e88d110f9c96beaf68cb2",
+    "mtime": 1796051000.9234104,
+    "seen": 1796051526.968655,
+    "ast_hash": "64a6909d2f15d4c3d620c1aef560cb4b",
     "semantic_hash": ""
   },
   "infra/compose/local.yml": {
@@ -888,9 +888,9 @@
     "semantic_hash": ""
   },
   "apps/api/tests/config.test.ts": {
-    "mtime": 1796048910.746125,
-    "seen": 1796049840.4842994,
-    "ast_hash": "eddbc31b60e58b79ad8dcb3eabbceee4",
+    "mtime": 1796050477.0532131,
+    "seen": 1796051526.833682,
+    "ast_hash": "76753b31ba24ba32806ee90b33782099",
     "semantic_hash": ""
   },
   "apps/api/tests/http.test.ts": {
@@ -924,9 +924,9 @@
     "semantic_hash": ""
   },
   "apps/worker/tests/config.test.ts": {
-    "mtime": 1796047756.1099057,
-    "seen": 1796049840.4846406,
-    "ast_hash": "08161677b0120f2649f24d8995e8e687",
+    "mtime": 1796050477.0516357,
+    "seen": 1796051526.8715003,
+    "ast_hash": "cf404605747f8527654aa11a20e56e49",
     "semantic_hash": ""
   },
   "packages/backend/src/runtime/documents/unit-of-work.ts": {
@@ -1524,15 +1524,15 @@
     "semantic_hash": ""
   },
   "apps/api/src/bootstrap/backend-config.ts": {
-    "mtime": 1796048910.7430778,
-    "seen": 1796049840.484252,
-    "ast_hash": "4f77062ce6dc62f20023a26bb0a689f3",
+    "mtime": 1796050477.0521705,
+    "seen": 1796051526.8299136,
+    "ast_hash": "906891e6de257e5b55a7284e056d8b6d",
     "semantic_hash": ""
   },
   "apps/worker/src/bootstrap/backend-config.ts": {
-    "mtime": 1796048910.741079,
-    "seen": 1796049840.4846234,
-    "ast_hash": "62b265fe3089b00a7739071836376304",
+    "mtime": 1796050477.0516357,
+    "seen": 1796051526.8698123,
+    "ast_hash": "0cc8709554a9cda60736b43e062579d7",
     "semantic_hash": ""
   },
   "packages/backend/src/runtime/config.ts": {
@@ -6330,9 +6330,9 @@
     "semantic_hash": ""
   },
   "infra/deploy/release.py": {
-    "mtime": 1796049810.597541,
-    "seen": 1796049840.484664,
-    "ast_hash": "41264fbb19f0b4bb73e89a18698cdfed",
+    "mtime": 1796051619.7883878,
+    "seen": 1796051667.4468365,
+    "ast_hash": "52ac1a0b11affdfabb2b2b238f2c7445",
     "semantic_hash": ""
   },
   "scripts/provision-production.ts": {
@@ -6342,15 +6342,15 @@
     "semantic_hash": ""
   },
   "tests/deployment/test_release.py": {
-    "mtime": 1796049515.4111507,
-    "seen": 1796049840.4852264,
-    "ast_hash": "de5742e751faa901de4dc720a4cede61",
+    "mtime": 1796051731.784983,
+    "seen": 1796051756.2280385,
+    "ast_hash": "a81313a7a804b9942d1ce1f8245a10ac",
     "semantic_hash": ""
   },
   "infra/deploy/delivery.py": {
-    "mtime": 1796049772.7906542,
-    "seen": 1796049840.4846523,
-    "ast_hash": "9a0a8b288a26d7088283839ff992119d",
+    "mtime": 1796051616.8833594,
+    "seen": 1796051667.4459674,
+    "ast_hash": "b10bd9a53f7dc3e65b2f672936260a14",
     "semantic_hash": ""
   },
   "infra/deploy/intake.py": {
@@ -6360,9 +6360,9 @@
     "semantic_hash": ""
   },
   "infra/deploy/promote.py": {
-    "mtime": 1796049981.994814,
-    "seen": 1796050009.4726765,
-    "ast_hash": "8007f3fd6a2914ee013ad17188b4c38f",
+    "mtime": 1796051218.9608572,
+    "seen": 1796051526.8731177,
+    "ast_hash": "de921e1e802e7340acf78f0bf25fe39d",
     "semantic_hash": ""
   },
   "infra/deploy/publish.py": {
@@ -6378,9 +6378,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/production-release.yml": {
-    "mtime": 1796048812.6136246,
-    "seen": 1796049840.485384,
-    "ast_hash": "704b465e7162574e275a921738976fee",
+    "mtime": 1796051107.8130865,
+    "seen": 1796051526.9601407,
+    "ast_hash": "7f422bc84168ba442ff96f0950dcb259",
     "semantic_hash": ""
   },
   "infra/deploy/dokploy-intake.yml": {
@@ -6402,9 +6402,9 @@
     "semantic_hash": ""
   },
   "infra/deploy/recovery.py": {
-    "mtime": 1796048643.2898932,
-    "seen": 1796049840.4846625,
-    "ast_hash": "bd1827172e2290f4e6a335e40363380c",
+    "mtime": 1796051623.4185796,
+    "seen": 1796051667.4468336,
+    "ast_hash": "24b1d3cf1205be4d985d87d532269d93",
     "semantic_hash": ""
   },
   "packages/backend/src/modules/processing/infrastructure/restore-runs.ts": {
@@ -6426,9 +6426,9 @@
     "semantic_hash": ""
   },
   "tests/deployment/rehearse_recovery.py": {
-    "mtime": 1796049026.7380118,
-    "seen": 1796049840.48522,
-    "ast_hash": "aae8958623d5140b21e00c2ea52cdbbc",
+    "mtime": 1796050998.3375113,
+    "seen": 1796051526.9434571,
+    "ast_hash": "686e80f4367f9e99b21a35bb0f16b960",
     "semantic_hash": ""
   },
   "tests/deployment/test_recovery.py": {
@@ -6462,21 +6462,21 @@
     "semantic_hash": ""
   },
   "infra/deploy/image_cleanup.py": {
-    "mtime": 1796048902.3519068,
-    "seen": 1796049840.4846556,
-    "ast_hash": "84cbc5a3252b27432b8d8597e1e19e9e",
+    "mtime": 1796051177.0041292,
+    "seen": 1796051526.872982,
+    "ast_hash": "ad9692e1ce0b39c466971c380ce2d490",
     "semantic_hash": ""
   },
   "infra/deploy/image_inventory.py": {
-    "mtime": 1796047756.2481668,
-    "seen": 1796049840.4846566,
-    "ast_hash": "e587af1c7d0cf17662ff411d977be00c",
+    "mtime": 1796051466.0447428,
+    "seen": 1796051526.8729844,
+    "ast_hash": "f6fc3fb4e68e9b484225c670266f8af5",
     "semantic_hash": ""
   },
   "tests/deployment/test_image_cleanup.py": {
-    "mtime": 1796048838.414411,
-    "seen": 1796049840.4852214,
-    "ast_hash": "b0fdfd91429b4b63aa1b66a70ccc27e9",
+    "mtime": 1796051495.4337187,
+    "seen": 1796051526.94346,
+    "ast_hash": "874ab732b6ac0c4889a2685f5c5406fd",
     "semantic_hash": ""
   },
   "tests/deployment/test_image_cleanup_docker.py": {
@@ -6510,9 +6510,9 @@
     "semantic_hash": ""
   },
   "infra/deploy/process.py": {
-    "mtime": 1796049984.7527108,
-    "seen": 1796050009.472674,
-    "ast_hash": "f5795273b463bc5596d252e4737d9776",
+    "mtime": 1796051613.9186828,
+    "seen": 1796051667.4465744,
+    "ast_hash": "0f97359b4f1a740bd531f16f235c5131",
     "semantic_hash": ""
   },
   "packages/backend/src/modules/processing/domain/recovery-hold.ts": {
