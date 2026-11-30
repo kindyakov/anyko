@@ -79,6 +79,7 @@ export interface DocumentParser {
     format: SourceFormat,
     attemptId: string,
     mode?: 'visual-inputs',
+    trace?: { correlationId: string; jobId: string },
   ): Promise<DocumentResult>;
   eraseAttempt(attemptId: string): Promise<void>;
 }

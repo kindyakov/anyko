@@ -26,6 +26,12 @@ SETTINGS = (
 )
 
 
+class DockerCommandFailed(RuntimeError):
+    def __init__(self, exit_code):
+        self.exit_code = exit_code
+        super().__init__(f'Docker command exited with status {exit_code}')
+
+
 def load_manifest(contents):
     manifest = json.loads(contents)
     base = {'sourceSha', 'images'}
@@ -56,7 +62,7 @@ def docker_command(args, env):
         text=True, encoding='utf-8', errors='replace', check=False,
     )
     if result.returncode:
-        raise RuntimeError(f'Docker command exited with status {result.returncode}')
+        raise DockerCommandFailed(result.returncode)
     return result.stdout.strip()
 
 
@@ -94,6 +100,16 @@ def emit(status):
 
 
 def launch(args, release, images, digest, status_path, attempt, report):
+    def log_phase(phase, outcome, **diagnostic):
+        try:
+            print(json.dumps({
+                'event': 'release_phase', 'service': 'release', 'environment': 'production',
+                'release': release, 'releaseAttempt': attempt, 'phase': phase,
+                'outcome': outcome, **diagnostic,
+            }), file=sys.stderr, flush=True)
+        except OSError:
+            pass
+
     def save_status(status):
         atomic_json(status_path, status)
         report(status)
@@ -138,6 +154,7 @@ def launch(args, release, images, digest, status_path, attempt, report):
     def stage(name):
         status.update(stage=name, outcome='running')
         save_status(status)
+        log_phase(name, 'running')
 
     try:
         stage('preflight')
@@ -202,13 +219,19 @@ def launch(args, release, images, digest, status_path, attempt, report):
                     or not version.startswith(f'mineru-{sdk_version}+')):
                 raise ValueError('HTTPS smoke did not confirm the running MinerU version')
             status['smoke'] = {'processorVersion': version, 'ocrMarker': True}
-    except (RuntimeError, OSError, ValueError) as error:
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
         status['outcome'] = 'failed'
+        if isinstance(error, DockerCommandFailed):
+            log_phase(status['stage'], 'failed', errorCode='DOCKER_COMMAND_FAILED',
+                      exitCode=error.exit_code)
+        else:
+            code = 'RELEASE_IO_FAILED' if isinstance(error, OSError) else 'RELEASE_CHECK_FAILED'
+            log_phase(status['stage'], 'failed', errorCode=code)
         save_status(status)
-        print(str(error), file=sys.stderr)
         return 1
     status['outcome'] = 'succeeded'
     save_status(status)
+    log_phase(status['stage'], 'succeeded')
     return 0
 
 

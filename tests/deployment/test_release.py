@@ -56,7 +56,9 @@ class ReleaseTest(unittest.TestCase):
             'role:{"image":value,"environment":{"APP_ORIGIN":"https://example.invalid","POSTGRES_PASSWORD":"a"*24}} '
             'for role,value in json.loads(Path(os.environ["MANIFEST"]).read_text())["images"].items()}}))\n'
             'if "cp" in args: Path(args[-1]).touch()\n'
-            'if "run" in args and os.environ.get("FAIL_SERVICE") in args: sys.exit(34)\n'
+            'if "run" in args and os.environ.get("FAIL_SERVICE") in args:\n'
+            '    print("Cookie: synthetic-cookie; document=synthetic-pdf", file=sys.stderr)\n'
+            '    sys.exit(34)\n'
             'if "run" in args and "smoke" in args: print(json.dumps({'
             '"status":"succeeded","ocrMarker":True,"processorVersion":"mineru-4.2.3+cyrillic-pdf.2"}))\n',
             encoding='utf-8',
@@ -112,6 +114,21 @@ class ReleaseTest(unittest.TestCase):
         repeat = self.run_release()
         self.assertNotEqual(repeat.returncode, 0, repeat.stdout)
         self.assertEqual(self.docker_calls(), calls)
+
+    def test_failed_release_emits_safe_attempt_and_phase(self):
+        result = self.run_release(FAIL_SERVICE='migrator')
+        self.assertEqual(result.returncode, 1)
+        status = json.loads(result.stdout.splitlines()[-1])
+        events = [json.loads(line) for line in result.stderr.splitlines()]
+        self.assertEqual(events[-1], {
+            'event': 'release_phase', 'service': 'release', 'environment': 'production',
+            'release': RELEASE, 'releaseAttempt': status['attempt'], 'phase': 'migrate',
+            'outcome': 'failed', 'errorCode': 'DOCKER_COMMAND_FAILED', 'exitCode': 34,
+        })
+        self.assertTrue(any(event['phase'] == 'migrate' and event['outcome'] == 'running'
+                            for event in events))
+        self.assertNotIn('synthetic-cookie', result.stderr)
+        self.assertNotIn('synthetic-pdf', result.stderr)
 
     def test_success_is_bound_to_manifest_and_repeat_does_not_migrate(self):
         result = self.run_release()

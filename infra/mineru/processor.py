@@ -3,10 +3,12 @@ import asyncio
 from contextlib import asynccontextmanager
 from hashlib import sha256
 import io
+import json
 from importlib.metadata import version
 import logging
 import os
 from pathlib import Path, PurePosixPath
+import re
 import shutil
 import tempfile
 import uuid
@@ -111,7 +113,25 @@ def visual_inputs(writer, data, extension, recognize=None):
 
 from fastapi import FastAPI, HTTPException, Request, Response
 
-logger = logging.getLogger('uvicorn.error')
+logger = logging.getLogger('anyko.mineru')
+TRACE_ID = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
+
+
+def log_parse(request, identity, outcome, error_code=None):
+    payload = {
+        'schemaVersion': 1, 'service': 'mineru', 'environment': 'production',
+        'event': 'document_parse_' + outcome, 'processorAttempt': str(identity),
+    }
+    release = os.environ.get('RELEASE', '')
+    if re.fullmatch(r'[0-9a-f]{40}', release):
+        payload['release'] = release
+    for header, key in (('x-correlation-id', 'correlationId'), ('x-anyko-job-id', 'jobId')):
+        value = request.headers.get(header, '')
+        if TRACE_ID.fullmatch(value):
+            payload[key] = value
+    if error_code:
+        payload['errorCode'] = error_code
+    logger.log(logging.WARNING if error_code else logging.INFO, json.dumps(payload))
 
 
 class ZipWriter:
@@ -359,18 +379,20 @@ async def health():
 
 
 async def parse_source(identity: uuid.UUID, request: Request, format: str, visual_only: bool):
-    if format not in RASTER_FORMATS and format not in {'pdf', 'docx'}:
-        raise HTTPException(400, 'UNSUPPORTED_FORMAT')
-    if visual_only and format not in RASTER_FORMATS:
+    if format not in (RASTER_FORMATS if visual_only else {'pdf', 'docx', *RASTER_FORMATS}):
+        log_parse(request, identity, 'failed', 'UNSUPPORTED_FORMAT')
         raise HTTPException(400, 'UNSUPPORTED_FORMAT')
     data = bytearray()
     async for chunk in request.stream():
         data.extend(chunk)
         if len(data) > 20 * 1024 * 1024:
+            log_parse(request, identity, 'failed', 'INPUT_TOO_LARGE')
             raise HTTPException(413, 'INPUT_TOO_LARGE')
     if len(data) < 5:
+        log_parse(request, identity, 'failed', 'INVALID_DOCUMENT')
         raise HTTPException(400, 'INVALID_DOCUMENT')
     try:
+        log_parse(request, identity, 'started')
         result = await processor.submit(str(identity), bytes(data), format, visual_only)
         processor_version = version('mineru')
         if visual_only:
@@ -379,15 +401,17 @@ async def parse_source(identity: uuid.UUID, request: Request, format: str, visua
             processor_version += '+cyrillic-pdf.2'
         elif format in RASTER_FORMATS:
             processor_version += '+cyrillic-image.1'
+        log_parse(request, identity, 'succeeded')
         return Response(result, media_type='application/zip', headers={'x-mineru-version': processor_version})
     except asyncio.CancelledError:
+        log_parse(request, identity, 'failed', 'ATTEMPT_CANCELLED')
         raise HTTPException(409, 'ATTEMPT_CANCELLED')
     except HTTPException:
+        log_parse(request, identity, 'failed', 'PROCESSOR_HTTP_ERROR')
         raise
     except Exception as error:
         code = str(error) if isinstance(error, ValueError) and str(error) in REPORTED_ERRORS else 'PARSE_FAILED'
-        logger.error('document_parse_failed attempt_id=%s format=%s error_type=%s error_code=%s',
-                     identity, format, type(error).__name__, code)
+        log_parse(request, identity, 'failed', code)
         raise HTTPException(422, code, headers={'x-anyko-processor-error': code})
 
 
