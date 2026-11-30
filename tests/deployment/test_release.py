@@ -109,7 +109,7 @@ class ReleaseTest(unittest.TestCase):
             'if "run" in args and os.environ.get("FAIL_SERVICE") in args:\n'
             '    print("Cookie: synthetic-cookie; document=synthetic-pdf", file=sys.stderr)\n'
             '    sys.exit(34)\n'
-            'if "run" in args and "--name" in args and os.environ.get("HUNG_MIGRATOR"):\n'
+            'if "run" in args and "migrator" in args and "--name" in args and os.environ.get("HUNG_MIGRATOR"):\n'
             '    Path(os.environ["HUNG_MIGRATOR"]).write_text(str(os.getpid()))\n'
             '    __import__("time").sleep(20)\n'
             'if args[:2] == ["container", "inspect"] and (os.environ.get("MIGRATION_EXIT") or os.environ.get("FAIL_SERVICE") == "migrator"):\n'
@@ -118,8 +118,15 @@ class ReleaseTest(unittest.TestCase):
             '"Labels":{"com.docker.compose.project":"anyko","com.docker.compose.service":"migrator",'
             '"io.anyko.release-attempt":attempt}},"State":{"Status":"exited",'
             '"ExitCode":int(os.environ.get("MIGRATION_EXIT", "34")),"OOMKilled":False,"Error":""}}]))\n'
-            'if "run" in args and "smoke" in args and os.environ.get("SMOKE_REJECTED"):\n'
-            '    print(json.dumps({"status":"failed","ocrMarker":False})); sys.exit(0)\n'
+            'if "run" in args and "smoke" in args and os.environ.get("SMOKE_EXIT"):\n'
+            '    sys.exit(1)\n'
+            'if args[:2] == ["container", "inspect"] and "-smoke-" in args[-1] and os.environ.get("SMOKE_TERMINAL"):\n'
+            '    attempt = args[-1].split("-smoke-", 1)[1][:36]\n'
+            '    if os.environ["SMOKE_TERMINAL"] == "mismatch": attempt = "wrong-attempt"\n'
+            '    print(json.dumps([{"Name":"/"+args[-1],"Config":{"Image":os.environ["ANYKO_MIGRATOR_IMAGE"],'
+            '"Labels":{"com.docker.compose.project":"anyko","com.docker.compose.service":"smoke",'
+            '"io.anyko.release-attempt":attempt}},"State":{"Status":"exited",'
+            '"ExitCode":1,"OOMKilled":False,"Error":""}}]))\n'
             'if "run" in args and "smoke" in args: print(json.dumps({'
             '"status":"succeeded","ocrMarker":True,"processorVersion":"mineru-4.2.3+cyrillic-pdf.2"}))\n',
             encoding='utf-8',
@@ -490,17 +497,47 @@ class ReleaseTest(unittest.TestCase):
         reserved, digest = self.reserve_update(compatible=True)
         self.receipt(reserved)
         before = len(self.docker_calls())
-        result = self.receipt(self.delivery('run', ATTEMPT_B, digest, SMOKE_REJECTED='1'), 1)
+        result = self.receipt(self.delivery('run', ATTEMPT_B, digest, SMOKE_EXIT='1', SMOKE_TERMINAL='exact'), 1)
         self.assertEqual((result['outcome'], result['activeSourceSha']), ('rolled_back', self.release_a))
+        self.assertEqual(result['smokeExitCode'], 1)
         calls = self.docker_calls()[before:]
         smoke = next(index for index, call in enumerate(calls) if 'run' in call and 'smoke' in call)
+        self.assertNotIn('--rm', calls[smoke])
+        container = calls[smoke][calls[smoke].index('--name') + 1]
+        self.assertEqual(calls[smoke + 1], ['container', 'inspect', container])
         rollback = calls[smoke + 1:]
         self.assertTrue(any('up' in call and 'web' in call and 'never' in call for call in rollback))
         self.assertTrue(any('image' in call and call[-1].endswith('7' * 64) for call in rollback))
-        self.assertFalse(any('--policy' in call or 'run' in call for call in rollback))
+        self.assertFalse(any('pull' in call or 'run' in call for call in rollback))
         self.receipt(self.delivery('run', ATTEMPT_B, digest), 1)
         self.assertEqual(self.docker_calls()[before:], calls)
         self.assertFalse(self.receipt(self.delivery('reconcile', ATTEMPT_B, digest))['pending'])
+
+    def test_nonzero_smoke_with_mismatched_identity_stays_fenced(self):
+        reserved, digest = self.reserve_update(compatible=True)
+        self.receipt(reserved)
+        result = self.receipt(self.delivery('run', ATTEMPT_B, digest, SMOKE_EXIT='1', SMOKE_TERMINAL='mismatch'), 1)
+        self.assertEqual((result['stage'], result['outcome']), ('smoke', 'unknown'))
+        self.assertNotIn('smokeExitCode', result)
+        calls = self.docker_calls()
+        self.assertEqual(calls[-1], ['container', 'inspect', result['smokeContainer']])
+        self.assertIn('external command outcome', self.delivery('run', ATTEMPT_B, digest).stderr)
+        self.assertEqual(self.docker_calls(), calls)
+
+    def test_smoke_with_lost_terminal_evidence_can_resume_rollback_without_rerunning(self):
+        reserved, digest = self.reserve_update(compatible=True)
+        self.receipt(reserved)
+        unknown = self.receipt(self.delivery('run', ATTEMPT_B, digest, SMOKE_EXIT='1'), 1)
+        self.assertEqual((unknown['stage'], unknown['outcome']), ('smoke', 'unknown'))
+        self.assertTrue((self.state / 'external-command.json').exists())
+        self.receipt(self.inspect_external(ATTEMPT_B, digest, 'fixture: smoke operation inspected'))
+        before = len(self.docker_calls())
+        result = self.receipt(self.delivery('run', ATTEMPT_B, digest, SMOKE_TERMINAL='exact', OFFLINE='1'), 1)
+        self.assertEqual((result['outcome'], result['activeSourceSha'], result['smokeExitCode']),
+                         ('rolled_back', self.release_a, 1))
+        calls = self.docker_calls()[before:]
+        self.assertEqual(calls[0], ['container', 'inspect', unknown['smokeContainer']])
+        self.assertFalse(any('pull' in call or 'run' in call for call in calls))
 
     def test_unverified_upgrade_requires_maintenance_before_any_mutation(self):
         reserved, digest = self.reserve_update(compatible=False)
@@ -565,7 +602,8 @@ class ReleaseTest(unittest.TestCase):
         self.assertFalse(any(set(call) & {'up', 'run'} for call in self.docker_calls()[before:]))
         result = self.receipt(self.delivery('run', ATTEMPT_A, digest, MIGRATION_EXIT='0', OFFLINE='1'))
         self.assertEqual((result['outcome'], result['migrated']), ('succeeded', True))
-        self.assertEqual(sum('run' in call and '--name' in call for call in self.docker_calls()), 1)
+        self.assertEqual(sum('run' in call and 'migrator' in call and '--name' in call
+                             for call in self.docker_calls()), 1)
 
     def wait_fixture(self, ready):
         deadline = time.monotonic() + 12

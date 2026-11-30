@@ -514,27 +514,74 @@ def launch(args, contents, status_path, attempt, lock, report):
             except (DockerCommandFailed, OSError) as error:
                 raise CommandOutcomeUnknown('ingress mutation requires terminal read-back') from error
 
+    def terminal_exit(name, service):
+        container, = json.loads(docker('container', 'inspect', name))
+        config = container['Config']
+        labels = config['Labels']
+        state = container['State']
+        code = state['ExitCode']
+        if ((service == 'smoke' and container.get('Name') != f'/{name}')
+                or config['Image'] != images['migrator']
+                or labels.get('com.docker.compose.project') != args.project_name
+                or labels.get('com.docker.compose.service') != service
+                or labels.get('io.anyko.release-attempt') != status['attempt']
+                or state['Status'] != 'exited' or type(code) is not int or not 0 <= code <= 255
+                or state['OOMKilled'] or state['Error']):
+            return None
+        return code
+
     def migrate(resume):
         name = f"{args.project_name}-migration-{status['attempt']}"
-
-        def terminal(exit_code):
-            container, = json.loads(docker('container', 'inspect', name))
-            config = container['Config']
-            labels = config['Labels']
-            return (config['Image'] == images['migrator']
-                    and labels.get('com.docker.compose.project') == args.project_name
-                    and labels.get('com.docker.compose.service') == 'migrator'
-                    and labels.get('io.anyko.release-attempt') == status['attempt']
-                    and container['State']['Status'] == 'exited' and container['State']['ExitCode'] == exit_code
-                    and not container['State']['OOMKilled'] and not container['State']['Error'])
-
         if resume:
-            if not terminal(0):
+            if terminal_exit(name, 'migrator') != 0:
                 raise ValueError('migration has no verified successful exit')
         else:
             compose('run', '-T', '--no-deps', '--pull', 'never', '--name', name,
                     '--label', f"io.anyko.release-attempt={status['attempt']}", 'migrator',
-                    mutation=True, failed_readback=terminal)
+                    mutation=True, failed_readback=lambda code: terminal_exit(name, 'migrator') == code)
+
+    def record_smoke_failure(code):
+        status['smokeExitCode'] = code
+        save_status(status)
+
+    def run_smoke(options):
+        name = f"{args.project_name}-smoke-{status['attempt']}-{uuid4().hex}"
+        status['smokeContainer'] = name
+        save_status(status)
+
+        def confirm_failure(code):
+            if terminal_exit(name, 'smoke') != code:
+                return False
+            # Keep the verified decision durable before clearing the mutation receipt.
+            record_smoke_failure(code)
+            return True
+
+        return compose('run', '-T', '--no-deps', '--pull', 'never', '--name', name,
+                       '--label', f"io.anyko.release-attempt={status['attempt']}", *options, 'smoke',
+                       mutation=True, failed_readback=confirm_failure)
+
+    def resume_smoke():
+        name = status.get('smokeContainer')
+        if not name or status['stage'] != 'smoke' or status.get('smokeAccepted'):
+            return
+        code = status.get('smokeExitCode')
+        if code is not None:
+            if compatible or status['outcome'] != 'failed':
+                raise DockerCommandFailed(code)
+        elif status['outcome'] in ('running', 'unknown'):
+            try:
+                code = terminal_exit(name, 'smoke')
+            except (DockerCommandFailed, ValueError, OSError, KeyError, TypeError):
+                code = None
+            if code:
+                record_smoke_failure(code)
+                raise DockerCommandFailed(code)
+            if code is None and status['outcome'] != 'unknown':
+                raise CommandOutcomeUnknown('interrupted smoke needs terminal read-back')
+            # Exit zero without a saved HTTPS result requires a fresh smoke.
+            # An unknown result reaches this point only after operator reconciliation.
+        status.pop('smokeContainer')
+        status.pop('smokeExitCode', None)
 
     def stage(name):
         status.update(stage=name, outcome='running')
@@ -604,6 +651,7 @@ def launch(args, contents, status_path, attempt, lock, report):
         return 0
 
     try:
+        resume_smoke()
         if not interrupted_migration and not status.get('smokeAccepted'):
             stage('preflight')
         if previous is not None and not committed and accepted.get('gate', {}).get('phase') in (
@@ -729,7 +777,7 @@ def launch(args, contents, status_path, attempt, lock, report):
                     '--volume', f'{args.ca_file.resolve()}:/release-ca.pem:ro',
                     '--env', 'NODE_EXTRA_CA_CERTS=/release-ca.pem',
                 ]
-            smoke = json.loads(one_shot('smoke', options=options))
+            smoke = json.loads(run_smoke(options))
             if not isinstance(smoke, dict):
                 raise ValueError('invalid HTTPS smoke result')
             version = smoke.get('processorVersion')
