@@ -37,6 +37,7 @@ import {
   getWorkDocumentImage,
   getWorkDocumentResult,
   getWorkDocumentSource,
+  getWorkPostalCode,
   listWorkAnalysisRuns,
   listWorkChatMessages,
   listWorks,
@@ -313,6 +314,9 @@ export function worksRoutes(
     }
     return presentWork(await views.get(scope, workId));
   });
+  route(app, getWorkPostalCode, ({ scope, params, query }) =>
+    review.lookupPostalCode(scope, brandWorkId(params.workId), query.revision),
+  );
   route(app, confirmWork, async ({ scope, params, body }) => {
     const workId = brandWorkId(params.workId);
     await review.confirmFacts(scope, { ...body, workId });

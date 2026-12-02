@@ -27,6 +27,14 @@ const backendConfigSchema = z
     works: z
       .object({ encryptionKey, chatRedisUrl: redisUrl.optional() })
       .strict(),
+    postalCode: z
+      .object({
+        token: z.string().min(1),
+        userKey: z.string().min(1),
+        timeoutMs: z.number().int().positive(),
+      })
+      .strict()
+      .optional(),
     auth: z
       .object({
         secret: z.string().min(32),

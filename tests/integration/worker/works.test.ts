@@ -2130,14 +2130,16 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
     expect((await views.get(scope, input.workId)).work.revision).toBe(
       changed.work.revision,
     );
-    await rejects(
-      generation.startGeneration(scope, {
-        workId: input.workId,
-        revision: changed.work.revision,
-        correlationId: crypto.randomUUID(),
-      }),
-      'NOT_READY',
+    expect(changed.availability.generate.available).toBe(true);
+    await generation.startGeneration(scope, {
+      workId: input.workId,
+      revision: changed.work.revision,
+      correlationId: crypto.randomUUID(),
+    });
+    const draft = await until(input, (state) =>
+      state.generations.some(({ status }) => status === 'succeeded'),
     );
+    expect(draft.generations[0]?.confirmed).toBe(false);
     await review.confirmFacts(scope, {
       workId: input.workId,
       revision: changed.work.revision,
@@ -2310,14 +2312,25 @@ test('global source deletion confirms live links, refuses running works, and kee
     generationId: brandGenerationId(history.id),
   });
   expect(output.bytes.byteLength).toBeGreaterThan(0);
-  await rejects(
-    generation.startGeneration(scope, {
-      workId: input.workId,
-      revision: changed.work.revision,
-      correlationId: crypto.randomUUID(),
-    }),
-    'NOT_READY',
+  expect(changed.availability.generate.available).toBe(true);
+  await generation.startGeneration(scope, {
+    workId: input.workId,
+    revision: changed.work.revision,
+    correlationId: crypto.randomUUID(),
+  });
+  const withDraft = await until(input, (state) =>
+    state.generations.some(
+      (item) => item.id !== history.id && item.status === 'succeeded',
+    ),
   );
+  const draft = withDraft.generations.find((item) => item.id !== history.id);
+  if (!draft) throw new Error('DRAFT_MISSING');
+  expect(draft.confirmed).toBe(false);
+  const draftFile = await generation.downloadResult(scope, {
+    workId: input.workId,
+    generationId: brandGenerationId(draft.id),
+  });
+  expect(draftFile.filename).toStartWith('draft-');
   await review.confirmFacts(scope, {
     workId: input.workId,
     revision: changed.work.revision,
@@ -2330,10 +2343,18 @@ test('global source deletion confirms live links, refuses running works, and kee
   });
   const regenerated = await until(input, (state) =>
     state.generations.some(
-      (item) => item.id !== history.id && item.status === 'succeeded',
+      (item) =>
+        item.id !== history.id &&
+        item.id !== draft.id &&
+        item.status === 'succeeded',
     ),
   );
-  expect(regenerated.generations).toHaveLength(2);
+  expect(regenerated.generations).toHaveLength(3);
+  expect(
+    regenerated.generations.find(
+      ({ id }) => id !== history.id && id !== draft.id,
+    )?.confirmed,
+  ).toBe(true);
 }, 35000);
 
 test('work creation rolls back a stale catalog selection and pins ready sources on retry', async () => {

@@ -71,6 +71,7 @@ import { hasPackage } from '../modules/templates';
 import { createTemplatePlaceholders } from '../modules/templates/infrastructure/template-placeholders';
 import { createTemplateRequirements } from '../modules/templates/infrastructure/template-requirements';
 import type { WorksModule } from '../modules/works';
+import { createPostalCodeLookup } from '../modules/works/infrastructure/postal-registry';
 import {
   createWorkStore,
   worksStoreFor,
@@ -419,7 +420,10 @@ export function createBackend(
           audit,
           redactResponses: redactDeletedWorkResponses,
         }),
-        review: createWorkReview(workflows),
+        review: createWorkReview({
+          ...workflows,
+          postalCodeLookup: createPostalCodeLookup(validated.postalCode),
+        }),
         generation: createWorkGeneration({ ...workflows, clock: systemClock }),
         settings: { ...connections.queries, ...connections.commands },
         documents,

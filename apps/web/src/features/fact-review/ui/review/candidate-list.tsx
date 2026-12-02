@@ -6,10 +6,7 @@ import type {
   FieldValues,
 } from '@anyko/contracts/catalog';
 import type { WorkView } from '@anyko/contracts/works';
-import {
-  familyStatementNeedsReview,
-  statementDefaultValue,
-} from '@anyko/document-values/bankruptcy-projection';
+import { statementDefaultValue } from '@anyko/document-values/bankruptcy-projection';
 import {
   canApplyCreditorRegistryCandidate,
   containsCreditorRegistryCandidate,
@@ -28,6 +25,7 @@ import {
   sameReviewValue,
 } from '@/features/fact-review/model/review';
 
+import { ReviewFieldActions } from './actions/review-field-actions';
 import { CandidateOption } from './candidate-option';
 import { CourtChoices } from './court-choices';
 import { CurrentCandidateValue } from './current-candidate-value';
@@ -191,13 +189,6 @@ export function CandidateList({
                     onApply({ [field.key]: text });
                   }}
                 >
-                  {field.key === 'familyDetails' &&
-                    typeof current === 'string' &&
-                    familyStatementNeedsReview(current) && (
-                      <p className="mt-2 text-sm text-amber-200" role="status">
-                        Проверьте формулировку от первого лица.
-                      </p>
-                    )}
                   {matching.map((findings, index) => (
                     <div
                       key={index}
@@ -211,6 +202,13 @@ export function CandidateList({
                     </div>
                   ))}
                 </CurrentCandidateValue>
+                <ReviewFieldActions
+                  fieldKey={field.key}
+                  values={values}
+                  view={view}
+                  busy={busy}
+                  onApply={onApply}
+                />
                 {options.length > 0 && (
                   <section
                     className="mt-5 space-y-2.5"

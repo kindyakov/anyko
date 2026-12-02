@@ -231,6 +231,13 @@ export interface WorksCommands {
 
 // Запросы читают данные работы. Право чтения проверяют list и events.
 // Для остальных запросов право проверяет вызывающий сценарий.
+export type PostalCodeLookup = (
+  address: string,
+) => Promise<
+  | { status: 'found'; postalCode: string }
+  | { status: 'notFound' | 'unavailable' | 'unconfigured' }
+>;
+
 export interface WorksQueries {
   list(scope: WorkspaceScope, input: WorkSearch): Promise<WorkListPage>;
   find(scope: WorkspaceScope, workId: WorkId): Promise<WorkSummary | null>;

@@ -184,6 +184,53 @@ function FactsEditor({ view }: { view: WorkView }) {
   );
 }
 
+test('family confirmations remain independent in the default review filter', async () => {
+  const initial = viewWith({ familyDetails: null });
+  const familyPackage = documentPackageSchema.parse({
+    ...initial.package,
+    fields: [
+      ...initial.package.fields,
+      {
+        key: 'familyDetails',
+        label: 'Семья',
+        kind: 'text',
+        multiline: true,
+        columns: [],
+        limits: { maxLength: 12000 },
+      },
+    ],
+  });
+  navigation.params = { workspace: workspaceId };
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <FactsEditor
+        view={{
+          ...initial,
+          package: familyPackage,
+          facts: {
+            ...initial.facts,
+            values: { ...emptyFieldValues(), familyDetails: null },
+          },
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+  const marriage = screen.getByRole('button', {
+    name: 'Не состою в зарегистрированном браке.',
+  });
+  const children = screen.getByRole('button', {
+    name: 'На иждивении несовершеннолетних детей не имею.',
+  });
+  expect(marriage.getAttribute('aria-pressed')).toBe('false');
+  expect(children.getAttribute('aria-pressed')).toBe('false');
+  await user.click(marriage);
+  expect(marriage.getAttribute('aria-pressed')).toBe('true');
+  expect(children.getAttribute('aria-pressed')).toBe('false');
+  await user.click(children);
+  expect(children.getAttribute('aria-pressed')).toBe('true');
+});
+
 test('court alternatives expose the official source and replace the court and address together', async () => {
   const courtName = 'Арбитражный суд Московской области';
   const courtAddress = '107053, Москва, пр-кт Академика Сахарова, 18';

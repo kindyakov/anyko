@@ -202,9 +202,21 @@ const revisedPackages = revisedBankruptcyPackages.map((version, index) =>
     ],
   }),
 );
+const layoutPredecessor = revisedPackages.find(
+  ({ version }) => version === cadastralPackage,
+);
 const layoutPackage = documentPackageSchema.parse({
-  ...revisedPackages.find(({ version }) => version === cadastralPackage),
+  ...layoutPredecessor,
   version: bflLayoutPackage,
+  fields: [
+    ...(layoutPredecessor?.fields ?? []),
+    ...fieldDefinitions
+      .filter(({ key }) => key === 'registrationAddress')
+      .map((field) => ({
+        ...field,
+        label: 'Адрес регистрации дословно из паспорта',
+      })),
+  ],
   documents: Object.keys(bflLayoutTemplates).map((version) =>
     manifest.find((document) => document.version === version),
   ),

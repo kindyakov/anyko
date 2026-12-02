@@ -11,7 +11,7 @@ import type { FactsModule } from '../../modules/facts';
 import type { GenerationModule } from '../../modules/generation';
 import type { ProcessingModule } from '../../modules/processing';
 import { requirePackage } from '../../modules/templates';
-import { WorkError, type WorksModule } from '../../modules/works';
+import type { WorksModule } from '../../modules/works';
 import type { Clock } from '../../platform/clock';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -56,7 +56,6 @@ export const startGeneration =
             scope,
             input.workId,
           );
-          if (needsReview?.length) throw new WorkError('NOT_READY');
           const pack = requirePackage(work.packageVersion);
           if (hasSubmittedAttachments(pack.fields))
             values.submittedAttachments = submittedAttachmentRows(
@@ -65,7 +64,8 @@ export const startGeneration =
                 documents.filter(({ deleted }) => !deleted).map(({ id }) => id),
               ),
             );
-          const confirmed = work.confirmedRevision === work.revision;
+          const confirmed =
+            !needsReview?.length && work.confirmedRevision === work.revision;
           let revision = work.revision;
           if (
             isDatedBankruptcyPackage(work.packageVersion) &&

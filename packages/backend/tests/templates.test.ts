@@ -568,7 +568,7 @@ test('the v8 statement formats the original evidence, projects default paragraph
     'В настоящее время я, Иванова Иванна Ивановна, осуществляю трудовую деятельность в ООО Пример.',
   );
   expect(data.employmentDetails).toContain(
-    '17 400,00 (семнадцать тысяч четыреста рублей ноль копеек), после налогообложения.',
+    'Мой средний ежемесячный доход составляет 17 400,00 (семнадцать тысяч четыреста рублей ноль копеек) после налогообложения.',
   );
   expect(data.companyParticipationDetails).toContain('не являлась');
   expect(data.liabilityDetails).toContain('не привлекалась');

@@ -58,6 +58,31 @@ function addressPart(values: Values, field: string, prefix: string) {
   return value && (/^\d/u.test(value) ? prefix + value : value);
 }
 
+function registrationAddressParts(values: Values) {
+  return [
+    ...['region', 'district', 'city', 'locality', 'street'].map((field) =>
+      text(values, field),
+    ),
+    addressPart(values, 'house', 'д. '),
+    addressPart(values, 'building', 'корп. '),
+  ].filter(Boolean);
+}
+
+const postalPrefix = /^(\d{6})(?=\s|[,.;]|$)[\s,.;]*/u;
+
+export function postalLookupAddress(values: Values) {
+  const full = text(values, 'registrationAddress');
+  return full
+    ? full
+        .replace(postalPrefix, '')
+        .replace(
+          /[\s,;]+(?:кв(?:артира)?\.?|комн(?:ата)?\.?)(?=\s|\d|№)\s*[^,;]+$/iu,
+          '',
+        )
+        .trim()
+    : registrationAddressParts(values).join(', ');
+}
+
 function statementAttachmentClauses(values: Values) {
   const attachments = submittedAttachmentRows(values.submittedAttachments);
   return [
@@ -103,16 +128,22 @@ export function statementLayout(version: string | undefined, values: Values) {
   const russian = /^(?:российская федерация|россии|рф)$/iu.test(citizenship);
   const [creditors, debtCertificates, pensionAccount] =
     statementAttachmentClauses(values);
-  const debtorAddress = [
-    ...['postalCode', 'region', 'district', 'city', 'locality', 'street'].map(
-      (field) => text(values, field),
-    ),
-    addressPart(values, 'house', 'д. '),
-    addressPart(values, 'building', 'корп. '),
-    addressPart(values, 'apartment', 'кв. '),
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const postalCode = text(values, 'postalCode');
+  const registrationAddress = text(values, 'registrationAddress');
+  const embeddedIndex = postalPrefix.exec(registrationAddress)?.[1];
+  const separateIndex =
+    postalCode && postalCode !== embeddedIndex ? postalCode : '';
+  const address = registrationAddress
+    ? [
+        separateIndex && embeddedIndex
+          ? registrationAddress.replace(postalPrefix, '')
+          : registrationAddress,
+      ]
+    : [
+        ...registrationAddressParts(values),
+        addressPart(values, 'apartment', 'кв. '),
+      ];
+  const debtorAddress = [separateIndex, ...address].filter(Boolean).join(', ');
   return {
     debtorAddress: debtorAddress || missingTemplateValue,
     debtorCitizenship: russian

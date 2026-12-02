@@ -1,5 +1,17 @@
 'use client';
 
+import {
+  closestCenter,
+  DndContext,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { Paperclip } from 'lucide-react';
 import { useState } from 'react';
 
@@ -25,6 +37,7 @@ const sectionTitle =
 
 export function AttachmentReview({
   documents,
+  checklist,
   candidates,
   value,
   disabled,
@@ -32,6 +45,7 @@ export function AttachmentReview({
   onOpen,
 }: {
   documents: WorkView['documents'];
+  checklist?: WorkView['checklist'];
   candidates: WorkView['facts']['candidates'];
   value: FieldValue | undefined;
   disabled: boolean;
@@ -46,15 +60,50 @@ export function AttachmentReview({
     new Set(documents.map(({ id }) => id)),
   );
   const suggestions = attachmentSuggestions(candidates);
+  const [fileOrder, setFileOrder] = useState<string[]>();
+  const byId = new Map(documents.map((document) => [document.id, document]));
+  const fileIds = [
+    ...new Set([
+      ...(fileOrder ??
+        selected.flatMap(({ documentId }) => (documentId ? [documentId] : []))),
+      ...byId.keys(),
+    ]),
+  ].filter((id) => byId.has(id));
+  const orderedDocuments = fileIds.flatMap((id) => {
+    const document = byId.get(id);
+    return document ? [document] : [];
+  });
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+  );
+  const orderFiles = (rows: FieldRow[], ids: string[]) => {
+    const byDocumentId = new Map(rows.map((row) => [row.documentId, row]));
+    const ordered = ids.flatMap((id) => {
+      const row = byDocumentId.get(id);
+      return row ? [row] : [];
+    });
+    let position = 0;
+    return rows.map((row) =>
+      row.documentId && byId.has(row.documentId)
+        ? (ordered[position++] ?? row)
+        : row,
+    );
+  };
+  const moveFile = (from: number, to: number) => {
+    if (from < 0 || to < 0 || to >= fileIds.length || from === to) return;
+    const next = arrayMove(fileIds, from, to);
+    setFileOrder(next);
+    if (selected.length > 0) onChange(orderFiles(selected, next));
+  };
   const save = (documentId: string, row: FieldRow | null) => {
     const existing = selected.some((item) => item.documentId === documentId);
-    if (existing)
-      onChange(
-        selected.flatMap((item) =>
+    if (!existing && !row) return;
+    const next = existing
+      ? selected.flatMap((item) =>
           item.documentId === documentId ? (row ? [row] : []) : [item],
-        ),
-      );
-    else if (row) onChange([...selected, row]);
+        )
+      : [...selected, ...(row ? [row] : [])];
+    onChange(fileOrder ? orderFiles(next, fileIds) : next);
   };
   return (
     <>
@@ -129,35 +178,67 @@ export function AttachmentReview({
                 Добавьте файл к работе, чтобы выбрать его для подачи.
               </p>
             ) : (
-              <ul className="grid gap-2">
-                {documents.map((document) => (
-                  <DocumentAttachment
-                    key={document.id}
-                    document={document}
-                    options={[
-                      ...(suggestions.get(document.id)?.entries() ?? []),
-                    ]}
-                    row={selected.find(
-                      ({ documentId }) => documentId === document.id,
-                    )}
-                    disabled={disabled}
-                    choice={chosen[document.id]}
-                    onChoose={(key) => {
-                      setChosen((current) => ({
-                        ...current,
-                        [document.id]: key,
-                      }));
-                    }}
-                    onSave={(row) => {
-                      save(document.id, row);
-                    }}
-                    onOpen={(page) => {
-                      setOpen(false);
-                      onOpen(document, page);
-                    }}
-                  />
-                ))}
-              </ul>
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                accessibility={{
+                  screenReaderInstructions: {
+                    draggable:
+                      'Используйте стрелки вверх и вниз, чтобы переместить файл.',
+                  },
+                }}
+                onDragEnd={({ active, over }) => {
+                  if (over)
+                    moveFile(
+                      fileIds.indexOf(String(active.id)),
+                      fileIds.indexOf(String(over.id)),
+                    );
+                }}
+              >
+                <SortableContext
+                  items={fileIds}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <ul className="grid gap-2">
+                    {orderedDocuments.map((document, position) => (
+                      <DocumentAttachment
+                        key={document.id}
+                        document={document}
+                        checklist={checklist?.find((item) =>
+                          item.sources.some(
+                            ({ documentId }) => documentId === document.id,
+                          ),
+                        )}
+                        sortable={fileIds.length > 1}
+                        onMove={(direction) => {
+                          moveFile(position, position + direction);
+                        }}
+                        options={[
+                          ...(suggestions.get(document.id)?.entries() ?? []),
+                        ]}
+                        row={selected.find(
+                          ({ documentId }) => documentId === document.id,
+                        )}
+                        disabled={disabled}
+                        choice={chosen[document.id]}
+                        onChoose={(key) => {
+                          setChosen((current) => ({
+                            ...current,
+                            [document.id]: key,
+                          }));
+                        }}
+                        onSave={(row) => {
+                          save(document.id, row);
+                        }}
+                        onOpen={(page) => {
+                          setOpen(false);
+                          onOpen(document, page);
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </SortableContext>
+              </DndContext>
             )}
           </section>
         </fieldset>

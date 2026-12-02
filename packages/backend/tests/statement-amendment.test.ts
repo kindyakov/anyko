@@ -76,7 +76,15 @@ test('the pagination release keeps v13 pinned and renders v14 layout rules', () 
       '6d1f640e99e08b500ec4cc6273cc26aa399871f4c56d2cca8be570dd1bf516c6',
     ],
   ]);
-  expect(current.fields).toEqual(archived.fields);
+  const addedField = current.fields.find(
+    ({ key }) => key === 'registrationAddress',
+  );
+  expect(addedField).toMatchObject({
+    label: 'Адрес регистрации дословно из паспорта',
+  });
+  expect(
+    current.fields.filter(({ key }) => key !== 'registrationAddress'),
+  ).toEqual(archived.fields);
   expect(current.documents.map(({ version }) => version)).toEqual([
     'bfl-statement-v12',
     'bfl-inventory-v3',

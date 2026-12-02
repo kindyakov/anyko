@@ -211,7 +211,7 @@ export function employmentStatement(
     : formatMoneyAmount(employment.average, 'RUB_WORDS');
   return (
     opening +
-    ` Мой доход составляет ${formatBankruptcyMoney(employment.average)} (${words}), после налогообложения.`
+    ` Мой средний ежемесячный доход составляет ${formatBankruptcyMoney(employment.average)} (${words}) после налогообложения.`
   );
 }
 

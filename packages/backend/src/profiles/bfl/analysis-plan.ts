@@ -15,6 +15,7 @@ const manualFields = new Set([
   'sroPostalAddress',
   'sroContacts',
   'submittedAttachments',
+  'registrationAddress',
 ]);
 
 export function bflAnalysisPlan(

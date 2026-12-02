@@ -1,8 +1,10 @@
+import type { PostalCodeLookup } from '../../modules/works';
 import type { WorkDependencies } from '../work-dependencies';
 
 import { confirmFacts } from './confirm-facts';
 import { editChecklistLink } from './edit-checklist';
 import { editValues, restoreField } from './edit-values';
+import { lookupPostalCode } from './lookup-postal-code';
 
 type WorkReviewDeps = Pick<
   WorkDependencies,
@@ -16,12 +18,15 @@ type WorkReviewDeps = Pick<
 >;
 
 // Процесс «проверка сведений»: юрист правит и подтверждает сведения работы.
-export function createWorkReview(deps: WorkReviewDeps) {
+export function createWorkReview(
+  deps: WorkReviewDeps & { postalCodeLookup: PostalCodeLookup },
+) {
   return {
     editValues: editValues(deps),
     restoreField: restoreField(deps),
     confirmFacts: confirmFacts(deps),
     editChecklistLink: editChecklistLink(deps),
+    lookupPostalCode: lookupPostalCode(deps),
   };
 }
 export type WorkReview = ReturnType<typeof createWorkReview>;

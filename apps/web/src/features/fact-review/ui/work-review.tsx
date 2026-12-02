@@ -108,6 +108,7 @@ export function WorkReview({
           {hasSubmittedAttachments(view.package.fields) && (
             <AttachmentReview
               documents={view.documents}
+              checklist={view.checklist}
               candidates={view.facts.candidates}
               value={values.submittedAttachments}
               disabled={busy}

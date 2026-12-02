@@ -417,6 +417,36 @@ export const editWork = endpoint({
   idempotency: 'natural',
 });
 
+export const getWorkPostalCode = endpoint({
+  summary: 'Ищет почтовый индекс по сохранённому адресу работы',
+  method: 'GET',
+  path: '/workspaces/:workspaceId/works/:workId/postal-code',
+  params: workParams,
+  query: z.object({
+    revision: z.coerce.number<string | number>().int().min(0).max(2147483647),
+  }),
+  response: json(
+    z.union([
+      z.object({
+        status: z.literal('found'),
+        postalCode: z.string().regex(/^\d{6}$/u),
+      }),
+      z.object({
+        status: z.enum([
+          'notFound',
+          'unavailable',
+          'unconfigured',
+          'missingAddress',
+          'addressChanged',
+        ]),
+      }),
+    ]),
+  ),
+  status: 200,
+  errors: ['FORBIDDEN', 'NOT_FOUND', 'INVALID_WORK_INPUT'],
+  invalid: 'INVALID_WORK_INPUT',
+});
+
 export const confirmWork = endpoint({
   summary: 'Подтверждает сведения работы',
   method: 'POST',

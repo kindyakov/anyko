@@ -11,6 +11,14 @@ const schema = z.object({
   AUTH_SECRET: z.string().min(32),
   AUTH_BASE_URL: z.url(),
   APP_ORIGIN: z.url(),
+  POCHTA_API_TOKEN: z.string().trim().min(1).optional(),
+  POCHTA_USER_KEY: z.string().trim().min(1).optional(),
+  POCHTA_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(30000)
+    .default(5000),
   REDIS_URL: z
     .url()
     .refine((value) => /^rediss?:\/\//.test(value))
@@ -42,6 +50,14 @@ export function parseBackendEnv(env: unknown) {
       encryptionKey: value.LLM_CONFIG_ENCRYPTION_KEY,
       chatRedisUrl: value.REDIS_URL,
     },
+    ...(value.POCHTA_API_TOKEN &&
+      value.POCHTA_USER_KEY && {
+        postalCode: {
+          token: value.POCHTA_API_TOKEN,
+          userKey: value.POCHTA_USER_KEY,
+          timeoutMs: value.POCHTA_TIMEOUT_MS,
+        },
+      }),
     auth: {
       secret: value.AUTH_SECRET,
       baseUrl: value.AUTH_BASE_URL,
