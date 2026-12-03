@@ -12,7 +12,6 @@ import { candidateSchema } from '../../../profiles/bfl/candidate';
 import { employmentInstructions } from '../../../profiles/bfl/employment-instructions';
 import { factInstructions } from '../../../profiles/bfl/fact-instructions';
 import { obligationInstructions } from '../../../profiles/bfl/obligation-instructions';
-import { checklistSuggestionSchema } from '../application/checklist';
 import { reconciliationSchema } from '../application/session';
 
 import type { findArbitrationCourt } from './arbitration-court';
@@ -37,10 +36,8 @@ import {
 import { generateModelJson } from './model-json';
 import { createWorkReadTools } from './work-read-tools';
 
-const checklistSuggestionsSchema = z.array(checklistSuggestionSchema).max(150);
 const observedResponseSchema = reconciliationSchema.extend({
   candidates: z.array(z.unknown()).max(100),
-  checklistSuggestions: z.unknown().optional(),
 });
 
 export function createReconciliationAgent(options: {
@@ -131,21 +128,12 @@ export function createReconciliationAgent(options: {
       extracted.push(excerpt);
       remaining -= characters;
     }
-    const withChecklist = !!input.checklistRequirements?.length;
     const candidateResponseSchema = modelCandidateSchema(available, true);
-    const reconciliationResponseSchema = reconciliationSchema.extend({
+    const responseSchema = reconciliationSchema.extend({
       candidates: available.length
         ? z.array(candidateResponseSchema).max(100)
         : z.array(z.string()).max(0),
     });
-    const responseSchema = withChecklist
-      ? reconciliationResponseSchema.extend({
-          checklistSuggestions: checklistSuggestionsSchema.nullable(),
-        })
-      : reconciliationResponseSchema;
-    const checklistInstructions = withChecklist
-      ? ' Для checklistRequirements предложи связи checklistSuggestions с доступными документами. Пустой массив означает, что ты проверил доступные источники и не нашёл связей. Если чек-лист не проверялся, верни null. Один документ может закрыть несколько требований, и наоборот. Используй только проверяемую OCR-цитату или описание изображения из исходника. Укажи imagePath только для описания изображения, иначе null. Используй found для ясного соответствия и review для сомнительного. Оборот, лимит и остаток по счёту сами по себе не делают выписку справкой о задолженности. Не предлагай связь без подтверждения в исходнике.'
-      : '';
     const trace = options.gateway.trace(
       input.trace,
       input.modelId,
@@ -176,14 +164,11 @@ export function createReconciliationAgent(options: {
 Для кредитора сохраняй точное название юридического лица из справки или договора. Если в источнике рядом с названием указан ИНН или ОГРН кредитора, добавь этот реквизит в строку обязательства и его цитату в evidence. Сведения заемщика к кредитору не относятся. Реквизиты из реестра сервер проверяет отдельно.
 Для каждой значимой сущности, названной в источниках, проверь, какие пустые поля можно дополнить её однозначно известными свойствами и связями, включая принадлежность к более общей сущности. Верни каждый обоснованный вывод в candidates. Для этого можно использовать устойчивые общие знания без внешнего поиска. Проверь, что исходный факт относится к нужному человеку, объекту, событию и периоду. Например, место одного события само по себе ничего не говорит о месте другого события.
 Когда доступны поля суда и адрес места жительства заявителя, вызови lookupArbitrationCourt для каждого обоснованного субъекта РФ. Если источники расходятся, проверь все варианты. Передавай только наименование субъекта РФ. Если субъект выводится из названия населённого пункта, верни подтверждённый инструментом вариант courtName с объяснением связи населённого пункта и субъекта, а в evidence укажи точную цитату исходного кандидата region, registrationAddress, city или locality. Реквизиты суда вне официального поиска возвращай только при прямом указании в исходном документе.
-${modelFieldValueInstructions} В evidence каждого предложения указывай documentId. ${modelQuoteInstructions} Для origin="document" цитата содержит само значение. Для origin="inference" цитата подтверждает исходный факт, а explanation описывает, как из него получено значение. Поля пакета: ${JSON.stringify(fieldLabels)}. ${obligationInstructions(available)} ${employmentInstructions(available)} ${attachmentInstructions(available)} Если нужны тип, ограничения или колонки поля, уточни их через readField. В summary пиши простым языком без внутренних ID, названий API и технических полей.${profileInstructions ? ` ${profileInstructions}` : ''}${checklistInstructions}`,
+${modelFieldValueInstructions} В evidence каждого предложения указывай documentId. ${modelQuoteInstructions} Для origin="document" цитата содержит само значение. Для origin="inference" цитата подтверждает исходный факт, а explanation описывает, как из него получено значение. Поля пакета: ${JSON.stringify(fieldLabels)}. ${obligationInstructions(available)} ${employmentInstructions(available)} ${attachmentInstructions(available)} Если нужны тип, ограничения или колонки поля, уточни их через readField. В summary пиши простым языком без внутренних ID, названий API и технических полей.${profileInstructions ? ` ${profileInstructions}` : ''}`,
     });
     try {
       const prompt = JSON.stringify({
         event: 'documents.analyzed',
-        ...(withChecklist && {
-          checklistRequirements: input.checklistRequirements,
-        }),
         previousContext: input.previousContext && {
           summary: input.previousContext.summary,
           missingFields: input.previousContext.missingFields,
@@ -372,16 +357,12 @@ ${modelFieldValueInstructions} В evidence каждого предложения
           discarded,
         });
       if (unusable) throw new Error('INVALID_CANDIDATES');
-      const checklistSuggestions = withChecklist
-        ? checklistSuggestionsSchema.safeParse(output.checklistSuggestions).data
-        : undefined;
       return {
         summary: verifiedCreditors.unavailable
           ? 'Не удалось проверить часть реквизитов кредиторов в официальном реестре. Сверьте их со справками и договорами.\n' +
             output.summary.slice(0, 3800)
           : output.summary,
         candidates: accepted,
-        ...(checklistSuggestions !== undefined && { checklistSuggestions }),
         usage: result.usage,
       };
     } catch (error) {

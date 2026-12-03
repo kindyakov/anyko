@@ -144,6 +144,8 @@ const errors: Record<string, string> = {
   LLM_STREAM_IDLE:
     'Модель перестала передавать данные. Повторите обработку файла.',
   LLM_UNAVAILABLE: 'Провайдер модели недоступен.',
+  CHECKLIST_ANALYSIS_FAILED: 'Не удалось проверить комплектность исходников.',
+  CHECKLIST_ANALYSIS_INCOMPLETE: 'Комплектность исходников проверена частично.',
   CONTEXT_RECONCILIATION_FAILED:
     'Не удалось сопоставить сведения между документами. Извлечённые из файлов сведения сохранены.',
   ATTEMPTS_EXHAUSTED: 'Все попытки исчерпаны.',

@@ -163,6 +163,35 @@ test.each([
             ({ role }) => role === 'user',
           );
           const latest = userMessages[0];
+          const message: unknown = JSON.parse(String(latest?.content));
+          const checklist = z
+            .object({
+              requirements: z.array(z.object({ key: z.string() })),
+              documents: z.array(z.object({ id: z.uuid() })),
+            })
+            .safeParse(message);
+          if (checklist.success)
+            return completionStream({
+              id: 'checklist-fixture',
+              object: 'chat.completion',
+              created: 1,
+              model: 'fixture',
+              choices: [
+                {
+                  index: 0,
+                  message: {
+                    role: 'assistant',
+                    content: JSON.stringify({
+                      checkedDocumentIds: checklist.data.documents.map(
+                        ({ id }) => id,
+                      ),
+                      suggestions: [],
+                    }),
+                  },
+                  finish_reason: 'stop',
+                },
+              ],
+            });
           const input = z
             .object({
               step: z.object({ key: z.string(), instructions: z.string() }),

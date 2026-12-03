@@ -45,11 +45,13 @@ interface AgentUsage {
   inputTokens: number | null;
   outputTokens: number | null;
 }
-export interface WorkReadContext {
+export interface WorkReadContext extends WorkSourceReader {
   fields: FieldDefinition[];
   facts: WorkFacts;
   currentFacts?(): Promise<WorkFacts>;
   candidates: WorkFacts['candidates'];
+}
+export interface WorkSourceReader {
   assertCurrent(): Promise<void>;
   readSource(documentId: string, imagePath: string | null): Promise<string>;
   traceTool?(event: AgentToolEvent): Promise<void>;
@@ -146,12 +148,6 @@ export interface DocumentAgents {
     resource: string;
     threadId: string;
     sessionId: string;
-    checklistRequirements?: readonly {
-      key: string;
-      label: string;
-      documentKind: string;
-      applicability: 'usual' | 'conditional';
-    }[];
     workRevision: number;
     previousContext: AgentSessionContext | null;
     fields: FieldDefinition[];
@@ -169,7 +165,31 @@ export interface DocumentAgents {
   }): Promise<{
     summary: string;
     candidates: WorkFacts['candidates'];
-    checklistSuggestions?: ChecklistSuggestion[];
+    usage: AgentUsage;
+  }>;
+  checkChecklist(
+    input: WorkSourceReader & {
+      trace?: ModelTraceContext;
+      connection: ModelConnection;
+      modelId: string;
+      enableReasoning?: boolean;
+      requirements: readonly {
+        key: string;
+        label: string;
+        documentKind: string;
+        applicability: 'usual' | 'conditional';
+      }[];
+      documents: {
+        id: string;
+        filename: string;
+        images: string[];
+        text: string;
+      }[];
+      signal: AbortSignal;
+    },
+  ): Promise<{
+    checkedDocumentIds: string[];
+    suggestions: ChecklistSuggestion[];
     usage: AgentUsage;
   }>;
   chat(

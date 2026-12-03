@@ -661,14 +661,6 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
       fields: fieldDefinitions.filter(
         ({ key }) => key === 'personName' || key === 'birthPlace',
       ),
-      checklistRequirements: [
-        {
-          key: 'passport',
-          label: 'Паспорт',
-          documentKind: 'passport',
-          applicability: 'usual',
-        },
-      ],
       documents: [
         {
           id: documentId,
@@ -700,6 +692,7 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
     const result = await invoke();
     expect(calls).toBe(1);
     expect(result).not.toHaveProperty('checklistSuggestions');
+    expect(firstUserMessage).not.toContain('checklistRequirements');
     expect(firstOutputLimit).toBe(131072);
     const initial = z
       .object({

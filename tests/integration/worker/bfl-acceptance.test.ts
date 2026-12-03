@@ -93,6 +93,12 @@ function providerFixture(fixture: Fixture): DocumentAgents {
     stop: () => Promise.resolve(),
     chat: unsupported,
     extract: unsupported,
+    checkChecklist: ({ documents }) =>
+      Promise.resolve({
+        checkedDocumentIds: documents.map(({ id }) => id),
+        suggestions: [],
+        usage: { inputTokens: 0, outputTokens: 0 },
+      }),
     reconcile: unsupported,
     describe({ bytes }) {
       const description = sourceByHash.get(digest(bytes));

@@ -30,7 +30,7 @@ import {
 } from './checklist-suggestions';
 import { passportSourceIds } from './identity-sources';
 import { locateEvidence } from './locate-evidence';
-import { callModel } from './model-call';
+import { addUsage, callModel } from './model-call';
 import { runStepwiseAnalysis } from './stepwise-analysis';
 
 export interface ContinuationSource extends ChecklistAnalysisSource {
@@ -51,6 +51,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
     excludedFields?: ReadonlySet<FieldKey> | undefined;
     candidates: WorkFacts['candidates'];
     sources: ContinuationSource[];
+    checklistSources: ContinuationSource[];
     unreadableSources?: { filename: string; errorCode: string }[];
     sourceTexts: readonly FactSourceText[];
     failures: number;
@@ -117,6 +118,30 @@ export function createWorkContinuation(deps: WorkDependencies) {
         stage: 'reconciliation' as const,
       };
       const history = deps.agents.internal.history.record(historyRef);
+      const assertCurrent = async () => {
+        input.signal.throwIfAborted();
+        await input.readConnection();
+        if (
+          analysisContextRevision(await input.current()) !==
+          analysisContextRevision(snapshot.work)
+        )
+          throw new Error('CONTEXT_REVISION_CHANGED');
+      };
+      const readSource = async (
+        sources: readonly ContinuationSource[],
+        documentId: string,
+        imagePath: string | null,
+      ) => {
+        await assertCurrent();
+        const source = sources.find((s) => s.id === documentId);
+        if (!source) throw new Error('SOURCE_NOT_ALLOWED');
+        const text =
+          imagePath === null
+            ? source.text
+            : source.visuals.find((v) => v.path === imagePath)?.description;
+        if (text === undefined) throw new Error('SOURCE_NOT_ALLOWED');
+        return text;
+      };
       let reconciliationError: string | undefined;
       let reconciliationCause: unknown;
       try {
@@ -130,15 +155,6 @@ export function createWorkContinuation(deps: WorkDependencies) {
           run.workId,
           'processing.changed',
         );
-        const assertCurrent = async () => {
-          input.signal.throwIfAborted();
-          await input.readConnection();
-          if (
-            analysisContextRevision(await input.current()) !==
-            analysisContextRevision(snapshot.work)
-          )
-            throw new Error('CONTEXT_REVISION_CHANGED');
-        };
         const config = await input.readConnection();
         const modelInput: Parameters<DocumentAgents['reconcile']>[0] = {
           trace: {
@@ -158,7 +174,6 @@ export function createWorkContinuation(deps: WorkDependencies) {
           modelId: config.extractionModel,
           connection: config.connection,
           fields: input.fields,
-          checklistRequirements: snapshot.requirements,
           workRevision: snapshot.work.revision,
           previousContext: snapshot.session.context,
           facts: snapshot.facts,
@@ -171,17 +186,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
           })),
           signal: input.signal,
           assertCurrent,
-          readSource: async (documentId, imagePath) => {
-            await assertCurrent();
-            const source = input.sources.find((s) => s.id === documentId);
-            if (!source) throw new Error('SOURCE_NOT_ALLOWED');
-            const text =
-              imagePath === null
-                ? source.text
-                : source.visuals.find((v) => v.path === imagePath)?.description;
-            if (text === undefined) throw new Error('SOURCE_NOT_ALLOWED');
-            return text;
-          },
+          readSource: (id, path) => readSource(input.sources, id, path),
         };
         output = await callModel({
           logger: deps.logger,
@@ -289,6 +294,56 @@ export function createWorkContinuation(deps: WorkDependencies) {
         input.signal.throwIfAborted();
         await input.current();
       }
+      let checklist:
+        Awaited<ReturnType<DocumentAgents['checkChecklist']>> | undefined;
+      let checklistError: string | undefined;
+      let checklistCause: unknown;
+      if (snapshot.requirements.length && input.checklistSources.length) {
+        try {
+          await assertCurrent();
+          const config = await input.readConnection();
+          const checklistId = deps.newId();
+          checklist = await callModel({
+            logger: deps.logger,
+            callId: checklistId,
+            runId: run.id,
+            correlationId: run.correlationId,
+            stage: 'checklist',
+            provider: config.connection.id,
+            model: config.extractionModel,
+            execute: () =>
+              deps.agents.model.checkChecklist({
+                trace: {
+                  correlationId: run.correlationId,
+                  jobId: run.id,
+                  stage: 'checklist',
+                },
+                connection: config.connection,
+                modelId: config.extractionModel,
+                enableReasoning: config.extractionEnableReasoning,
+                requirements: snapshot.requirements,
+                documents: input.checklistSources.map(
+                  ({ id, filename, text, visuals }) => ({
+                    id,
+                    filename,
+                    text,
+                    images: visuals.map(({ path }) => path),
+                  }),
+                ),
+                signal: input.signal,
+                assertCurrent,
+                readSource: (id, path) =>
+                  readSource(input.checklistSources, id, path),
+              }),
+          });
+        } catch (error) {
+          input.signal.throwIfAborted();
+          await input.readConnection();
+          await input.current();
+          checklistError = 'CHECKLIST_ANALYSIS_FAILED';
+          checklistCause = error;
+        }
+      }
       const supersededProposals = () =>
         (output?.candidates ?? []).map((candidate) => ({
           stage: 'reconciliation',
@@ -324,7 +379,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
             contextChanged || (pilotFailure && !output?.pilot?.steps.length)
               ? undefined
               : output;
-          await workAttempt.write(async (tx, attemptWrite) => {
+          return workAttempt.write(async (tx, attemptWrite) => {
             const facts = deps.facts.in(tx).commands;
             const works = deps.works.in(tx).internal;
             const sessions = deps.agents.in(tx).internal;
@@ -342,19 +397,23 @@ export function createWorkContinuation(deps: WorkDependencies) {
               ...(validOutput && { contextCandidates: validOutput.candidates }),
             });
             if (!acceptedFacts.contextAccepted) validOutput = undefined;
-            const suggestions = validOutput?.checklistSuggestions;
-            if (suggestions && snapshot.requirements.length) {
+            let checklistApplied = false;
+            if (checklist && !contextChanged) {
+              const { suggestions } = checklist;
+              const checkedIds = new Set(checklist.checkedDocumentIds);
               const documents = await works.documents(
                 run.workspaceId,
                 run.workId,
               );
-              const sources = input.sources.filter((source) =>
-                documents.some(
-                  (row) =>
-                    !row.deleted &&
-                    row.id === source.id &&
-                    row.ocrRevision === source.ocrRevision,
-                ),
+              const sources = input.checklistSources.filter(
+                (source) =>
+                  checkedIds.has(source.id) &&
+                  documents.some(
+                    (row) =>
+                      !row.deleted &&
+                      row.id === source.id &&
+                      row.ocrRevision === source.ocrRevision,
+                  ),
               );
               const { links, rejectedDocumentIds } =
                 validateChecklistSuggestions(
@@ -362,17 +421,29 @@ export function createWorkContinuation(deps: WorkDependencies) {
                   sources,
                   suggestions,
                 );
-              if (!suggestions.length || links.length)
+              if (
+                sources.length !== input.checklistSources.length ||
+                rejectedDocumentIds.size
+              ) {
+                checklistError = 'CHECKLIST_ANALYSIS_INCOMPLETE';
+              }
+              const checkedSources = sources.filter(
+                ({ id }) => !rejectedDocumentIds.has(id),
+              );
+              if (
+                checkedSources.length &&
+                (!suggestions.length || links.length)
+              ) {
                 await works.replaceChecklistSuggestions(
                   run.workspaceId,
                   run.workId,
-                  sources
-                    .map(({ id }) => id)
-                    .filter((id) => !rejectedDocumentIds.has(id)),
+                  checkedSources.map(({ id }) => id),
                   links.filter(
                     ({ documentId }) => !rejectedDocumentIds.has(documentId),
                   ),
                 );
+                checklistApplied = true;
+              }
             }
             await sessions.history.outcome(historyRef, {
               ...interaction,
@@ -450,11 +521,12 @@ export function createWorkContinuation(deps: WorkDependencies) {
             await attemptWrite.step({
               stage: 'reconciliation',
               status:
-                validOutput && !validOutput.pilot?.failure
+                validOutput && !validOutput.pilot?.failure && !checklistError
                   ? 'succeeded'
                   : 'failed',
               ...(!validOutput
                 ? {
+                    ...(checklist && { usage: checklist.usage }),
                     errorCode: contextChanged
                       ? 'CONTEXT_REVISION_CHANGED'
                       : (pilotFailure?.errorCode ??
@@ -462,33 +534,46 @@ export function createWorkContinuation(deps: WorkDependencies) {
                         'CONTEXT_RECONCILIATION_FAILED'),
                   }
                 : {
-                    usage: validOutput.usage,
+                    usage: checklist
+                      ? addUsage(validOutput.usage, checklist.usage)
+                      : validOutput.usage,
+                    ...(checklistError && { errorCode: checklistError }),
                     ...(validOutput.pilot?.failure && {
                       errorCode: validOutput.pilot.failure.errorCode,
                     }),
                   }),
             });
-            await attemptWrite.finish({
-              status:
-                input.completed === 0
-                  ? 'failed'
-                  : input.failures || !validOutput || validOutput.pilot?.failure
-                    ? 'partial'
-                    : 'succeeded',
-            });
+            const status =
+              input.completed === 0 && !checklistApplied
+                ? 'failed'
+                : input.failures ||
+                    !validOutput ||
+                    validOutput.pilot?.failure ||
+                    checklistError
+                  ? 'partial'
+                  : 'succeeded';
+            await attemptWrite.finish({ status });
             await works.event(run.workspaceId, run.workId, 'facts.changed');
+            return status;
           }, signal);
-          return true;
         },
         input.signal,
       );
       if (accepted) {
+        if (checklistError) {
+          logWorkFailure(deps.logger, run, checklistCause, {
+            code: checklistError,
+            message: 'Не удалось полностью проверить комплектность исходников.',
+            operation: 'work.analysis.checklist',
+            state: accepted === 'failed' ? 'failed' : 'partial',
+          });
+        }
         if (reconciliationError) {
           logWorkFailure(deps.logger, run, reconciliationCause, {
             code: reconciliationError,
             message: 'Не удалось сверить исходники и сведения работы.',
             operation: 'work.analysis.reconcile',
-            state: input.completed === 0 ? 'failed' : 'partial',
+            state: accepted === 'failed' ? 'failed' : 'partial',
           });
         }
         return;

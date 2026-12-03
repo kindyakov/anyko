@@ -13,7 +13,7 @@ import {
 export interface ModelTraceContext {
   correlationId: string | null;
   jobId: string;
-  stage: 'ocr' | 'extraction' | 'reconciliation' | 'chat';
+  stage: 'ocr' | 'extraction' | 'reconciliation' | 'checklist' | 'chat';
   documentId?: string;
 }
 

@@ -77,6 +77,7 @@ const storage: SourceStorage = {
   },
 };
 const threads = new Set<string>();
+let checklistHook: DocumentAgents['checkChecklist'] | undefined;
 let reconcileHook: DocumentAgents['reconcile'] | undefined;
 let chatHook: DocumentAgents['chat'] | undefined;
 let extractionCount = 0;
@@ -103,6 +104,14 @@ const agents: DocumentAgents = {
   },
   ready: () => Promise.resolve(),
   stop: () => Promise.resolve(),
+  async checkChecklist(input) {
+    if (checklistHook) return checklistHook(input);
+    return {
+      checkedDocumentIds: input.documents.map(({ id }) => id),
+      suggestions: [],
+      usage: { inputTokens: 0, outputTokens: 0 },
+    };
+  },
   async reconcile(input) {
     if (actualAgents) return actualAgents.reconcile(input);
     threads.add(input.threadId);
@@ -308,8 +317,11 @@ test('the source checklist preserves scoped manual decisions when the work is an
     debtStatus: 'Действует',
     amount: '42.00',
   };
-  extractFixture = ({ document }) =>
-    Promise.resolve({
+  let failOtherExtraction = true;
+  extractFixture = ({ document }) => {
+    if (failOtherExtraction && document.id !== certificateId)
+      return Promise.reject(new LlmError('LLM_UNAVAILABLE'));
+    return Promise.resolve({
       candidates:
         document.text.includes(quote) && document.id === certificateId
           ? [
@@ -328,6 +340,7 @@ test('the source checklist preserves scoped manual decisions when the work is an
           : [],
       usage: { inputTokens: 7, outputTokens: 9 },
     });
+  };
   let certificateId: string | undefined;
   const certificateUpload = pauseStep();
   parseFixture = async () => {
@@ -338,34 +351,33 @@ test('the source checklist preserves scoped manual decisions when the work is an
     };
   };
   let hasChecklistSuggestions = true;
-  reconcileHook = ({ documents, checklistRequirements }) => {
-    expect(
-      checklistRequirements?.some(({ key }) => key === 'debt-certificate'),
-    ).toBe(true);
+  checklistHook = ({ documents, requirements }) => {
+    expect(requirements.some(({ key }) => key === 'debt-certificate')).toBe(
+      true,
+    );
+    if (!hasChecklistSuggestions)
+      return Promise.reject(new LlmError('LLM_UNAVAILABLE'));
     return Promise.resolve({
-      summary: 'Проверены исходники',
-      candidates: [],
+      checkedDocumentIds: documents.map(({ id }) => id),
       usage: { inputTokens: 7, outputTokens: 9 },
-      ...(hasChecklistSuggestions && {
-        checklistSuggestions: [
-          ...documents.flatMap(({ id }) => [
-            {
-              requirementKey: 'debt-certificate',
-              documentId: id,
-              quote,
-              imagePath: null,
-              decision: 'found' as const,
-            },
-            {
-              requirementKey: 'bank-statement',
-              documentId: id,
-              quote,
-              imagePath: null,
-              decision: 'review' as const,
-            },
-          ]),
-        ],
-      }),
+      suggestions: [
+        ...documents.flatMap(({ id }) => [
+          {
+            requirementKey: 'debt-certificate',
+            documentId: id,
+            quote,
+            imagePath: null,
+            decision: 'found' as const,
+          },
+          {
+            requirementKey: 'bank-statement',
+            documentId: id,
+            quote,
+            imagePath: null,
+            decision: 'review' as const,
+          },
+        ]),
+      ],
     });
   };
   try {
@@ -380,6 +392,19 @@ test('the source checklist preserves scoped manual decisions when the work is an
         state.checklist.find(({ key }) => key === 'debt-certificate')?.sources
           .length === 2,
     );
+    expect(
+      view.runs.some(
+        ({ status, steps }) =>
+          status === 'partial' &&
+          steps.some(
+            ({ documentId, stage, status }) =>
+              documentId === second.id &&
+              stage === 'extraction' &&
+              status === 'failed',
+          ),
+      ),
+    ).toBe(true);
+    failOtherExtraction = false;
     const current = view.documents.find(
       ({ id }) => id === first.id,
     )?.processingRevision;
@@ -404,8 +429,22 @@ test('the source checklist preserves scoped manual decisions when the work is an
       (await set('bank-statement', first.id, 'rejected', current)).status,
     ).toBe(200);
     hasChecklistSuggestions = false;
+    reconcileHook = () =>
+      Promise.resolve({
+        summary: 'Сопоставление завершилось после сбоя чек-листа',
+        candidates: [],
+        usage: { inputTokens: 7, outputTokens: 9 },
+      });
     await analyze(input);
-    await until(input, terminal);
+    const partial = await until(input, terminal);
+    const partialRun = partial.runs.find(({ kind }) => kind === 'analysis');
+    expect(partialRun?.status).toBe('partial');
+    expect(partialRun?.steps.map(({ errorCode }) => errorCode)).toContain(
+      'CHECKLIST_ANALYSIS_FAILED',
+    );
+    expect(partial.session?.context?.summary).toBe(
+      'Сопоставление завершилось после сбоя чек-листа',
+    );
     const checklist = await read();
     const debts = checklist.find(({ key }) => key === 'debt-certificate');
     expect(debts?.status).toBe('confirmed');
@@ -446,6 +485,7 @@ test('the source checklist preserves scoped manual decisions when the work is an
     certificateUpload.release();
     parseFixture = undefined;
     extractFixture = undefined;
+    checklistHook = undefined;
     reconcileHook = undefined;
   }
 });

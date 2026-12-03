@@ -291,6 +291,7 @@ export function createBackend(
     ready: () => agents().ready(),
     describe: (input) => agents().describe(input),
     extract: (input) => agents().extract(input),
+    checkChecklist: (input) => agents().checkChecklist(input),
     reconcile: (input) => agents().reconcile(input),
     runAnalysisStep: (input) => {
       const run = agents().runAnalysisStep;

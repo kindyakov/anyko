@@ -6,7 +6,7 @@ import {
   hasEmploymentFields,
 } from '@anyko/document-values/employment';
 
-import type { WorkReadContext } from '..';
+import type { WorkReadContext, WorkSourceReader } from '..';
 import { fieldKeySchema } from '../../../profiles/bfl/fields';
 
 import type { encodeModelFieldValue } from './model-field-value';
@@ -21,18 +21,18 @@ const textPageSchema = z.object({
   nextOffset: z.number().nullable(),
 });
 
-export function createWorkReadTools(
-  input: WorkReadContext & {
-    signal: AbortSignal;
-    pageCharacters: number;
-    maxReads?: number | undefined;
-    reserveRead?(limit: number): Promise<boolean>;
-    documents: { id: string; filename?: string; images?: string[] }[];
-    listSourceMetadata?: boolean;
-    listSourceImages?(documentId: string): Promise<string[]>;
-    encodeValue?: typeof encodeModelFieldValue;
-  },
-) {
+type WorkSourceToolsInput = WorkSourceReader & {
+  signal: AbortSignal;
+  pageCharacters: number;
+  maxReads?: number | undefined;
+  reserveRead?(limit: number): Promise<boolean>;
+  documents: { id: string; filename?: string; images?: string[] }[];
+  listSourceMetadata?: boolean;
+  listSourceImages?(documentId: string): Promise<string[]>;
+  onSourcePage?(documentId: string, text: string): void;
+};
+
+export function createWorkSourceTools(input: WorkSourceToolsInput) {
   const { signal } = input;
   const maxReads = input.maxReads ?? defaultMaxReads;
   let reads = 0;
@@ -72,6 +72,86 @@ export function createWorkReadTools(
     });
     return result;
   };
+  const readSource = createTool({
+    id: 'read-work-source',
+    description:
+      'Прочитать текст или описание изображения только разрешённого исходника. Для imagePath=null читается текст; иначе точный путь изображения.',
+    inputSchema: z.object({
+      documentId: z.uuid(),
+      imagePath: z.string().max(240).nullable().default(null),
+      offset: z.number().int().min(0).max(2_000_000).default(0),
+    }),
+    outputSchema: z.union([textPageSchema, readLimitSchema]),
+    execute: ({ documentId, imagePath, offset }) =>
+      withHistory(
+        'read-work-source',
+        { documentId, imagePath, offset },
+        async () => {
+          const source = await input.readSource(documentId, imagePath);
+          const end = Math.min(source.length, offset + input.pageCharacters);
+          const text = source.slice(offset, end);
+          input.onSourcePage?.(documentId, text);
+          return { text, nextOffset: end < source.length ? end : null };
+        },
+      ),
+  });
+  const listImages = createTool({
+    id: 'list-work-source-images',
+    description:
+      'Узнать имя разрешённого исходника и точные пути его изображений для readSource. Остальные пути читать по nextOffset.',
+    inputSchema: z.object({
+      documentId: z.uuid(),
+      offset: z.number().int().nonnegative().default(0),
+    }),
+    outputSchema: z.union([
+      z.object({
+        filename: z.string().nullable(),
+        paths: z.array(z.string()),
+        nextOffset: z.number().nullable(),
+      }),
+      readLimitSchema,
+    ]),
+    execute: ({ documentId, offset }) =>
+      withHistory(
+        'list-work-source-images',
+        { documentId, offset },
+        async () => {
+          const document = input.documents.find(({ id }) => id === documentId);
+          if (!document) throw new Error('SOURCE_NOT_ALLOWED');
+          const images =
+            (await input.listSourceImages?.(documentId)) ??
+            document.images ??
+            [];
+          const pageSize = Math.max(1, Math.floor(input.pageCharacters / 250));
+          const end = Math.min(images.length, offset + pageSize);
+          return {
+            filename: document.filename ?? null,
+            paths: images.slice(offset, end),
+            nextOffset: end < images.length ? end : null,
+          };
+        },
+      ),
+  });
+  return {
+    withHistory,
+    readLimitReached,
+    readLimitExceeded: () => denied,
+    tools: {
+      readSource,
+      ...((input.listSourceMetadata ||
+        input.documents.some(({ images }) => images?.length)) && {
+        listImages,
+      }),
+    },
+  };
+}
+
+export function createWorkReadTools(
+  input: WorkReadContext &
+    WorkSourceToolsInput & { encodeValue?: typeof encodeModelFieldValue },
+) {
+  const { withHistory, tools, readLimitReached, readLimitExceeded } =
+    createWorkSourceTools(input);
   const readField = createTool({
     id: 'read-work-field',
     description:
@@ -123,77 +203,9 @@ export function createWorkReadTools(
         };
       }),
   });
-  const readSource = createTool({
-    id: 'read-work-source',
-    description:
-      'Прочитать текст или описание изображения только разрешённого исходника. Для imagePath=null читается текст; иначе точный путь изображения.',
-    inputSchema: z.object({
-      documentId: z.uuid(),
-      imagePath: z.string().max(240).nullable().default(null),
-      offset: z.number().int().min(0).max(2_000_000).default(0),
-    }),
-    outputSchema: z.union([textPageSchema, readLimitSchema]),
-    execute: ({ documentId, imagePath, offset }) =>
-      withHistory(
-        'read-work-source',
-        { documentId, imagePath, offset },
-        async () => {
-          const source = await input.readSource(documentId, imagePath);
-          const end = Math.min(source.length, offset + input.pageCharacters);
-          return {
-            text: source.slice(offset, end),
-            nextOffset: end < source.length ? end : null,
-          };
-        },
-      ),
-  });
-  const listImages = createTool({
-    id: 'list-work-source-images',
-    description:
-      'Узнать имя разрешённого исходника и точные пути его изображений для readSource. Остальные пути читать по nextOffset.',
-    inputSchema: z.object({
-      documentId: z.uuid(),
-      offset: z.number().int().nonnegative().default(0),
-    }),
-    outputSchema: z.union([
-      z.object({
-        filename: z.string().nullable(),
-        paths: z.array(z.string()),
-        nextOffset: z.number().nullable(),
-      }),
-      readLimitSchema,
-    ]),
-    execute: ({ documentId, offset }) =>
-      withHistory(
-        'list-work-source-images',
-        { documentId, offset },
-        async () => {
-          const document = input.documents.find(({ id }) => id === documentId);
-          if (!document) throw new Error('SOURCE_NOT_ALLOWED');
-          const images =
-            (await input.listSourceImages?.(documentId)) ??
-            document.images ??
-            [];
-          const pageSize = Math.max(1, Math.floor(input.pageCharacters / 250));
-          const end = Math.min(images.length, offset + pageSize);
-          return {
-            filename: document.filename ?? null,
-            paths: images.slice(offset, end),
-            nextOffset: end < images.length ? end : null,
-          };
-        },
-      ),
-  });
   return {
+    tools: { readField, ...tools },
     readLimitReached,
-    readLimitExceeded: () => denied,
-    tools: {
-      readField,
-      readSource,
-      ...((input.listSourceMetadata ||
-        input.documents.some(({ images }) => images?.length)) && {
-        listImages,
-      }),
-    },
+    readLimitExceeded,
   };
 }

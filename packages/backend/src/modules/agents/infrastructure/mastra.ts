@@ -23,6 +23,7 @@ import { obligationInstructions } from '../../../profiles/bfl/obligation-instruc
 import { createAnalysisStepAgent } from './analysis-step';
 import { findArbitrationCourt } from './arbitration-court';
 import { createChatAgent } from './chat';
+import { createChecklistAgent } from './checklist';
 import { createWorkContextBudget } from './context-budget';
 import { findCreditor } from './creditor-registry';
 import {
@@ -110,6 +111,13 @@ export function createDocumentAgents(options: {
       lookupCreditor,
       timeoutMs: options.timeoutMs ?? 120000,
       maxModelCalls: options.chatMaxModelCalls ?? 8,
+    }),
+    checkChecklist: createChecklistAgent({
+      mastra,
+      gateway,
+      streamIdleTimeoutMs,
+      maxModelCalls: options.reconcileMaxModelCalls ?? 12,
+      maxReads: options.reconcileMaxReads,
     }),
     reconcile: createReconciliationAgent({
       memory,
