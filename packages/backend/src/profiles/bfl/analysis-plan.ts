@@ -1,12 +1,18 @@
 import { bflLayoutPackage } from '@anyko/document-values/statement-layout';
 
 import { type AnalysisPlan, validateAnalysisPlan } from '../analysis-plan';
+import type { FieldDefinition } from '../field-values';
+import { instructionSections } from '../instructions';
 
-import { attachmentInstructions } from './attachment-instructions';
-import { employmentInstructions } from './employment-instructions';
-import { factInstructions } from './fact-instructions';
-import type { FieldDefinition } from './fields';
-import { obligationInstructions } from './obligation-instructions';
+import stepsMarkdown from './instructions/analysis-steps.md' with { type: 'text' };
+import {
+  attachmentInstructions,
+  employmentInstructions,
+  factInstructions,
+  obligationInstructions,
+} from './instructions/select';
+
+const stepInstruction = instructionSections(stepsMarkdown);
 
 const manualFields = new Set([
   'documentDate',
@@ -47,8 +53,7 @@ export function bflAnalysisPlan(
         'snils',
         'inn',
       ],
-      instructions:
-        'Извлеки сведения должника. Отличай должника от кредитора, представителя и членов семьи.',
+      instructions: stepInstruction('identity'),
     },
     {
       key: 'registration',
@@ -67,8 +72,7 @@ export function bflAnalysisPlan(
         'courtName',
         'courtAddress',
       ],
-      instructions:
-        'Извлеки адрес регистрации. Для суда передай субъект РФ в официальный поиск и предложи подтверждённый вариант с основанием по адресу. Оставь выводы на проверку.',
+      instructions: stepInstruction('registration'),
       lookups: ['court'],
     },
     {
@@ -100,8 +104,7 @@ export function bflAnalysisPlan(
       title: 'Семья',
       kind: 'collect',
       fields: ['familyDetails'],
-      instructions:
-        'Сформулируй подтверждённые сведения о семье и иждивенцах от первого лица, сохрани дословные цитаты.',
+      instructions: stepInstruction('family'),
     },
     {
       key: 'property',
@@ -126,8 +129,7 @@ export function bflAnalysisPlan(
       title: 'Ответственность и обстоятельства',
       kind: 'collect',
       fields: ['liabilityDetails', 'criminalCasesDetails', 'insolvencyDetails'],
-      instructions:
-        'Переноси только подтверждённые обстоятельства, включая явные отрицания с цитатой.',
+      instructions: stepInstruction('circumstances'),
     },
     {
       key: 'attachments',
@@ -141,8 +143,7 @@ export function bflAnalysisPlan(
       title: 'Сверка согласованности',
       kind: 'review',
       fields: [],
-      instructions:
-        'Сверь лицо, адрес, реквизиты и суммы между разделами. Отметь расхождения с обеими цитатами для юриста.',
+      instructions: stepInstruction('consistency'),
     },
   ];
   return validateAnalysisPlan(

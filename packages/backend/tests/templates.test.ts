@@ -18,11 +18,11 @@ import {
   templateBytes,
   templateData,
 } from '../src/modules/templates';
-import { candidateSchema } from '../src/profiles/bfl/candidate';
 import {
   emptyFieldValues,
   fieldValuesSchema,
 } from '../src/profiles/bfl/fields';
+import { candidateSchema } from '../src/profiles/bfl/schemas';
 
 test('the selectable package contains three real versioned templates; archived single-document works still resolve', () => {
   const packages = availablePackages();

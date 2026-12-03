@@ -1,11 +1,11 @@
 import { z } from 'zod';
 
-import { candidateSchema } from '../../profiles/bfl/candidate';
 import {
   type FieldKey,
   fieldKeySchema,
   type FieldValues,
 } from '../../profiles/bfl/fields';
+import { candidateSchema } from '../../profiles/bfl/schemas';
 
 export interface WorkFacts {
   version: 1;

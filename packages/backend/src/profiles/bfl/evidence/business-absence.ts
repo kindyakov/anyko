@@ -21,10 +21,6 @@ export function businessAbsenceRule(field: string) {
   return directAbsence.get(field);
 }
 
-export function businessAbsenceInstructions(keys: ReadonlySet<string>) {
-  const fields = [...directAbsence.keys()].filter((field) => keys.has(field));
-  return (
-    fields.length > 0 &&
-    `Для ${fields.join(', ')} верни value=[], если документ прямо подтверждает отсутствие записей данного вида либо одновременно сообщает, что заявитель не занимался предпринимательской деятельностью и не имел статуса ИП. Такое утверждение — прямое сведение: если схема содержит origin, укажи origin: document. Во втором случае приведи одну дословную цитату, содержащую обе части. Одной части или отсутствия упоминания недостаточно.`
-  );
-}
+export const businessAbsenceFields: readonly string[] = [
+  ...directAbsence.keys(),
+];

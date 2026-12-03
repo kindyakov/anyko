@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { createModelGateway } from '@anyko/llm';
 
 import { completionStream } from '../../../../tests/support/completion-stream';
+import { bflAgentPolicy } from '../../../profiles/bfl/agent-policy';
 
 import { createChecklistAgent } from './checklist';
 
@@ -117,6 +118,7 @@ test('the checklist agent reads allowed sources and returns only checked documen
     ),
   });
   const check = createChecklistAgent({
+    agentPolicy: bflAgentPolicy,
     mastra: new Mastra({ logger: false }),
     gateway,
     streamIdleTimeoutMs: 2000,

@@ -1,4 +1,4 @@
-import { russianPassportCitation } from '../../profiles/bfl/passport-evidence';
+import { russianPassportCitation } from '../../profiles/bfl/evidence/passport-evidence';
 
 import type { ChecklistAnalysisSource } from './checklist-suggestions';
 

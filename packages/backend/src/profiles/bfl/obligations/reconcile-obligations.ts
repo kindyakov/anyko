@@ -17,9 +17,10 @@ import {
   type debtSourceChecks,
   type FactSourceText,
   hasUnambiguousBalanceDate,
-} from './automatic-value';
-import type { candidateSchema } from './candidate';
-import type { FieldRow, FieldValue } from './fields';
+} from '../evidence/automatic-value';
+import type { FieldRow, FieldValue } from '../fields';
+import type { candidateSchema } from '../schemas';
+
 import { isKnownObligationType } from './obligation-type';
 
 export function usesBankObligations(field: string, values: FieldValue[]) {

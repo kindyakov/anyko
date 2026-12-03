@@ -14,9 +14,10 @@ import {
 import type { WorkAttempt } from '../../modules/processing';
 import type { WorkSummary } from '../../modules/works';
 import { isAppError } from '../../platform/errors';
+import type { AgentPolicy } from '../../profiles/agent-policy';
+import { missingFieldReasonLabels } from '../../profiles/analysis-discrepancy';
 import type { AnalysisPlan } from '../../profiles/analysis-plan';
-import { missingFieldReasonLabels } from '../../profiles/bfl/analysis-discrepancy';
-import type { FactSourceText } from '../../profiles/bfl/automatic-value';
+import type { FactSourceText } from '../../profiles/bfl/evidence/automatic-value';
 import type { FieldKey } from '../../profiles/bfl/fields';
 import type { WorkDependencies } from '../work-dependencies';
 import { logWorkFailure } from '../work-execution/failure';
@@ -47,6 +48,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
       WorkDependencies['connections']['internal']['connection']
     >;
     pilotPlan?: AnalysisPlan;
+    agentPolicy?: AgentPolicy | undefined;
     fields: FieldDefinition[];
     excludedFields?: ReadonlySet<FieldKey> | undefined;
     candidates: WorkFacts['candidates'];
@@ -157,6 +159,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
         );
         const config = await input.readConnection();
         const modelInput: Parameters<DocumentAgents['reconcile']>[0] = {
+          agentPolicy: input.agentPolicy,
           trace: {
             correlationId: run.correlationId,
             jobId: run.id,
@@ -313,6 +316,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
             model: config.extractionModel,
             execute: () =>
               deps.agents.model.checkChecklist({
+                agentPolicy: input.agentPolicy,
                 trace: {
                   correlationId: run.correlationId,
                   jobId: run.id,

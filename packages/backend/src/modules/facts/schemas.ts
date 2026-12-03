@@ -1,11 +1,11 @@
 import { z } from 'zod';
 
-import { candidateSchema } from '../../profiles/bfl/candidate';
 import {
   fieldKeySchema,
   fieldValuesSchema,
   readFieldValues,
 } from '../../profiles/bfl/fields';
+import { candidateSchema } from '../../profiles/bfl/schemas';
 
 export const factsSchema = z
   .object({

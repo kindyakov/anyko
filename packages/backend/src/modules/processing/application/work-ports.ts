@@ -1,13 +1,13 @@
 import { z } from 'zod';
 
 import { documentImageLimit } from '../../../platform/document-output';
+import { fieldKeySchema } from '../../../profiles/bfl/fields';
 import {
   analysisDiscrepancySchema,
   analysisMissingFieldSchema,
   analysisProposalFeedbackSchema,
-} from '../../../profiles/bfl/analysis-discrepancy';
-import { candidateSchema } from '../../../profiles/bfl/candidate';
-import { fieldKeySchema } from '../../../profiles/bfl/fields';
+  candidateSchema,
+} from '../../../profiles/bfl/schemas';
 
 const workStepSchema = z.object({
   id: z.uuid(),

@@ -5,7 +5,7 @@ import {
 
 import type { WorkFacts } from '../../modules/facts';
 import type { ChecklistItem } from '../../modules/works';
-import { evidencedContract } from '../../profiles/bfl/automatic-value';
+import { evidencedContract } from '../../profiles/bfl/evidence/automatic-value';
 import type { FieldRow } from '../../profiles/bfl/fields';
 
 type ChecklistWithContracts = ChecklistItem & {

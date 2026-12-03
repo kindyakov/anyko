@@ -13,7 +13,7 @@ import {
   type debtSourceChecks,
   type FactSourceText,
   valueWithRemainingEvidence,
-} from '../../../profiles/bfl/automatic-value';
+} from '../../../profiles/bfl/evidence/automatic-value';
 import {
   emptyFieldValues,
   fieldDefinitions,
@@ -26,7 +26,7 @@ import {
   isRublesField,
   readFieldValues,
 } from '../../../profiles/bfl/fields';
-import { isKnownObligationType } from '../../../profiles/bfl/obligation-type';
+import { isKnownObligationType } from '../../../profiles/bfl/obligations/obligation-type';
 import {
   containsObligations,
   fillsObligationType,
@@ -34,7 +34,7 @@ import {
   reconcileObligations,
   supersedesObligation,
   usesBankObligations,
-} from '../../../profiles/bfl/reconcile-obligations';
+} from '../../../profiles/bfl/obligations/reconcile-obligations';
 import { factsSchema, type WorkFacts } from '../schemas';
 
 export function emptyFacts(): WorkFacts {

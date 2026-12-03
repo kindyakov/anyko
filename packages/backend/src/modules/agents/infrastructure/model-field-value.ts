@@ -2,8 +2,12 @@ import { z } from 'zod';
 
 import { creditorRegistryColumns } from '@anyko/document-values/obligations';
 
-import { candidateSchema } from '../../../profiles/bfl/candidate';
 import type { FieldDefinition, FieldValue } from '../../../profiles/bfl/fields';
+import { candidateSchema } from '../../../profiles/bfl/schemas';
+import { instructionText } from '../../../profiles/instructions';
+
+import fieldValueMarkdown from './instructions/field-value.md' with { type: 'text' };
+import sourceQuotesMarkdown from './instructions/source-quotes.md' with { type: 'text' };
 
 const evidenceEntry = candidateSchema.shape.evidence.element;
 const unpagedEvidence = evidenceEntry.omit({ page: true }).extend({
@@ -83,11 +87,9 @@ export function modelCandidateSchema(
   return z.union(branches);
 }
 
-export const modelFieldValueInstructions =
-  'Строковое поле верни непустой строкой. Табличное value — массив строк, каждая строка — массив ячеек {"column":"ключ колонки","value":"значение"}, например [[{"column":"amount","value":"100.00"}]]. Сохраняй оба уровня массива даже для одной строки. Используй ключи колонок поля, каждый ключ не более одного раза в строке.';
+export const modelFieldValueInstructions = instructionText(fieldValueMarkdown);
 
-export const modelQuoteInstructions =
-  'В quote цитируй дословно, пробелы и переносы можно свернуть в пробел. Цитируй содержимое одной ячейки как оно записано в тексте. Для нескольких ячеек дай отдельные цитаты. Для текста imagePath=null, для описания изображения укажи его точный imagePath. Не переноси разметку из описания картинки в текстовую цитату. Указывай page, только если известен физический номер страницы (целое число от 1).';
+export const modelQuoteInstructions = instructionText(sourceQuotesMarkdown);
 
 type ModelValue = z.infer<ReturnType<typeof modelCandidateSchema>>['value'];
 

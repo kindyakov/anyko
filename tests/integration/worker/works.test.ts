@@ -32,6 +32,7 @@ import {
   brandGenerationId,
   brandWorkId,
 } from '../../../packages/backend/src/platform/ids';
+import { bflAgentPolicy } from '../../../packages/backend/src/profiles/bfl/agent-policy';
 import { emptyFieldValues } from '../../../packages/backend/src/profiles/bfl/fields';
 import { createBackend } from '../../../packages/backend/src/runtime';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
@@ -835,6 +836,7 @@ test('chat shares the work session, waits for the current turn and retains read-
     function: { name, arguments: JSON.stringify(args) },
   });
   const chatModel = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool: actualPool,
     traceDirectory,
     fetch: Object.assign(
@@ -1089,6 +1091,7 @@ test('chat links and unlinks a checklist source, records both changes, and rejec
     return workResponseSchema.parse(await response.json());
   };
   const chatModel = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool: actualPool,
     fetch: Object.assign(
       async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -1284,6 +1287,7 @@ test('chat tool edits one field, records its history, and restores through the w
   const third = pauseStep();
   let firstSteps = 0;
   const chatModel = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool: actualPool,
     fetch: Object.assign(
       async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -4213,6 +4217,7 @@ test('Mastra sends the extraction text directly, keeps reconciliation tools, and
     },
   });
   actualAgents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool: actualPool,
     timeoutMs: 5000,
   });

@@ -12,6 +12,7 @@ import {
   brandFileId,
   brandGenerationId,
 } from '../../../packages/backend/src/platform/ids';
+import { bflAgentPolicy } from '../../../packages/backend/src/profiles/bfl/agent-policy';
 import { createBackend } from '../../../packages/backend/src/runtime';
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
@@ -115,6 +116,7 @@ test.each([
       function: { name, arguments: JSON.stringify(args) },
     });
     const agents = createDocumentAgents({
+      agentPolicy: bflAgentPolicy,
       pool,
       analysisMaxModelCalls:
         limitedStep && limitedStep !== 'consistency'

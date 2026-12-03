@@ -3,9 +3,9 @@ import { ZodError } from 'zod';
 import {
   debtSourceChecks,
   type FactSourceText,
-} from '../../../profiles/bfl/automatic-value';
+} from '../../../profiles/bfl/evidence/automatic-value';
 import type { FieldKey } from '../../../profiles/bfl/fields';
-import { usesBankObligations } from '../../../profiles/bfl/reconcile-obligations';
+import { usesBankObligations } from '../../../profiles/bfl/obligations/reconcile-obligations';
 import { combineCandidates } from '../domain/candidates';
 import { mergeCandidates } from '../domain/values';
 import type { WorkFacts } from '../schemas';

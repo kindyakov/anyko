@@ -81,7 +81,7 @@ import { systemClock } from '../platform/clock';
 import { uuidV7 } from '../platform/ids';
 import type { JobRuntime } from '../platform/jobs';
 import { openTransaction, transactionHandle } from '../platform/transactions';
-import { bflAnalysisPlan } from '../profiles/bfl/analysis-plan';
+import { bflProfile } from '../profiles/bfl/profile';
 import { createDocumentDeletionWorkflow } from '../workflows/document-deletion';
 import { createDocumentOcrWorkflow } from '../workflows/document-ocr';
 import { createWorkChat, type WorkChat } from '../workflows/work-chat';
@@ -113,6 +113,7 @@ import {
   finishDocumentDeletion,
 } from './documents/unit-of-work';
 import { createJobRegistry } from './jobs';
+import { resolveProcessingProfile } from './processing-profiles';
 import { createUnitOfWork } from './transactions';
 import {
   createResourceAwareIdempotencyStore,
@@ -275,6 +276,7 @@ export function createBackend(
   const agents = () =>
     (agentsDelegate ??= createDocumentAgents({
       pool,
+      agentPolicy: bflProfile.agentPolicy,
       traceDirectory: validated.worker?.llmTraceDirectory,
       minModelContextTokens: validated.worker?.minModelContextTokens,
       analysisMaxModelCalls: validated.worker?.analysisMaxModelCalls,
@@ -313,9 +315,8 @@ export function createBackend(
     validated.works.chatRedisUrl &&
     createChatProgressFeed(validated.works.chatRedisUrl);
   const work: WorkDependencies = {
-    ...(validated.worker?.stepwiseAnalysis && {
-      analysisPlan: bflAnalysisPlan,
-    }),
+    processingProfile: resolveProcessingProfile,
+    stepwiseAnalysis: Boolean(validated.worker?.stepwiseAnalysis),
     ...(chatProgress && { chatProgress }),
     newId: uuidV7,
     uow,

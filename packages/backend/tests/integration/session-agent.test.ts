@@ -19,7 +19,8 @@ import {
   templateBytes,
   templateData,
 } from '../../src/modules/templates';
-import { automaticValue } from '../../src/profiles/bfl/automatic-value';
+import { bflAgentPolicy } from '../../src/profiles/bfl/agent-policy';
+import { automaticValue } from '../../src/profiles/bfl/evidence/automatic-value';
 import { fieldDefinitions } from '../../src/profiles/bfl/fields';
 import { completionStream } from '../support/completion-stream';
 
@@ -64,6 +65,7 @@ test('real extraction preserves candidates with valid citations when other field
   ];
   const rejections: { field: string; count: number }[] = [];
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     traceDirectory,
     fetch: Object.assign(
@@ -354,6 +356,7 @@ test('extraction uses the published maximum, repairs wrapped JSON and never retr
   };
   const malformed = { content: '{"candidates":[', finish: 'stop' as const };
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       async (request: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -530,6 +533,7 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
     valid = true,
     checks = 0;
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -756,6 +760,7 @@ test.each([131072, null])(
       z.url().parse(process.env.TEST_DATABASE_URL),
     );
     const agents = createDocumentAgents({
+      agentPolicy: bflAgentPolicy,
       pool,
       fetch: Object.assign(
         async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -841,6 +846,7 @@ test('provider failures do not leak document or provider bodies through SDK cons
     },
   );
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       () =>
@@ -966,6 +972,7 @@ test('Mastra compacts a long tool history and continues from the accepted contex
     function: { name, arguments: JSON.stringify(args) },
   });
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -1291,6 +1298,7 @@ test('reconciliation finalizes with cited candidates after a parallel batch exha
   const failedTools: (string | undefined)[] = [];
   const readSource = spyOn({ read: () => Promise.resolve(quote) }, 'read');
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -1418,6 +1426,7 @@ test('court lookup uses only the territory and sends verified address alternativ
   const traced: string[] = [];
   let generation = 0;
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     fetchCourtPage: (url) => {
       requested.push(url);
@@ -1703,6 +1712,7 @@ test('official creditor details stay a proposal until selecting them for the lin
   let chatResponses = 0;
   let unavailable = false;
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     fetchCreditorPage: (url, init) => {
       registryUrls.push(url);

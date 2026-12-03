@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { createDatabasePool } from '@anyko/database';
 
 import { createDocumentAgents } from '../../src/modules/agents/infrastructure/mastra';
+import { bflAgentPolicy } from '../../src/profiles/bfl/agent-policy';
 import { completionStream } from '../support/completion-stream';
 
 test('RouterAI DeepSeek transcription sends the image bytes and preserves the response budget', async () => {
@@ -18,6 +19,7 @@ test('RouterAI DeepSeek transcription sends the image bytes and preserves the re
   const imageUrls: string[] = [];
   let calls = 0;
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       async (request: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -115,6 +117,7 @@ test('real Mastra OCR reports the stream idle error without retrying processing 
   let comments: ReturnType<typeof setInterval> | undefined;
   const encoder = new TextEncoder();
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     timeoutMs: 75,
     fetch: Object.assign(
@@ -176,6 +179,7 @@ test('real Mastra vision accepts fenced JSON and retries only missing JSON once'
     z.string().min(1).parse(process.env.TEST_DATABASE_URL),
   );
   const agents = createDocumentAgents({
+    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       (url: Parameters<typeof fetch>[0], init?: RequestInit) => {

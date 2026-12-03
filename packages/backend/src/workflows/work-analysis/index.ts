@@ -136,7 +136,11 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         )
       : undefined;
     const fields = pack.fields.filter(({ key }) => !excludedFields?.has(key));
-    const pilotPlan = deps.analysisPlan?.(pack.version, fields);
+    const profile = deps.processingProfile(pack.version);
+    const agentPolicy = profile?.agentPolicy;
+    const pilotPlan = deps.stepwiseAnalysis
+      ? profile?.analysisPlan(pack.version, fields)
+      : undefined;
     const candidates: WorkFacts['candidates'] = [];
     const sources: ContinuationSource[] = [];
     const checklistSources: ContinuationSource[] = [];
@@ -307,6 +311,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
               model: stepConnection.extractionModel,
               execute: () =>
                 deps.agents.model.extract({
+                  agentPolicy,
                   trace: {
                     correlationId: run.correlationId,
                     jobId: run.id,
@@ -422,6 +427,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       sourceTexts.push({ documentId: id, text });
     }
     await continueSession({
+      agentPolicy,
       attempt,
       settingsRevision: revision,
       readConnection,

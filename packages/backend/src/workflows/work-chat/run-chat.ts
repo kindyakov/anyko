@@ -137,6 +137,7 @@ export function createWorkChatRun(
       model: config.extractionModel,
       execute: () =>
         deps.agents.model.chat({
+          agentPolicy: deps.processingProfile(work.packageVersion)?.agentPolicy,
           trace: {
             correlationId: run.correlationId,
             jobId: runId,

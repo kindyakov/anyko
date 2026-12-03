@@ -1,10 +1,10 @@
 import type { AnalysisGoal } from '../../profiles/analysis-plan';
+import type { FieldDefinition, FieldKey } from '../../profiles/bfl/fields';
 import type {
   AnalysisDiscrepancy,
   AnalysisMissingField,
   AnalysisProposalFeedback,
-} from '../../profiles/bfl/analysis-discrepancy';
-import type { FieldDefinition, FieldKey } from '../../profiles/bfl/fields';
+} from '../../profiles/bfl/schemas';
 
 import type { AgentSessionContext, WorkFacts } from './schemas';
 export type { FieldDefinition, AgentSessionContext, WorkFacts };
@@ -34,6 +34,8 @@ export {
 import type { ChecklistSuggestion } from './application/checklist';
 import type { AgentToolEvent } from './application/history';
 export type { ChecklistSuggestion } from './application/checklist';
+import type { AgentPolicy } from '../../profiles/agent-policy';
+
 import type { AgentSessionStore } from './application/session';
 
 interface AgentDocument {
@@ -123,6 +125,7 @@ export interface DocumentAgents {
     signal: AbortSignal;
   }): Promise<{ description: string; usage: AgentUsage }>;
   extract(input: {
+    agentPolicy?: AgentPolicy | undefined;
     observe?: ProviderCallObserver;
     trace?: ModelTraceContext;
     onRejectedEvidence?(
@@ -139,6 +142,7 @@ export interface DocumentAgents {
     signal: AbortSignal;
   }): Promise<{ candidates: WorkFacts['candidates']; usage: AgentUsage }>;
   reconcile(input: {
+    agentPolicy?: AgentPolicy | undefined;
     observe?: ProviderCallObserver;
     trace?: ModelTraceContext;
     traceTool?(event: AgentToolEvent): Promise<void>;
@@ -169,6 +173,7 @@ export interface DocumentAgents {
   }>;
   checkChecklist(
     input: WorkSourceReader & {
+      agentPolicy?: AgentPolicy | undefined;
       trace?: ModelTraceContext;
       connection: ModelConnection;
       modelId: string;
@@ -194,6 +199,7 @@ export interface DocumentAgents {
   }>;
   chat(
     input: Omit<WorkReadContext, 'candidates'> & {
+      agentPolicy?: AgentPolicy | undefined;
       observe?: ProviderCallObserver;
       trace?: ModelTraceContext;
       connection: ModelConnection;

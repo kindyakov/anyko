@@ -5,6 +5,18 @@ import {
   obligationColumns,
 } from '@anyko/document-values/obligations';
 
+import {
+  type FieldDefinition as SharedFieldDefinition,
+  type FieldValue,
+  fieldValueSchema,
+} from '../field-values';
+
+export {
+  fieldValueSchema,
+  type FieldValue,
+  type FieldRow,
+} from '../field-values';
+
 const scalar = (key: FieldKey, label: string, multiline = false) => ({
   key,
   label,
@@ -314,15 +326,7 @@ export const fieldKeySchema = z.enum([
   'submittedAttachments',
 ]);
 export type FieldKey = z.infer<typeof fieldKeySchema>;
-export interface FieldDefinition {
-  key: FieldKey;
-  label: string;
-  multiline: boolean;
-  kind: 'text' | 'rows';
-  valueType?: 'date' | 'money' | undefined;
-  limits: { maxLength?: number | undefined; maxRows?: number | undefined };
-  columns: { key: string; label: string; maxLength: number }[];
-}
+export type FieldDefinition = SharedFieldDefinition<FieldKey>;
 const dateFields = new Set([
   'documentDate',
   'birthDate',
@@ -352,15 +356,6 @@ export const fieldDefinitions: FieldDefinition[] = [
     columns: definition.columns,
   })),
 ];
-const fieldRowSchema = z.record(
-  z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/),
-  z.string().max(4000).nullable(),
-);
-export const fieldValueSchema = z
-  .union([z.string().max(12000), z.array(fieldRowSchema).max(100)])
-  .nullable();
-export type FieldRow = z.infer<typeof fieldRowSchema>;
-export type FieldValue = z.infer<typeof fieldValueSchema>;
 export type FieldValues = Record<FieldKey, FieldValue>;
 export function fieldValueIssue(key: string, value: FieldValue): string | null {
   const definition = fieldDefinitions.find((field) => field.key === key);

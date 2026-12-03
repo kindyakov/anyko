@@ -21,12 +21,6 @@ import {
   obligationStatuses,
 } from '@anyko/document-values/obligations';
 
-import { businessAbsenceRule } from './business-absence';
-import {
-  cadastralNumbersIn,
-  canonicalCadastralNumber,
-} from './cadastral-number';
-import type { candidateSchema } from './candidate';
 import {
   fieldIdentity,
   type FieldRow,
@@ -34,8 +28,15 @@ import {
   isCalendarDateField,
   isRublesColumn,
   isRublesField,
-} from './fields';
-import { evidencedObligationType } from './obligation-type';
+} from '../fields';
+import { evidencedObligationType } from '../obligations/obligation-type';
+import type { candidateSchema } from '../schemas';
+
+import { businessAbsenceRule } from './business-absence';
+import {
+  cadastralNumbersIn,
+  canonicalCadastralNumber,
+} from './cadastral-number';
 import { hasRussianPassportCitizenship } from './passport-evidence';
 
 type Candidate = z.infer<typeof candidateSchema>;

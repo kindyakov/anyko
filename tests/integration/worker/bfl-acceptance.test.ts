@@ -16,7 +16,7 @@ import {
   brandGenerationId,
 } from '../../../packages/backend/src/platform/ids';
 import { literalSourceQuote } from '../../../packages/backend/src/platform/source-quote';
-import { candidateSchema } from '../../../packages/backend/src/profiles/bfl/candidate';
+import { candidateSchema } from '../../../packages/backend/src/profiles/bfl/schemas';
 import {
   type ApiBackend,
   createBackend,
