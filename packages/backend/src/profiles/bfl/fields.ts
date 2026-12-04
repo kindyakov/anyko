@@ -21,13 +21,6 @@ const scalar = (key: FieldKey, label: string, multiline = false) => ({
   limits: { maxLength: 12000 },
   columns: [],
 });
-// These four keys keep previously saved technical works readable.
-export const legacyFieldKeys = [
-  'personName',
-  'documentNumber',
-  'documentDate',
-  'observations',
-] as const;
 const scalarLabels = {
   personName: 'ФИО полностью',
   documentNumber: 'Серия и номер паспорта',
