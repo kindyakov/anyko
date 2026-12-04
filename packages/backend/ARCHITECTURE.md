@@ -15,7 +15,7 @@ src/runtime/             createBackend, BackendConfig, реестр задани
 tests/                   unit-тесты пакета и tests/integration на PostgreSQL
 ```
 
-Агент работы (Mastra, инструменты чтения, пошаговая сессия, сверка, чат) — модуль `modules/agents`. Бланки и подготовка DOCX — `modules/templates` ([README бланков](src/modules/templates/assets/README.md)).
+[Карта модулей backend](../../docs/engineering/backend-modules.md) описывает владельцев всех модулей, размещение кода агентов и подключение нового профиля. Подготовка и публикация бланков описана в [README бланков](src/modules/templates/assets/README.md).
 
 Профили перечислены в [registered-profiles.ts](src/profiles/registered-profiles.ts). Runtime выбирает профиль по версии пакета работы. Тексты и подсказки для БФЛ находятся в [instructions](src/profiles/bfl/instructions/analysis-steps.md), а правила принятия сведений — в evidence и obligations внутри профиля.
 
