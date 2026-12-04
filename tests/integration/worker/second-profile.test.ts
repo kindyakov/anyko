@@ -19,7 +19,10 @@ import { completionStream } from '../../../packages/backend/tests/support/comple
 import { integrationConfig } from '../../../packages/backend/tests/support/composition';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
-import { withWorkerTestDatabase } from './support/isolated-database';
+import {
+  validateLocalTestDatabaseUrl,
+  withWorkerTestDatabase,
+} from './support/isolated-database';
 import {
   claimRequirement,
   publishFixture,
@@ -48,13 +51,7 @@ const checklistInput = z.object({
 const checklistQuote = sourceFields.plaintiffInn.join(': ');
 
 test('second profile processes both private packages through the worker to DOCX', async () => {
-  const base = z.url().parse(process.env.TEST_DATABASE_URL);
-  const dbUrl = new URL(base);
-  if (
-    !['localhost', '127.0.0.1'].includes(dbUrl.hostname) ||
-    !/^\/anyko_test(?:_[a-z0-9_]+)?$/.test(dbUrl.pathname)
-  )
-    throw new Error('Loopback anyko_test TEST_DATABASE_URL required');
+  const base = validateLocalTestDatabaseUrl(process.env.TEST_DATABASE_URL);
   const redisUrl = z.url().parse(process.env.TEST_REDIS_URL);
   const root = await mkdtemp(
     fileURLToPath(new URL('../.second-profile-', import.meta.url)),

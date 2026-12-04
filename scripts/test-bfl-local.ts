@@ -4,26 +4,10 @@ import { join } from 'node:path';
 import { RedisClient } from 'bun';
 
 import { withBflDatabase } from '../tests/integration/worker/support/isolated-bfl-database';
+import { validateLocalTestDatabaseUrl } from '../tests/integration/worker/support/isolated-database';
 
 const root = join(import.meta.dir, '..');
 const loopbackHosts = ['localhost', '127.0.0.1', '[::1]'];
-
-function localTestDatabase() {
-  const url = URL.parse(process.env.TEST_DATABASE_URL ?? '');
-  if (
-    !url ||
-    !['postgresql:', 'postgres:'].includes(url.protocol) ||
-    !loopbackHosts.includes(url.hostname) ||
-    !/^\/anyko_test(?:_[a-z0-9_]+)?$/.test(url.pathname) ||
-    ['host', 'hostaddr', 'database', 'dbname'].some((key) =>
-      url.searchParams.has(key),
-    )
-  )
-    throw new Error(
-      'Set TEST_DATABASE_URL to a local PostgreSQL anyko_test database.',
-    );
-  return url.href;
-}
 
 function dockerExecutable() {
   const executable = Bun.which('docker');
@@ -120,12 +104,7 @@ async function removeRedis(docker: string, name: string) {
   }
 }
 
-const database = localTestDatabase();
-const docker = dockerExecutable();
-await requireLocalDocker(docker);
-const name = `anyko-bfl-local-${crypto.randomUUID()}`;
-
-try {
+async function startRedis(docker: string, name: string) {
   await dockerOutput(docker, [
     'run',
     '--rm',
@@ -148,10 +127,11 @@ try {
     throw new Error(
       'Could not resolve the loopback port of the temporary Redis.',
     );
-  const redis = `redis://${binding}`;
-  await waitForRedis(redis);
-  console.log(`Temporary BFL Redis on ${binding}.`);
+  return `redis://${binding}`;
+}
 
+async function runProfiles(database: string, redis: string) {
+  await waitForRedis(redis);
   const env = {
     ...process.env,
     TEST_DATABASE_URL: database,
@@ -172,10 +152,40 @@ try {
       { ...env, TEST_DATABASE_URL: url },
     ),
   );
-  process.exitCode = acceptance || stepwise;
-} catch (error) {
-  console.error(error);
-  process.exitCode = 1;
-} finally {
-  await removeRedis(docker, name);
+  const secondProfile = await runBun(
+    ['run', 'test:second-profile:integration'],
+    env,
+  );
+  return acceptance || stepwise || secondProfile;
 }
+
+async function runLocal() {
+  const database = validateLocalTestDatabaseUrl(process.env.TEST_DATABASE_URL);
+  const provided = process.env.TEST_REDIS_URL;
+  if (provided !== undefined) {
+    const url = URL.parse(provided);
+    if (
+      url?.protocol !== 'redis:' ||
+      !loopbackHosts.includes(url.hostname) ||
+      url.search ||
+      url.hash
+    )
+      throw new Error(
+        'Set TEST_REDIS_URL to an isolated local Redis instance.',
+      );
+    return runProfiles(database, url.href);
+  }
+
+  const docker = dockerExecutable();
+  await requireLocalDocker(docker);
+  const name = `anyko-bfl-local-${crypto.randomUUID()}`;
+  try {
+    const redis = await startRedis(docker, name);
+    console.log(`Temporary profile test Redis on ${new URL(redis).host}.`);
+    return await runProfiles(database, redis);
+  } finally {
+    await removeRedis(docker, name);
+  }
+}
+
+process.exitCode = await runLocal();

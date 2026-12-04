@@ -1,13 +1,32 @@
 import { createDatabasePool } from '@anyko/database';
 
+export function validateLocalTestDatabaseUrl(
+  value: string | undefined,
+): string {
+  const url = URL.parse(value ?? '');
+  if (
+    !url ||
+    !['postgresql:', 'postgres:'].includes(url.protocol) ||
+    !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
+    !/^\/anyko_test(?:_[a-z0-9_]+)?$/.test(url.pathname) ||
+    ['host', 'hostaddr', 'database', 'dbname'].some((key) =>
+      url.searchParams.has(key),
+    )
+  )
+    throw new Error(
+      'Set TEST_DATABASE_URL to a local PostgreSQL anyko_test database.',
+    );
+  return url.href;
+}
+
 export async function withWorkerTestDatabase<T>(
   base: string,
   suite: 'bfl_acceptance' | 'bfl_stepwise' | 'second_profile',
   run: (url: string) => Promise<T>,
 ): Promise<T> {
+  const url = new URL(validateLocalTestDatabaseUrl(base));
   const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
   const name = `anyko_test_${suite}_${suffix}`;
-  const url = new URL(base);
   url.pathname = '/postgres';
   const control = createDatabasePool(url.href);
   try {

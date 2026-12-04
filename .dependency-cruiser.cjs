@@ -163,6 +163,17 @@ module.exports = {
       to: { path: '^packages/backend/src/workflows/' },
     },
     {
+      name: 'agents-no-bfl-profile',
+      comment:
+        'Модуль agents получает политику через общие контракты профиля. Тесты могут использовать профиль БФЛ как fixture.',
+      severity: 'error',
+      from: {
+        path: '^packages/backend/src/modules/agents/',
+        pathNot: '\\.test\\.[cm]?[jt]sx?$',
+      },
+      to: { path: '^packages/backend/src/profiles/bfl/' },
+    },
+    {
       name: 'database-private',
       severity: 'error',
       from: {

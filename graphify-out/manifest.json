@@ -150,9 +150,9 @@
     "semantic_hash": ""
   },
   ".dependency-cruiser.cjs": {
-    "mtime": 1796378980.9860902,
-    "seen": 1796379092.8734825,
-    "ast_hash": "7575f08fcbaa399a7a10f84d9e6b935e",
+    "mtime": 1796392375.0958838,
+    "seen": 1796392652.888161,
+    "ast_hash": "a11c393ee795f35cb13b5b021d878a8b",
     "semantic_hash": ""
   },
   ".jscpd.json": {
@@ -240,9 +240,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1796388220.300676,
-    "seen": 1796388605.8075743,
-    "ast_hash": "e87695b774dfa461cdeb4a7c4a436b12",
+    "mtime": 1796392478.9661715,
+    "seen": 1796392652.8889818,
+    "ast_hash": "ada410a8f8a820c03fc61a0ed96a6151",
     "semantic_hash": ""
   },
   "packages/eslint-config/base.js": {
@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "tests/architecture/boundaries.test.ts": {
-    "mtime": 1796378980.9865956,
-    "seen": 1796379092.8749275,
-    "ast_hash": "a2eebd26299b74b6cb071cb10289ce4f",
+    "mtime": 1796392393.7726867,
+    "seen": 1796392652.8904033,
+    "ast_hash": "a554400d270cad109dde255bbad4da06",
     "semantic_hash": ""
   },
   ".github/workflows/ci.yml": {
@@ -6216,9 +6216,9 @@
     "semantic_hash": ""
   },
   "scripts/test-bfl-local.ts": {
-    "mtime": 1796388384.9860091,
-    "seen": 1796388605.8087819,
-    "ast_hash": "d34a6706b4cd6b4155ea3a3642402b25",
+    "mtime": 1796392457.8956606,
+    "seen": 1796392652.890393,
+    "ast_hash": "385f8502723795e8f40abb6599422343",
     "semantic_hash": ""
   },
   "tests/integration/worker/support/isolated-bfl-database.ts": {
@@ -6420,9 +6420,9 @@
     "semantic_hash": ""
   },
   "docs/engineering/backend-modules.md": {
-    "mtime": 1796391609.043147,
-    "seen": 1796391720.2255988,
-    "ast_hash": "37b614de07f6c0349f21834d5ffb907c",
+    "mtime": 1796392338.667132,
+    "seen": 1796392652.8907814,
+    "ast_hash": "66b99527d70dd74f95820ecdff1cc16b",
     "semantic_hash": ""
   },
   "packages/backend/src/modules/agents/infrastructure/mastra/instructions/field-value.md": {
@@ -6534,21 +6534,27 @@
     "semantic_hash": ""
   },
   "tests/integration/worker/second-profile.test.ts": {
-    "mtime": 1796390158.4444845,
-    "seen": 1796391720.2252326,
-    "ast_hash": "3c14b006de8dd9eea2a6d392ef1e41c6",
+    "mtime": 1796392398.4120898,
+    "seen": 1796392652.8904514,
+    "ast_hash": "d93d55ee598eadc48a13a67be9059070",
     "semantic_hash": ""
   },
   "tests/integration/worker/support/isolated-database.ts": {
-    "mtime": 1796388016.1093779,
-    "seen": 1796388605.8088524,
-    "ast_hash": "8794efd299c7228beae8c3fc010cfc73",
+    "mtime": 1796392451.8015015,
+    "seen": 1796392652.8904624,
+    "ast_hash": "006be6d1c616b4d9bbfcb756500484c7",
     "semantic_hash": ""
   },
   "tests/integration/worker/support/second-profile.ts": {
     "mtime": 1796390158.4444845,
     "seen": 1796391720.2252562,
     "ast_hash": "1ea779dd30c2e101e77b132e02549524",
+    "semantic_hash": ""
+  },
+  "tests/integration/worker/support/isolated-database.test.ts": {
+    "mtime": 1796392604.683307,
+    "seen": 1796392652.8904603,
+    "ast_hash": "40b7fcef3837f4a5355836bed6c54b4f",
     "semantic_hash": ""
   }
 }
