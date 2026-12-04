@@ -1,9 +1,10 @@
+import { bflFactPolicy } from '#backend/profiles/bfl/fact-policy';
+
 import type {
   AcceptedRunCandidates,
   AcceptRunCandidatesInput,
   FactsStore,
 } from '..';
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 import { candidateIdentity } from '../domain/candidates';
 import { createFactRules } from '../domain/values';
 

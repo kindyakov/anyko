@@ -6,13 +6,16 @@ import type {
   WorkFacts,
 } from '../../modules/agents';
 import { createFactRules } from '../../modules/facts';
-import type { AnalysisCheckpoint, WorkAttempt } from '../../modules/processing';
+import type { WorkAttempt } from '../../modules/processing';
 import { isAppError } from '../../platform/errors';
 import type { AnalysisPlan } from '../../profiles/analysis-plan';
-import { bflFactPolicy } from '../../profiles/bfl/fact-policy';
 import type { FactPolicy } from '../../profiles/fact-policy';
+import { addUsage } from '../work-execution/model-call';
 
-import { addUsage } from './model-call';
+import {
+  type AnalysisCheckpoint,
+  analysisCheckpointOutputSchema,
+} from './checkpoint';
 
 type ModelStep = NonNullable<DocumentAgents['runAnalysisStep']>;
 type TurnInput = Omit<
@@ -44,7 +47,7 @@ function proposalResult(
   fields: Parameters<AnalysisStepInput['proposeFacts']>[3],
   proposals: Parameters<AnalysisStepInput['proposeFacts']>[1],
   facts: WorkFacts,
-  policy: FactPolicy = bflFactPolicy,
+  policy: FactPolicy,
 ): Awaited<ReturnType<AnalysisStepInput['proposeFacts']>> {
   const selected = createFactRules(policy).markSelectedCandidates({
     ...facts,
@@ -100,7 +103,9 @@ export async function runStepwiseAnalysis(input: {
   ): Promise<void>;
 }) {
   const { plan, attempt, turn } = input;
-  const stored = await attempt.analysisCheckpoint();
+  const rawOutput = await attempt.stepOutput('reconciliation');
+  const stored =
+    rawOutput === null ? null : analysisCheckpointOutputSchema.parse(rawOutput);
   const saved = stored?.analysisCheckpoint;
   type Checkpoint = AnalysisCheckpoint;
   let checkpoint: Checkpoint =

@@ -6,10 +6,12 @@ import {
   hasEmploymentFields,
 } from '@anyko/document-values/employment';
 
-import type { WorkReadContext, WorkSourceReader } from '..';
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
+import type {
+  WorkReadContext,
+  WorkSourceReader,
+} from '#backend/modules/agents/index';
 
-import type { encodeModelFieldValue } from './model-field-value';
+import type { encodeModelFieldValue } from '../model/model-field-value';
 
 const defaultMaxReads = 24;
 const readLimitResponse = { status: 'read_limit_reached' } as const;
@@ -29,7 +31,12 @@ type WorkSourceToolsInput = WorkSourceReader & {
   documents: { id: string; filename?: string; images?: string[] }[];
   listSourceMetadata?: boolean;
   listSourceImages?(documentId: string): Promise<string[]>;
-  onSourcePage?(documentId: string, text: string): void;
+  onSourcePage?(
+    documentId: string,
+    text: string,
+    imagePath: string | null,
+    toolCallId?: string,
+  ): void;
 };
 
 export function createWorkSourceTools(input: WorkSourceToolsInput) {
@@ -82,7 +89,7 @@ export function createWorkSourceTools(input: WorkSourceToolsInput) {
       offset: z.number().int().min(0).max(2_000_000).default(0),
     }),
     outputSchema: z.union([textPageSchema, readLimitSchema]),
-    execute: ({ documentId, imagePath, offset }) =>
+    execute: ({ documentId, imagePath, offset }, context) =>
       withHistory(
         'read-work-source',
         { documentId, imagePath, offset },
@@ -90,7 +97,12 @@ export function createWorkSourceTools(input: WorkSourceToolsInput) {
           const source = await input.readSource(documentId, imagePath);
           const end = Math.min(source.length, offset + input.pageCharacters);
           const text = source.slice(offset, end);
-          input.onSourcePage?.(documentId, text);
+          input.onSourcePage?.(
+            documentId,
+            text,
+            imagePath,
+            context.agent?.toolCallId,
+          );
           return { text, nextOffset: end < source.length ? end : null };
         },
       ),
@@ -148,7 +160,15 @@ export function createWorkSourceTools(input: WorkSourceToolsInput) {
 
 export function createWorkReadTools(
   input: WorkReadContext &
-    WorkSourceToolsInput & { encodeValue?: typeof encodeModelFieldValue },
+    WorkSourceToolsInput & {
+      encodeValue?: typeof encodeModelFieldValue;
+      onFieldPage?(
+        field: string,
+        offset: number,
+        nextOffset: number | null,
+        toolCallId?: string,
+      ): void;
+    },
 ) {
   const { withHistory, tools, readLimitReached, readLimitExceeded } =
     createWorkSourceTools(input);
@@ -157,11 +177,11 @@ export function createWorkReadTools(
     description:
       'Прочитать актуальное поле работы, ручное решение и кандидаты. Большие значения читать по nextOffset.',
     inputSchema: z.object({
-      field: (input.factPolicy ?? bflFactPolicy).fieldKeySchema,
+      field: input.factPolicy.fieldKeySchema,
       offset: z.number().int().min(0).max(2_000_000).default(0),
     }),
     outputSchema: z.union([textPageSchema, readLimitSchema]),
-    execute: ({ field, offset }) =>
+    execute: ({ field, offset }, context) =>
       withHistory('read-work-field', { field, offset }, async () => {
         const definition = input.fields.find(({ key }) => key === field);
         if (!definition) throw new Error('FIELD_NOT_ALLOWED');
@@ -197,10 +217,14 @@ export function createWorkReadTools(
           savedCandidates: candidatesForField(facts.candidates),
         });
         const end = Math.min(text.length, offset + input.pageCharacters);
-        return {
-          text: text.slice(offset, end),
-          nextOffset: end < text.length ? end : null,
-        };
+        const nextOffset = end < text.length ? end : null;
+        input.onFieldPage?.(
+          field,
+          offset,
+          nextOffset,
+          context.agent?.toolCallId,
+        );
+        return { text: text.slice(offset, end), nextOffset };
       }),
   });
   return {

@@ -2,12 +2,16 @@ import { z } from 'zod';
 
 import type { Database } from '@anyko/database';
 
-import { type Clock, systemClock } from '../../../platform/clock';
-import { uuidV7 } from '../../../platform/ids';
-import { transactionHandle, type Tx } from '../../../platform/transactions';
+import { type Clock, systemClock } from '#backend/platform/clock';
+import { uuidV7 } from '#backend/platform/ids';
+import {
+  transactionHandle,
+  type Tx,
+} from '#backend/platform/transactions/index';
+
 import {
   type ClaimedWorkRun,
-  stepOutputSchema,
+  stepOutputV1Schema,
   type WorkProcessingStore,
   workRunSchema,
 } from '../application/work-ports';
@@ -19,20 +23,12 @@ import {
   type RunConnection,
 } from './run-engine';
 
-type Connection = RunConnection & Pick<Database, 'runStep' | 'workAgentThread'>;
-export async function eraseWorkAgentThreads(
-  db: Pick<Database, 'workAgentThread'>,
-  workspaceId: string,
-  threadIds: string[],
-) {
-  if (threadIds.length)
-    await db.workAgentThread.deleteMany({
-      where: { workspaceId, id: { in: threadIds } },
-    });
-}
+type Connection = RunConnection & Pick<Database, 'runStep'>;
 
 const pipelineKinds = ['work.analysis', 'work.generation'];
 const workKinds = [...pipelineKinds, 'work.chat'];
+const isSourceStage = (stage: string) =>
+  stage === 'vision' || stage === 'extraction';
 const workKind = (kind: string) =>
   z.enum(['analysis', 'generation', 'chat']).parse(kind.slice('work.'.length));
 export function createWorkProcessingStore(
@@ -188,13 +184,15 @@ export function createWorkProcessingStore(
         await fence(tx, claim);
         const run = claim.snapshot;
         const documentId = input.documentId ?? '';
+        const output =
+          input.output && isSourceStage(input.stage)
+            ? stepOutputV1Schema.parse(input.output)
+            : input.output;
         const data = {
           status: input.status,
           errorCode: input.errorCode ?? null,
           ...(input.usage ? { usage: input.usage } : {}),
-          ...(input.output
-            ? { output: stepOutputSchema.parse(input.output) }
-            : {}),
+          ...(output ? { output } : {}),
         };
         await tx.runStep.upsert({
           where: {
@@ -232,21 +230,21 @@ export function createWorkProcessingStore(
         },
         orderBy: { updatedAt: 'desc' },
       });
-      return row?.output ? stepOutputSchema.parse(row.output) : null;
+      return row?.output ? stepOutputV1Schema.parse(row.output) : null;
     },
-    async analysisCheckpoint(run) {
+    async stepOutput(run, stage, documentId = '') {
       const row = await db.runStep.findUnique({
         where: {
           workspaceId_runId_stage_documentId: {
             workspaceId: run.workspaceId,
             runId: run.id,
-            stage: 'reconciliation',
-            documentId: '',
+            stage,
+            documentId,
           },
         },
         select: { output: true },
       });
-      return row?.output ? stepOutputSchema.parse(row.output) : null;
+      return row?.output ?? null;
     },
     async sourceVisuals(workspaceId, workId, documentId, sourceDigest) {
       const row = await db.runStep.findFirst({
@@ -269,7 +267,7 @@ export function createWorkProcessingStore(
         orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
         select: { output: true },
       });
-      return row?.output ? stepOutputSchema.parse(row.output).visuals : [];
+      return row?.output ? stepOutputV1Schema.parse(row.output).visuals : [];
     },
     async list(workspaceId, workId) {
       return (
@@ -286,9 +284,10 @@ export function createWorkProcessingStore(
           steps: row.steps.map((step) => ({
             ...step,
             documentId: step.documentId || null,
-            visuals: step.output
-              ? stepOutputSchema.parse(step.output).visuals
-              : [],
+            visuals:
+              step.output && isSourceStage(step.stage)
+                ? stepOutputV1Schema.parse(step.output).visuals
+                : [],
           })),
           createdAt: row.createdAt.toISOString(),
         }),
@@ -302,20 +301,6 @@ export function createWorkProcessingStore(
     },
     async erase(workspaceId, workId) {
       await db.run.deleteMany({ where: { workspaceId, workId } });
-    },
-    async thread(workspaceId, workId, id) {
-      await db.workAgentThread.create({ data: { id, workspaceId, workId } });
-    },
-    async threads(workspaceId, workId) {
-      return (
-        await db.workAgentThread.findMany({
-          where: { workspaceId, workId },
-          select: { id: true },
-        })
-      ).map((row) => row.id);
-    },
-    async eraseThreads(workspaceId, workId) {
-      await db.workAgentThread.deleteMany({ where: { workspaceId, workId } });
     },
   };
 }

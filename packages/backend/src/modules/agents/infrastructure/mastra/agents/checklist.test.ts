@@ -5,8 +5,9 @@ import { z } from 'zod';
 
 import { createModelGateway } from '@anyko/llm';
 
-import { completionStream } from '../../../../tests/support/completion-stream';
-import { bflAgentPolicy } from '../../../profiles/bfl/agent-policy';
+import { bflAgentPolicy } from '#backend/profiles/bfl/agent-policy';
+
+import { completionStream } from '../../../../../../tests/support/completion-stream';
 
 import { createChecklistAgent } from './checklist';
 
@@ -118,7 +119,6 @@ test('the checklist agent reads allowed sources and returns only checked documen
     ),
   });
   const check = createChecklistAgent({
-    agentPolicy: bflAgentPolicy,
     mastra: new Mastra({ logger: false }),
     gateway,
     streamIdleTimeoutMs: 2000,
@@ -126,6 +126,7 @@ test('the checklist agent reads allowed sources and returns only checked documen
     maxReads: 4,
   });
   const input: Parameters<typeof check>[0] = {
+    agentPolicy: bflAgentPolicy,
     connection: {
       id: 'openai-compatible',
       baseURL: 'https://fixture.invalid/v1',

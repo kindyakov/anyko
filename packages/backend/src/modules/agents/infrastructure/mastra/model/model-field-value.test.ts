@@ -5,8 +5,8 @@ import { z } from 'zod';
 
 import { createModelGateway } from '@anyko/llm';
 
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
-import { fieldDefinitions } from '../../../profiles/bfl/fields';
+import { bflFactPolicy } from '#backend/profiles/bfl/fact-policy';
+import { fieldDefinitions } from '#backend/profiles/bfl/fields';
 
 import {
   decodeModelFieldValue,

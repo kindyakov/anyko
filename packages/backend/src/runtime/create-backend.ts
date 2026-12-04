@@ -14,7 +14,7 @@ import { createDocumentAgents } from '../modules/agents/infrastructure/mastra';
 import {
   agentSessionStoreFor,
   createAgentSessionStore,
-} from '../modules/agents/infrastructure/session-store';
+} from '../modules/agents/infrastructure/persistence/session-store';
 import { createAgentsModule } from '../modules/agents/module';
 import { type AuditWriter, record } from '../modules/audit';
 import { createAuditModule } from '../modules/audit/module';
@@ -81,7 +81,6 @@ import { systemClock } from '../platform/clock';
 import { uuidV7 } from '../platform/ids';
 import type { JobRuntime } from '../platform/jobs';
 import { openTransaction, transactionHandle } from '../platform/transactions';
-import { bflProfile } from '../profiles/bfl/profile';
 import { createDocumentDeletionWorkflow } from '../workflows/document-deletion';
 import { createDocumentOcrWorkflow } from '../workflows/document-ocr';
 import { createWorkChat, type WorkChat } from '../workflows/work-chat';
@@ -114,8 +113,8 @@ import {
 } from './documents/unit-of-work';
 import { createJobRegistry } from './jobs';
 import {
+  requireProcessingProfile,
   resolveFactPolicy,
-  resolveProcessingProfile,
 } from './processing-profiles';
 import { createUnitOfWork } from './transactions';
 import {
@@ -274,7 +273,7 @@ export function createBackend(
   const processingFacade = createWorkProcessing(db, uow);
   const templatePlaceholders = createTemplatePlaceholders(
     db,
-    (version) => resolveProcessingProfile(version)?.templatePlaceholderSchema,
+    (version) => requireProcessingProfile(version).templatePlaceholderSchema,
   );
   const templateRequirements = createTemplateRequirements(db);
 
@@ -282,7 +281,6 @@ export function createBackend(
   const agents = () =>
     (agentsDelegate ??= createDocumentAgents({
       pool,
-      agentPolicy: bflProfile.agentPolicy,
       traceDirectory: validated.worker?.llmTraceDirectory,
       minModelContextTokens: validated.worker?.minModelContextTokens,
       analysisMaxModelCalls: validated.worker?.analysisMaxModelCalls,
@@ -301,6 +299,15 @@ export function createBackend(
     extract: (input) => agents().extract(input),
     checkChecklist: (input) => agents().checkChecklist(input),
     reconcile: (input) => agents().reconcile(input),
+    ...(!dependencies.agents || dependencies.agents.reviewFilledFields
+      ? ({
+          reviewFilledFields: (input) => {
+            const review = agents().reviewFilledFields;
+            if (!review) throw new Error('FILLED_FIELD_REVIEW_UNAVAILABLE');
+            return review(input);
+          },
+        } satisfies Pick<DocumentAgents, 'reviewFilledFields'>)
+      : {}),
     runAnalysisStep: (input) => {
       const run = agents().runAnalysisStep;
       if (!run) throw new Error('STEPWISE_AGENT_UNAVAILABLE');
@@ -321,7 +328,7 @@ export function createBackend(
     validated.works.chatRedisUrl &&
     createChatProgressFeed(validated.works.chatRedisUrl);
   const work: WorkDependencies = {
-    processingProfile: resolveProcessingProfile,
+    processingProfile: requireProcessingProfile,
     stepwiseAnalysis: Boolean(validated.worker?.stepwiseAnalysis),
     ...(chatProgress && { chatProgress }),
     newId: uuidV7,

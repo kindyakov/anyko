@@ -1,9 +1,13 @@
 import type { Database } from '@anyko/database';
 
+import {
+  transactionHandle,
+  type Tx,
+} from '#backend/platform/transactions/index';
+import { bflFactPolicy } from '#backend/profiles/bfl/fact-policy';
+import type { FactPolicy } from '#backend/profiles/fact-policy';
+
 import { createFactRules, type FactsStore } from '..';
-import { transactionHandle, type Tx } from '../../../platform/transactions';
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
-import type { FactPolicy } from '../../../profiles/fact-policy';
 
 export function createFactsStore(
   db: Pick<Database, 'workFacts' | 'work'>,

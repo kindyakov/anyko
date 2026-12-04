@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { strToU8, zipSync } from 'fflate';
 
-import { documentImageLimit } from '../../../platform/document-output';
+import { documentImageLimit } from '#backend/platform/document-output';
 
 import { createMineruParser } from './mineru';
 const identity = '00000000-0000-4000-8000-000000000001';

@@ -8,6 +8,7 @@ export function workAnalysisJob(
     scope: ExecutionScope,
     signal: AbortSignal,
     connection: RunPolicy['connection'],
+    deadline?: number,
   ) => Promise<void>,
 ) {
   const connection = 'required';
@@ -22,6 +23,7 @@ export function workAnalysisJob(
     payload: z.object({}).strict(),
     timeoutMs: 1_500_000,
     retry: { attempts: 1, backoffMs: 0 },
-    handler: (scope, _payload, signal) => execute(scope, signal, connection),
+    handler: (scope, _payload, signal, deadline) =>
+      execute(scope, signal, connection, deadline),
   });
 }

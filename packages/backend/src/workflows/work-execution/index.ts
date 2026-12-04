@@ -24,6 +24,7 @@ export function createWorkExecution(
     { workspaceId, runId }: ExecutionScope,
     signal: AbortSignal,
     connection: RunPolicy['connection'],
+    jobDeadline?: number,
   ) => {
     await deps.locks.run(
       `work-run:${workspaceId}:${runId}`,
@@ -37,17 +38,22 @@ export function createWorkExecution(
           jobType: run.kind,
           correlationId: run.correlationId,
         });
+        const timeoutMs = 1_500_000;
+        const deadline = Math.min(
+          jobDeadline ?? Infinity,
+          Date.now() + timeoutMs,
+        );
         const bounded = AbortSignal.any([
           signal,
           lockSignal,
-          AbortSignal.timeout(1_500_000),
+          AbortSignal.timeout(timeoutMs),
         ]);
         const execute = () => {
           if ((run.kind !== 'generation') !== (connection === 'required'))
             throw new Error('RUN_CONNECTION_POLICY_MISMATCH');
           if (run.kind === 'chat') return chat(attempt, bounded);
           if (run.kind === 'generation') return generation(attempt, bounded);
-          return analysis(attempt, bounded, (revision) =>
+          return analysis(attempt, bounded, deadline, (revision) =>
             deps.connections.internal.connection(run.workspaceId, revision),
           );
         };

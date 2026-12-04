@@ -1,6 +1,7 @@
 import type { Logger } from '@anyko/logger';
 
-import type { Clock } from '../../../platform/clock';
+import type { Clock } from '#backend/platform/clock';
+
 import {
   afterMs,
   CAPTURE_LEASE_MS,

@@ -2,10 +2,14 @@ import { z } from 'zod';
 
 import type { Database } from '@anyko/database';
 
+import {
+  transactionHandle,
+  type Tx,
+} from '#backend/platform/transactions/index';
+import { readFieldValues } from '#backend/profiles/bfl/fields';
+import type { FactPolicy } from '#backend/profiles/fact-policy';
+
 import type { GenerationStore } from '..';
-import { transactionHandle, type Tx } from '../../../platform/transactions';
-import { readFieldValues } from '../../../profiles/bfl/fields';
-import type { FactPolicy } from '../../../profiles/fact-policy';
 import { generationFileSchema, generationSchema } from '../schemas';
 
 export function createGenerationStore(

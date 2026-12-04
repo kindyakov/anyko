@@ -1,17 +1,16 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 
-import type { WorkReadContext } from '..';
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
-import type { Candidate } from '../../../profiles/candidate';
-import type { FactPolicy } from '../../../profiles/fact-policy';
+import type { WorkReadContext } from '#backend/modules/agents/index';
+import type { Candidate } from '#backend/profiles/candidate';
+import type { FactPolicy } from '#backend/profiles/fact-policy';
 
 import {
   addressMentionsTerritory,
   type CourtLookup,
   courtTerritorySchema,
   findArbitrationCourt,
-} from './arbitration-court';
+} from '../../registries/arbitration-court';
 
 export function createCourtLookupTool(
   input: Pick<WorkReadContext, 'fields' | 'assertCurrent' | 'traceTool'> & {
@@ -107,7 +106,7 @@ export async function reviewCourtCandidates(
   hasValidEvidence: (candidate: Candidate) => Promise<boolean>,
 ) {
   if (!lookup.resolve) return [];
-  const { candidateSchema } = input.factPolicy ?? bflFactPolicy;
+  const { candidateSchema } = input.factPolicy;
 
   const grounds = [
     ...new Set([...input.candidates, ...input.facts.candidates]),

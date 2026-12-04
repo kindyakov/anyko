@@ -1,6 +1,7 @@
 import type { Database } from '@anyko/database';
 
-import { uuidV7 } from '../../../platform/ids';
+import { uuidV7 } from '#backend/platform/ids';
+
 import type { AuditRecord } from '../domain/events';
 
 export type AuditConnection = Pick<Database, 'auditEvent'>;

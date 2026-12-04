@@ -21,6 +21,7 @@ import { startJobWorker } from '@anyko/worker/queues';
 import { createApp } from '../../../apps/api/src/http/app';
 import type { DocumentAgents } from '../../../packages/backend/src/modules/agents';
 import { createDocumentAgents } from '../../../packages/backend/src/modules/agents/infrastructure/mastra';
+import { createAgentThreadStore } from '../../../packages/backend/src/modules/agents/infrastructure/persistence/thread-store';
 import type {
   DocumentParser,
   SourceStorage,
@@ -32,7 +33,6 @@ import {
   brandGenerationId,
   brandWorkId,
 } from '../../../packages/backend/src/platform/ids';
-import { bflAgentPolicy } from '../../../packages/backend/src/profiles/bfl/agent-policy';
 import { emptyFieldValues } from '../../../packages/backend/src/profiles/bfl/fields';
 import { createBackend } from '../../../packages/backend/src/runtime';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
@@ -55,6 +55,7 @@ const pool = createDatabasePool(databaseUrl);
 const db = createDatabase(pool);
 // Read-side adapters the processing assertions use directly, on the same database.
 const workProcessing = createWorkProcessingStore(db);
+const agentThreads = createAgentThreadStore(db);
 const actualPool = createDatabasePool(databaseUrl);
 const owned: string[] = [];
 const files = new Map<string, Uint8Array>();
@@ -78,6 +79,40 @@ const storage: SourceStorage = {
   },
 };
 const threads = new Set<string>();
+const erasedWhileRegistered = new Set<string>();
+let beforeThreadErase: ((threadId: string) => Promise<void>) | undefined;
+
+function failThreadEraseOnce(
+  threadId: string,
+  eraseBeforeFailure?: () => Promise<void>,
+) {
+  const erasureFailed = Promise.withResolvers<undefined>();
+  const retryAllowed = Promise.withResolvers<undefined>();
+  let attempted = false;
+  beforeThreadErase = async (id) => {
+    if (id !== threadId) return;
+    if (!attempted) {
+      attempted = true;
+      await eraseBeforeFailure?.();
+      erasureFailed.resolve(undefined);
+      throw new Error('FIXTURE_MASTRA_ERASE_FAILED');
+    }
+    await retryAllowed.promise;
+  };
+  return {
+    waitForFailure: () =>
+      Promise.race([
+        erasureFailed.promise,
+        Bun.sleep(12000).then(() => {
+          throw new Error('THREAD_ERASE_DID_NOT_START');
+        }),
+      ]),
+    release() {
+      retryAllowed.resolve(undefined);
+      beforeThreadErase = undefined;
+    },
+  };
+}
 let checklistHook: DocumentAgents['checkChecklist'] | undefined;
 let reconcileHook: DocumentAgents['reconcile'] | undefined;
 let chatHook: DocumentAgents['chat'] | undefined;
@@ -98,6 +133,13 @@ let waitForExtraction:
   | undefined;
 let extractFixture: DocumentAgents['extract'] | undefined;
 let parseFixture: DocumentParser['parseDocument'] | undefined;
+async function expectRegisteredThread(threadId: string, resource: string) {
+  const thread = await db.workAgentThread.findUniqueOrThrow({
+    where: { id: threadId },
+    select: { workspaceId: true, workId: true },
+  });
+  expect(`${thread.workspaceId}:${thread.workId}`).toBe(resource);
+}
 const agents: DocumentAgents = {
   chat(input) {
     if (chatHook) return chatHook(input);
@@ -114,6 +156,7 @@ const agents: DocumentAgents = {
     };
   },
   async reconcile(input) {
+    await expectRegisteredThread(input.threadId, input.resource);
     if (actualAgents) return actualAgents.reconcile(input);
     threads.add(input.threadId);
     if (reconcileHook) return reconcileHook(input);
@@ -140,6 +183,7 @@ const agents: DocumentAgents = {
     };
   },
   async extract(input) {
+    await expectRegisteredThread(input.threadId, input.resource);
     if (actualAgents) return actualAgents.extract(input);
     if (extractFixture) return extractFixture(input);
     extractionCount++;
@@ -165,10 +209,17 @@ const agents: DocumentAgents = {
       usage: { inputTokens: 7, outputTokens: 9 },
     };
   },
-  eraseThread: (id) => {
-    if (actualAgents) return actualAgents.eraseThread(id);
-    threads.delete(id);
-    return Promise.resolve();
+  async eraseThread(id) {
+    await beforeThreadErase?.(id);
+    if (actualAgents) await actualAgents.eraseThread(id);
+    else threads.delete(id);
+    if (
+      await db.workAgentThread.findUnique({
+        where: { id },
+        select: { id: true },
+      })
+    )
+      erasedWhileRegistered.add(id);
   },
 };
 const workLog: string[] = [];
@@ -836,7 +887,6 @@ test('chat shares the work session, waits for the current turn and retains read-
     function: { name, arguments: JSON.stringify(args) },
   });
   const chatModel = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool: actualPool,
     traceDirectory,
     fetch: Object.assign(
@@ -1091,7 +1141,6 @@ test('chat links and unlinks a checklist source, records both changes, and rejec
     return workResponseSchema.parse(await response.json());
   };
   const chatModel = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool: actualPool,
     fetch: Object.assign(
       async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -1287,7 +1336,6 @@ test('chat tool edits one field, records its history, and restores through the w
   const third = pauseStep();
   let firstSteps = 0;
   const chatModel = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool: actualPool,
     fetch: Object.assign(
       async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -1866,10 +1914,7 @@ test('persistent pipeline extracts facts, caches successful files, generates sav
   if (!xml) throw new Error('MISSING_DOCUMENT_XML');
   expect(strFromU8(xml)).toContain('Анна');
   expect(strFromU8(xml)).not.toContain('{personName}');
-  const threadIds = await workProcessing.threads(
-    input.workspaceId,
-    input.workId,
-  );
+  const threadIds = await agentThreads.list(input.workspaceId, input.workId);
   await rejects(
     runtime.deps.documents.commands.remove(
       memberScope(input.workspaceId),
@@ -2313,15 +2358,32 @@ test('global source deletion confirms live links, refuses running works, and kee
   const history = generated.generations[0];
   const file = history?.files[0];
   if (!history || !file) throw new Error('Expected generated history');
-  const affectedThreadIds = await workProcessing.threads(
+  const affectedThreadIds = await agentThreads.list(
     input.workspaceId,
     input.workId,
   );
   expect(affectedThreadIds.some((id) => threads.has(id))).toBe(true);
   const otherThread = crypto.randomUUID();
-  await workProcessing.thread(input.workspaceId, other, otherThread);
+  await agentThreads.register(input.workspaceId, other, otherThread);
   threads.add(otherThread);
-  await catalog.commands.remove(scope, documentId, impact.token);
+  const retry = failThreadEraseOnce(otherThread);
+  const laterThread = crypto.randomUUID();
+  try {
+    await catalog.commands.remove(scope, documentId, impact.token);
+    await retry.waitForFailure();
+    expect(await agentThreads.list(input.workspaceId, other)).toContain(
+      otherThread,
+    );
+    expect(threads.has(otherThread)).toBe(true);
+    expect((await catalog.queries.deletion(scope, documentId)).status).not.toBe(
+      'deleted',
+    );
+    // A different attempt can register a thread after the document deletion snapshot.
+    await agentThreads.register(input.workspaceId, other, laterThread);
+    threads.add(laterThread);
+  } finally {
+    retry.release();
+  }
   await rejects(catalog.queries.get(scope, documentId), 'NOT_FOUND');
   await rejects(catalog.queries.source(scope, documentId), 'NOT_FOUND');
   await rejects(catalog.queries.result(scope, documentId), 'NOT_FOUND');
@@ -2344,13 +2406,19 @@ test('global source deletion confirms live links, refuses running works, and kee
     if (Date.now() > deadline) throw new Error('Deletion did not finish');
     await Bun.sleep(30);
   }
-  expect(await workProcessing.threads(input.workspaceId, input.workId)).toEqual(
-    [],
-  );
-  expect(await workProcessing.threads(input.workspaceId, other)).toEqual([]);
+  expect(await agentThreads.list(input.workspaceId, input.workId)).toEqual([]);
+  expect(await agentThreads.list(input.workspaceId, other)).toEqual([
+    laterThread,
+  ]);
+  expect(threads.has(laterThread)).toBe(true);
   expect(
     [...affectedThreadIds, otherThread].some((id) => threads.has(id)),
   ).toBe(false);
+  expect(
+    [...affectedThreadIds, otherThread].every((id) =>
+      erasedWhileRegistered.has(id),
+    ),
+  ).toBe(true);
   const output = await generation.downloadResult(scope, {
     workId: brandWorkId(input.workId),
     generationId: brandGenerationId(history.id),
@@ -3577,6 +3645,9 @@ test('owner deletion fences a running writer, purges the work, and retains its s
     }),
   ).toBe(1);
   expect(ownedThreads.some(({ id }) => threads.has(id))).toBe(false);
+  expect(ownedThreads.every(({ id }) => erasedWhileRegistered.has(id))).toBe(
+    true,
+  );
   expect(files.has(sourceKey)).toBe(true);
   expect(files.has(generationKey)).toBe(false);
   expect(
@@ -4217,7 +4288,6 @@ test('Mastra sends the extraction text directly, keeps reconciliation tools, and
     },
   });
   actualAgents = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool: actualPool,
     timeoutMs: 5000,
   });
@@ -4374,7 +4444,7 @@ test('Mastra sends the extraction text directly, keeps reconciliation tools, and
       where: { run: { workId: input.workId }, stage: 'vision' },
     });
     expect(vision.usage).toEqual({ inputTokens: 10, outputTokens: 5 });
-    threadIds = await workProcessing.threads(input.workspaceId, input.workId);
+    threadIds = await agentThreads.list(input.workspaceId, input.workId);
     const memory = await inspection.getStore('memory');
     if (!memory || !threadIds[0]) throw new Error('MISSING_MEMORY_FIXTURE');
     const stored = await Promise.all(
@@ -4384,7 +4454,33 @@ test('Mastra sends the extraction text directly, keeps reconciliation tools, and
     );
     expect(JSON.stringify(stored)).toContain(reasoning);
     const deletion = apiBackend.workHttp.deletion;
-    await deletion.request(scope, workId, crypto.randomUUID());
+    const targetThread =
+      threadIds[stored.findIndex((messages) => messages.length > 0)];
+    if (!targetThread) throw new Error('MISSING_STORED_THREAD');
+    expect(
+      await memory.getThreadById({ threadId: targetThread }),
+    ).not.toBeNull();
+    const nativeAgent = actualAgents;
+    // Simulate losing the acknowledgement after the SDK erased the thread.
+    const retry = failThreadEraseOnce(targetThread, () =>
+      nativeAgent.eraseThread(targetThread),
+    );
+    try {
+      await deletion.request(scope, workId, crypto.randomUUID());
+      await retry.waitForFailure();
+      expect(await memory.getThreadById({ threadId: targetThread })).toBeNull();
+      expect(await agentThreads.list(input.workspaceId, workId)).toContain(
+        targetThread,
+      );
+      expect(
+        await db.workDeletion.findUniqueOrThrow({
+          where: { id: workId, workspaceId: input.workspaceId },
+          select: { preparedAt: true, completedAt: true },
+        }),
+      ).toEqual({ preparedAt: null, completedAt: null });
+    } finally {
+      retry.release();
+    }
     const deadline = Date.now() + 15000;
     while ((await deletion.status(scope, workId)).status !== 'deleted') {
       if (Date.now() > deadline)
@@ -4393,7 +4489,9 @@ test('Mastra sends the extraction text directly, keeps reconciliation tools, and
     }
     expect(await db.work.findUnique({ where: { id: workId } })).toBeNull();
     expect(await db.workAgentEvent.count({ where: { workId } })).toBe(0);
+    expect(await agentThreads.list(input.workspaceId, workId)).toEqual([]);
     for (const threadId of threadIds) {
+      expect(erasedWhileRegistered.has(threadId)).toBe(true);
       expect(await memory.getThreadById({ threadId })).toBeNull();
       expect((await memory.listMessages({ threadId })).messages).toEqual([]);
     }
@@ -4931,9 +5029,9 @@ test('deleting during contextual reasoning removes its session, turns, and all r
     expect(
       await db.workAgentTurn.count({ where: { workId: input.workId } }),
     ).toBe(0);
-    expect(
-      await workProcessing.threads(input.workspaceId, input.workId),
-    ).toEqual([]);
+    expect(await agentThreads.list(input.workspaceId, input.workId)).toEqual(
+      [],
+    );
   } finally {
     release();
     reconcileHook = undefined;
@@ -5192,7 +5290,7 @@ test('bank certificates retain evidence and a manual contract decision, and both
     if (
       !certificate ||
       !fields
-        ?.find(({ key }) => key === 'debts')
+        .find(({ key }) => key === 'debts')
         ?.columns.some(({ key }) => key === 'amountDate')
     )
       throw new Error('EXPECTED_BANK_FIELDS');
@@ -5441,8 +5539,8 @@ test('employment records and income certificates reach review and the downloaded
     return Promise.resolve({ markdown, processorVersion: 'fixture' });
   };
   extractFixture = ({ document, fields }) => {
-    expect(fields?.some(({ key }) => key === 'employmentHistory')).toBe(true);
-    expect(fields?.some(({ key }) => key === 'employmentIncome')).toBe(true);
+    expect(fields.some(({ key }) => key === 'employmentHistory')).toBe(true);
+    expect(fields.some(({ key }) => key === 'employmentIncome')).toBe(true);
     const evidence = (quote: string) => ({
       documentId: document.id,
       imagePath: null,

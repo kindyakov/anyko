@@ -1,6 +1,7 @@
 import type { ResourceLocks } from '../../modules/documents';
 import type { FactsModule } from '../../modules/facts';
 import type { ProcessingModule } from '../../modules/processing';
+import { requirePackage } from '../../modules/templates';
 import type { WorksModule } from '../../modules/works';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -32,7 +33,15 @@ export const confirmFacts =
         advance: 'confirmed',
         event: 'facts.confirmed',
       },
-      () => (tx) =>
-        deps.facts.in(tx).commands.confirm(scope, { workId: input.workId }),
+      ({ work }) => {
+        const fields = requirePackage(work.packageVersion).fields.map(
+          ({ key }) => key,
+        );
+        return (tx) =>
+          deps.facts.in(tx).commands.confirm(scope, {
+            workId: input.workId,
+            fields,
+          });
+      },
     );
   };

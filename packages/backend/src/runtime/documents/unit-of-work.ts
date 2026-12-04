@@ -1,10 +1,10 @@
 import type { Database } from '@anyko/database';
 
+import { createAgentThreadStore } from '../../modules/agents/infrastructure/persistence/thread-store';
 import type { DocumentStore } from '../../modules/documents';
 import { createDocumentCommands } from '../../modules/documents/infrastructure/commands';
 import { createDocumentReadModel } from '../../modules/documents/infrastructure/read-model';
 import { createProcessingCommands } from '../../modules/processing/infrastructure/commands';
-import { eraseWorkAgentThreads } from '../../modules/processing/infrastructure/work-store';
 import { createCatalogWorkLinks } from '../../modules/works/infrastructure/catalog-sources';
 
 import {
@@ -97,7 +97,7 @@ export async function finishDocumentDeletion(
     await links.assertNoLiveLinks(workspaceId, documentId);
     // Links of deleted works still refer to both the source and its OCR revision.
     await links.purgeDeletedWorkLinks(workspaceId, documentId);
-    await eraseWorkAgentThreads(tx, workspaceId, threadIds);
+    await createAgentThreadStore(tx).erase(workspaceId, threadIds);
     await createProcessingCommands(tx).eraseDocument(
       workspaceId,
       documentId,

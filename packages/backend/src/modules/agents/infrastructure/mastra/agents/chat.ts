@@ -5,10 +5,6 @@ import { z } from 'zod';
 
 import { type createModelGateway, LlmError, llmError } from '@anyko/llm';
 
-import type { DocumentAgents } from '..';
-import { isAppError } from '../../../platform/errors';
-import type { AgentPolicy } from '../../../profiles/agent-policy';
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 import {
   checklistChangeSchema,
   checklistWriteSchema,
@@ -16,21 +12,22 @@ import {
   fieldChangeSchema,
   fieldWriteSchema,
   fieldWriteTool,
-} from '../application/chat';
+} from '#backend/modules/agents/application/chat/contracts';
+import type { DocumentAgents } from '#backend/modules/agents/index';
+import { isAppError } from '#backend/platform/errors/index';
 
-import type { findArbitrationCourt } from './arbitration-court';
-import { createWorkContextBudget } from './context-budget';
-import { createCourtLookupTool } from './court-lookup-tool';
+import type { findArbitrationCourt } from '../../registries/arbitration-court';
+import type { findCreditor } from '../../registries/creditor-registry';
+import { createWorkContextBudget } from '../model/context-budget';
+import { createCourtLookupTool } from '../tools/court-lookup-tool';
 import {
   authorisedCreditorQuery,
   createCreditorLookup,
-} from './creditor-lookup-tool';
-import type { findCreditor } from './creditor-registry';
-import { createWorkReadTools } from './work-read-tools';
+} from '../tools/creditor-lookup-tool';
+import { createWorkReadTools } from '../tools/work-read-tools';
 
 export function createChatAgent(options: {
   mastra: Mastra;
-  agentPolicy: AgentPolicy;
   gateway: ReturnType<typeof createModelGateway>;
   timeoutMs: number;
   maxModelCalls: number;
@@ -38,7 +35,7 @@ export function createChatAgent(options: {
   lookupCreditor: typeof findCreditor;
 }): DocumentAgents['chat'] {
   return async (input) => {
-    const policy = input.agentPolicy ?? options.agentPolicy;
+    const policy = input.agentPolicy;
     const signal = input.onDelta
       ? input.signal
       : AbortSignal.any([input.signal, AbortSignal.timeout(options.timeoutMs)]);
@@ -73,7 +70,7 @@ export function createChatAgent(options: {
         description:
           'Сразу сохранить одно поле работы по поручению пользователя. Передай ключ поля и точное значение: строку, строки таблицы или null для очистки. Отвечай о результате после вызова.',
         inputSchema: fieldWriteSchema.extend({
-          field: (input.factPolicy ?? bflFactPolicy).fieldKeySchema,
+          field: input.factPolicy.fieldKeySchema,
         }),
         outputSchema: z.union([
           fieldChangeSchema,

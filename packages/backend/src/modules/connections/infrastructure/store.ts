@@ -3,8 +3,12 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { Database } from '@anyko/database';
 import { createModelGateway } from '@anyko/llm';
 
+import {
+  transactionHandle,
+  type Tx,
+} from '#backend/platform/transactions/index';
+
 import { ConnectionErrors, type LlmSettingsStore } from '..';
-import { transactionHandle, type Tx } from '../../../platform/transactions';
 type Connection = Pick<Database, 'llmSettings' | '$queryRaw'>;
 export function createConnectionsStore(
   db: Connection,

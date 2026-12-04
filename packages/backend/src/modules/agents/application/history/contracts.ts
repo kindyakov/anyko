@@ -6,9 +6,10 @@ import type {
   AgentFieldChange,
   AgentFieldWrite,
   AgentWriteReceipt,
-} from './chat';
+} from '../chat/contracts';
 
-type AgentStage = 'vision' | 'extraction' | 'reconciliation' | 'chat';
+type AgentStage =
+  'vision' | 'extraction' | 'reconciliation' | 'filled-field-review' | 'chat';
 interface AgentRunRef {
   workspaceId: string;
   workId: string;

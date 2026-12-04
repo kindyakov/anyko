@@ -33,7 +33,7 @@ module.exports = {
       name: 'workspace-imports-must-resolve',
       severity: 'error',
       from: {},
-      to: { path: '^@anyko/', couldNotResolve: true },
+      to: { path: '^(?:@anyko/|#backend/)', couldNotResolve: true },
     },
     { name: 'no-cycles', severity: 'error', from: {}, to: { circular: true } },
     ...Object.entries(moduleEdges).map(([owner, allowed]) => ({

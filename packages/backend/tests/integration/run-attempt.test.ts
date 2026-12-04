@@ -1,7 +1,8 @@
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, expect, mock, test } from 'bun:test';
 
 import { createDatabase, createDatabasePool } from '@anyko/database';
 
+import { emptyFacts } from '../../src/modules/facts';
 import {
   claimDocumentAttempt,
   documentOcrPolicy,
@@ -10,8 +11,10 @@ import { recoverRuns } from '../../src/modules/processing/infrastructure/run-eng
 import { createDocumentProcessingStore } from '../../src/modules/processing/infrastructure/store';
 import { worksStoreFor } from '../../src/modules/works/infrastructure/store';
 import { brandWorkId, uuidV7 } from '../../src/platform/ids';
+import { bflFactPolicy } from '../../src/profiles/bfl/fact-policy';
 import { createUnitOfWork } from '../../src/runtime/transactions';
 import { createWorkProcessing } from '../../src/runtime/works/processing';
+import { runStepwiseAnalysis } from '../../src/workflows/work-analysis/stepwise-analysis';
 import { memberScope } from '../support/scope';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -327,7 +330,55 @@ test('lease recovery reopens delivery and leaves the old handle unable to write 
     await recoverRuns(tx, [policy], new Date());
   });
   await fresh.assertCurrent();
-  expect(await fresh.analysisCheckpoint()).toEqual(output);
+  expect(await fresh.stepOutput('reconciliation')).toEqual(output);
+  const facts = emptyFacts();
+  const unexpectedCall = (): never => {
+    throw new Error('COMPLETED_STEP_REPLAYED');
+  };
+  const model = mock(unexpectedCall);
+  const resumed = await runStepwiseAnalysis({
+    plan: {
+      revision: 'profile-1',
+      steps: [
+        {
+          key: 'identity',
+          title: 'Паспорт',
+          kind: 'collect',
+          fields: ['surname'],
+          instructions: 'Проверь паспорт.',
+        },
+      ],
+    },
+    attempt: fresh,
+    fingerprint: 'fixture-revisions',
+    model,
+    projectFacts: unexpectedCall,
+    writeCheckpoint: unexpectedCall,
+    turn: {
+      factPolicy: bflFactPolicy,
+      assertCurrent: () => fresh.assertCurrent(),
+      fields: [],
+      facts,
+      candidates: [],
+      connection: {
+        id: 'fixture',
+        baseURL: 'https://example.test',
+        apiKey: 'fixture',
+      },
+      modelId: 'fixture',
+      sessionId: runId,
+      previousSummary: null,
+      documents: [],
+      readSource: unexpectedCall,
+      signal: AbortSignal.timeout(1000),
+    },
+  });
+  expect(resumed).toMatchObject({
+    summary: 'Паспорт прочитан',
+    usage: { inputTokens: 10, outputTokens: 4 },
+  });
+  expect(model).not.toHaveBeenCalled();
+  expect(resumed.failure).toBeUndefined();
 
   const touch = (tx: Parameters<typeof worksStoreFor>[0]) =>
     worksStoreFor(tx).touch(workspaceId, workId, {});
@@ -349,7 +400,7 @@ test('lease recovery reopens delivery and leaves the old handle unable to write 
       ),
     ),
   ).toMatchObject(stale);
-  expect(await fresh.analysisCheckpoint()).toEqual(output);
+  expect(await fresh.stepOutput('reconciliation')).toEqual(output);
   expect(await old.finish({ status: 'succeeded' }, touch)).toBe(false);
   expect(
     await db.work.findUniqueOrThrow({ where: { id: workId } }),

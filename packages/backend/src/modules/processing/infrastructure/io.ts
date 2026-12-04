@@ -1,6 +1,7 @@
 import type { Database } from '@anyko/database';
 
-import { StorageWriteOutcomeUnknown } from '../../../platform/storage-write-outcome';
+import { StorageWriteOutcomeUnknown } from '#backend/platform/storage-write-outcome';
+
 import type { ProcessingIo } from '../application/io';
 
 /** Persist before writing; uncertain storage outcomes leave a barrier for operator recovery. */

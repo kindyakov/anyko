@@ -1,8 +1,8 @@
 import type { Database } from '@anyko/database';
 
-import { type Clock, systemClock } from '../../../platform/clock';
-import { uuidV7 } from '../../../platform/ids';
-import type { RunJob } from '../../../platform/jobs';
+import { type Clock, systemClock } from '#backend/platform/clock';
+import { uuidV7 } from '#backend/platform/ids';
+import type { RunJob } from '#backend/platform/jobs/index';
 
 export type RunConnection = Pick<
   Database,

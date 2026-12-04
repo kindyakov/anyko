@@ -7,11 +7,12 @@ import {
 } from '../../modules/agents';
 import { DocumentError } from '../../modules/documents';
 import type { WorkFacts } from '../../modules/facts';
-import { stepOutputSchema, type WorkAttempt } from '../../modules/processing';
+import { stepOutputV1Schema, type WorkAttempt } from '../../modules/processing';
 import { requirePackage } from '../../modules/templates';
 import { isAppError } from '../../platform/errors';
 import type { WorkDependencies } from '../work-dependencies';
 import { logWorkFailure } from '../work-execution/failure';
+import { addUsage, callModel } from '../work-execution/model-call';
 import { createRunState } from '../work-execution/run-state';
 
 import {
@@ -19,7 +20,6 @@ import {
   createWorkContinuation,
 } from './continue-session';
 import { locateEvidence } from './locate-evidence';
-import { addUsage, callModel } from './model-call';
 
 const delay = (signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -42,6 +42,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
   return async (
     attempt: WorkAttempt,
     signal: AbortSignal,
+    deadline: number,
     loadConnection: (
       revision: number | null,
     ) => ReturnType<WorkDependencies['connections']['internal']['connection']>,
@@ -137,10 +138,9 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       : undefined;
     const fields = pack.fields.filter(({ key }) => !excludedFields?.has(key));
     const profile = deps.processingProfile(pack.version);
-    const agentPolicy = profile?.agentPolicy;
-    const factPolicy = profile?.factPolicy;
+    const { agentPolicy, factPolicy } = profile;
     const pilotPlan = deps.stepwiseAnalysis
-      ? profile?.analysisPlan(pack.version, fields)
+      ? profile.analysisPlan(pack.version, fields)
       : undefined;
     const candidates: WorkFacts['candidates'] = [];
     const sources: ContinuationSource[] = [];
@@ -297,7 +297,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
             await current();
             const stepConnection = await readConnection();
             const threadId = deps.newId();
-            await deps.processing.internal.thread(
+            await deps.agents.internal.threads.register(
               run.workspaceId,
               run.workId,
               threadId,
@@ -360,7 +360,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
             usage = addUsage(usage, result.usage);
             await step({ stage, documentId, status: 'running', usage });
           }
-          extracted = stepOutputSchema.parse({
+          extracted = stepOutputV1Schema.parse({
             version: 1,
             sourceDigest: extractionDigest,
             visuals: output.visuals,
@@ -450,6 +450,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       sourceTexts,
       failures,
       completed,
+      deadline,
       signal,
       current,
     });

@@ -10,7 +10,6 @@ import type {
   DocumentParser,
   SourceStorage,
 } from '../../../packages/backend/src/modules/documents';
-import { bflAgentPolicy } from '../../../packages/backend/src/profiles/bfl/agent-policy';
 
 import { chatModelFetch } from './chat-model';
 import { E2E_QUEUE_PREFIX, parseE2eConfig } from './config';
@@ -72,7 +71,6 @@ const parser: DocumentParser = {
 };
 const agents: DocumentAgents = {
   ...createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool: fixturePool,
     fetch: chatModelFetch,
   }),

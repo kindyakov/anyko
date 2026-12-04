@@ -17,10 +17,11 @@ import { isAppError } from '../../platform/errors';
 import type { AgentPolicy } from '../../profiles/agent-policy';
 import { missingFieldReasonLabels } from '../../profiles/analysis-discrepancy';
 import type { AnalysisPlan } from '../../profiles/analysis-plan';
-import type { FieldKey } from '../../profiles/bfl/fields';
 import type { FactPolicy, FactSourceText } from '../../profiles/fact-policy';
+import type { FieldKey } from '../../profiles/field-values';
 import type { WorkDependencies } from '../work-dependencies';
 import { logWorkFailure } from '../work-execution/failure';
+import { addUsage, callModel } from '../work-execution/model-call';
 import { analysisContextRevision } from '../work-execution/run-state';
 import { guardWorkRevision, workLockKey } from '../work-guards';
 
@@ -29,9 +30,10 @@ import {
   type ChecklistAnalysisSource,
   validateChecklistSuggestions,
 } from './checklist-suggestions';
+import { analysisCheckpointOutputSchema } from './checkpoint';
 import { passportSourceIds } from './identity-sources';
 import { locateEvidence } from './locate-evidence';
-import { addUsage, callModel } from './model-call';
+import { runFilledFieldReview } from './review-filled-fields';
 import { runStepwiseAnalysis } from './stepwise-analysis';
 
 export interface ContinuationSource extends ChecklistAnalysisSource {
@@ -48,8 +50,8 @@ export function createWorkContinuation(deps: WorkDependencies) {
       WorkDependencies['connections']['internal']['connection']
     >;
     pilotPlan?: AnalysisPlan;
-    agentPolicy?: AgentPolicy | undefined;
-    factPolicy?: FactPolicy | undefined;
+    agentPolicy: AgentPolicy;
+    factPolicy: FactPolicy;
     fields: FieldDefinition[];
     excludedFields?: ReadonlySet<FieldKey> | undefined;
     candidates: WorkFacts['candidates'];
@@ -59,6 +61,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
     sourceTexts: readonly FactSourceText[];
     failures: number;
     completed: number;
+    deadline: number;
     signal: AbortSignal;
     current(): Promise<WorkSummary>;
   }) => {
@@ -84,9 +87,9 @@ export function createWorkContinuation(deps: WorkDependencies) {
             const session = await deps.agents
               .in(tx)
               .internal.ensure(run.workspaceId, run.workId);
-            await deps.processing
+            await deps.agents
               .in(tx)
-              .internal.thread(run.workspaceId, run.workId, threadId);
+              .internal.threads.register(run.workspaceId, run.workId, threadId);
             return { work, facts, session, threadId, requirements };
           }, signal);
         },
@@ -103,12 +106,24 @@ export function createWorkContinuation(deps: WorkDependencies) {
       const candidates = submitted ? attachmentAnalysis(found) : found;
       const passportIds = passportSourceIds(
         input.sources,
-        input.factPolicy?.passportCitation,
+        input.factPolicy.passportCitation,
       );
       const normalizeContext = (proposals: WorkFacts['candidates']) => {
         const located = locateEvidence(proposals, input.sources);
         return submitted ? attachmentAnalysis(located, candidates) : located;
       };
+      const projectFacts = (contextCandidates: WorkFacts['candidates']) =>
+        projectRunFacts(snapshot.facts, {
+          factPolicy: input.factPolicy,
+          candidates,
+          contextCandidates,
+          fields: input.fields.map(({ key }) => key),
+          excludedFields: input.excludedFields,
+          confirmed: snapshot.work.confirmedRevision === snapshot.work.revision,
+          preserveExisting: run.automaticUpload === true,
+          passportIds,
+          sourceTexts: input.sourceTexts,
+        });
       let output:
         | (Awaited<ReturnType<typeof deps.agents.model.reconcile>> & {
             pilot?: Awaited<ReturnType<typeof runStepwiseAnalysis>>;
@@ -228,18 +243,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
               ]),
               model,
               projectFacts: (draft) =>
-                projectRunFacts(snapshot.facts, {
-                  factPolicy: input.factPolicy,
-                  candidates,
-                  contextCandidates: normalizeContext(draft),
-                  fields: input.fields.map(({ key }) => key),
-                  excludedFields: input.excludedFields,
-                  confirmed:
-                    snapshot.work.confirmedRevision === snapshot.work.revision,
-                  preserveExisting: run.automaticUpload === true,
-                  passportIds,
-                  sourceTexts: input.sourceTexts,
-                }).next,
+                projectFacts(normalizeContext(draft)).next,
               writeCheckpoint: (candidates, checkpoint) =>
                 deps.locks.run(
                   workLockKey(run.workspaceId, run.workId),
@@ -261,13 +265,13 @@ export function createWorkContinuation(deps: WorkDependencies) {
                       await write.step({
                         stage: 'reconciliation',
                         status: 'running',
-                        output: {
+                        output: analysisCheckpointOutputSchema.parse({
                           version: 1,
                           sourceDigest: plan.revision,
                           visuals: [],
                           candidates,
                           analysisCheckpoint: checkpoint,
-                        },
+                        }),
                       });
                     }, signal);
                   },
@@ -355,6 +359,34 @@ export function createWorkContinuation(deps: WorkDependencies) {
           checklistCause = error;
         }
       }
+      const projected =
+        input.pilotPlan && output?.pilot && !output.pilot.failure
+          ? projectFacts(output.candidates)
+          : undefined;
+      const fieldReview =
+        projected?.contextAccepted && input.pilotPlan
+          ? await runFilledFieldReview({
+              deps,
+              run,
+              plan: input.pilotPlan,
+              instructions: input.agentPolicy.filledFieldReview,
+              fields: input.fields,
+              facts: projected.next,
+              factPolicy: input.factPolicy,
+              documents: input.sources.map(({ id, filename, visuals }) => ({
+                id,
+                filename,
+                images: visuals.map(({ path }) => path),
+              })),
+              history,
+              deadline: input.deadline,
+              signal: input.signal,
+              assertCurrent,
+              readConnection: () => input.readConnection(),
+              readSource: (id, path) => readSource(input.sources, id, path),
+            })
+          : undefined;
+      const fieldReviewError = fieldReview?.errorCode;
       const supersededProposals = () =>
         (output?.candidates ?? []).map((candidate) => ({
           stage: 'reconciliation',
@@ -369,18 +401,24 @@ export function createWorkContinuation(deps: WorkDependencies) {
             analysisContextRevision(work) !==
             analysisContextRevision(snapshot.work);
           if (contextChanged && attempt === 0) {
-            await workAttempt.write(
-              (tx) =>
-                deps.agents.in(tx).internal.history.outcome(historyRef, {
-                  ...interaction,
+            await workAttempt.write(async (tx) => {
+              const history = deps.agents.in(tx).internal.history;
+              if (fieldReview)
+                await history.outcome(historyRef, {
+                  ...fieldReview.interaction,
                   status: 'superseded',
-                  output: JSON.stringify({
-                    proposalOutcomes: supersededProposals(),
-                  }),
+                  output: null,
                   errorCode: 'CONTEXT_REVISION_CHANGED',
+                });
+              await history.outcome(historyRef, {
+                ...interaction,
+                status: 'superseded',
+                output: JSON.stringify({
+                  proposalOutcomes: supersededProposals(),
                 }),
-              signal,
-            );
+                errorCode: 'CONTEXT_REVISION_CHANGED',
+              });
+            }, signal);
             return false;
           }
           const pilotFailure = contextChanged
@@ -409,6 +447,19 @@ export function createWorkContinuation(deps: WorkDependencies) {
               ...(validOutput && { contextCandidates: validOutput.candidates }),
             });
             if (!acceptedFacts.contextAccepted) validOutput = undefined;
+            if (fieldReview) {
+              await sessions.history.outcome(historyRef, {
+                ...fieldReview.interaction,
+                status: !validOutput
+                  ? 'superseded'
+                  : fieldReviewError
+                    ? 'rejected'
+                    : 'accepted',
+                output: validOutput ? (fieldReview.output ?? null) : null,
+                ...(validOutput &&
+                  fieldReviewError && { errorCode: fieldReviewError }),
+              });
+            }
             let checklistApplied = false;
             if (checklist && !contextChanged) {
               const { suggestions } = checklist;
@@ -530,10 +581,17 @@ export function createWorkContinuation(deps: WorkDependencies) {
                 },
               });
             }
+            const reviewError =
+              validOutput?.pilot?.failure?.errorCode ??
+              checklistError ??
+              fieldReviewError;
             await attemptWrite.step({
               stage: 'reconciliation',
               status:
-                validOutput && !validOutput.pilot?.failure && !checklistError
+                validOutput &&
+                !validOutput.pilot?.failure &&
+                !checklistError &&
+                !fieldReviewError
                   ? 'succeeded'
                   : 'failed',
               ...(!validOutput
@@ -546,13 +604,10 @@ export function createWorkContinuation(deps: WorkDependencies) {
                         'CONTEXT_RECONCILIATION_FAILED'),
                   }
                 : {
-                    usage: checklist
-                      ? addUsage(validOutput.usage, checklist.usage)
-                      : validOutput.usage,
-                    ...(checklistError && { errorCode: checklistError }),
-                    ...(validOutput.pilot?.failure && {
-                      errorCode: validOutput.pilot.failure.errorCode,
-                    }),
+                    usage: [checklist?.usage, fieldReview?.usage]
+                      .filter((usage) => usage !== undefined)
+                      .reduce(addUsage, validOutput.usage),
+                    ...(reviewError && { errorCode: reviewError }),
                   }),
             });
             const status =
@@ -561,7 +616,8 @@ export function createWorkContinuation(deps: WorkDependencies) {
                 : input.failures ||
                     !validOutput ||
                     validOutput.pilot?.failure ||
-                    checklistError
+                    checklistError ||
+                    fieldReviewError
                   ? 'partial'
                   : 'succeeded';
             await attemptWrite.finish({ status });
@@ -577,6 +633,14 @@ export function createWorkContinuation(deps: WorkDependencies) {
             code: checklistError,
             message: 'Не удалось полностью проверить комплектность исходников.',
             operation: 'work.analysis.checklist',
+            state: accepted === 'failed' ? 'failed' : 'partial',
+          });
+        }
+        if (fieldReviewError) {
+          logWorkFailure(deps.logger, run, fieldReview.cause, {
+            code: fieldReviewError,
+            message: 'Не удалось проверить заполненные поля.',
+            operation: 'work.analysis.review-filled-fields',
             state: accepted === 'failed' ? 'failed' : 'partial',
           });
         }

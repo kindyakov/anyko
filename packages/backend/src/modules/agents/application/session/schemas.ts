@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { workFieldKeySchema } from '../../profiles/candidate';
-export type { WorkFacts } from '../../profiles/work-facts';
+import { workFieldKeySchema } from '#backend/profiles/candidate';
+export type { WorkFacts } from '#backend/profiles/work-facts';
 
 export const agentSessionContextSchema = z
   .object({

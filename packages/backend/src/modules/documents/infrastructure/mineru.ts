@@ -1,7 +1,8 @@
 import { unzipSync } from 'fflate';
 import { z } from 'zod';
 
-import { documentImageLimit } from '../../../platform/document-output';
+import { documentImageLimit } from '#backend/platform/document-output';
+
 import type { DocumentResult } from '../application/ports';
 import {
   hasPdfOcrProcessorVersion,

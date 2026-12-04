@@ -19,6 +19,8 @@ tests/                   unit-тесты пакета и tests/integration на 
 
 Профили перечислены в [registered-profiles.ts](src/profiles/registered-profiles.ts). Runtime выбирает профиль по версии пакета работы. Тексты и подсказки для БФЛ находятся в [instructions](src/profiles/bfl/instructions/analysis-steps.md), а правила принятия сведений — в evidence и obligations внутри профиля.
 
+Внутри пакета `#backend/` ведёт от `src/` через `imports` в package.json. Например, `#backend/platform/ids` открывает `src/platform/ids.ts`, а `#backend/platform/scope/index` — `src/platform/scope/index.ts`. Для соседних файлов достаточно относительного импорта. Другие пакеты используют публичные экспорты `@anyko/backend`.
+
 ## Как добавлять
 
 Таблица рецептов — [backend.md](../../docs/engineering/backend.md#как-добавлять): команда, сценарий, задание, модуль, интеграция, код ошибки. Дополнительно:

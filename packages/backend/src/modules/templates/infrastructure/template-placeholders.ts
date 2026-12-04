@@ -3,7 +3,8 @@ import type { z } from 'zod';
 import type { Database } from '@anyko/database';
 import { DiagnosticError } from '@anyko/logger';
 
-import type { TemplatePlaceholder } from '../../../profiles/package-schema';
+import type { TemplatePlaceholder } from '#backend/profiles/package-schema';
+
 import { type DocumentPackage, templatePlaceholderSchema } from '../schemas';
 
 const databaseFailures = {

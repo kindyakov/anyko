@@ -1,6 +1,7 @@
+import type { DocumentId, WorkId } from '#backend/platform/ids';
+import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';
+
 import type { WorkStore } from '..';
-import type { DocumentId, WorkId } from '../../../platform/ids';
-import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
 
 export const activeDocument =
   (deps: { store: WorkStore }) =>

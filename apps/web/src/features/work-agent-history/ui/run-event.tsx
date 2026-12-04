@@ -14,6 +14,10 @@ import { TraceStep } from '@anyko/ui/chat';
 import { errorText } from '@/features/works';
 
 import { FieldChange } from './field-change';
+import {
+  FilledFieldReview,
+  readFilledFieldReview,
+} from './filled-field-review';
 
 type Event = AgentHistoryPage['items'][number];
 
@@ -21,6 +25,7 @@ export const stageLabels: Record<string, string> = {
   vision: 'Описание изображения',
   extraction: 'Поиск сведений',
   reconciliation: 'Сопоставление',
+  'filled-field-review': 'Проверка заполненных полей',
   chat: 'Диалог с агентом',
 };
 const statusLabels: Record<string, string> = {
@@ -67,11 +72,17 @@ export function RunEvent({
     : undefined;
   const failed = event.status === 'failed' || event.errorCode !== null;
   const stage = stageLabels[event.stage] ?? event.stage;
+  const filledFieldReview =
+    event.stage === 'filled-field-review' && event.kind === 'decision'
+      ? readFilledFieldReview(event.output)
+      : undefined;
   const title = change
     ? `Изменено поле «${field?.label ?? change.field}»`
     : checklist
       ? `${checklistAction(checklist)} · ${checklist.requirementLabel}`
-      : `${stage} · ${statusLabels[event.status] ?? event.status}`;
+      : filledFieldReview
+        ? `${stage} · возможных расхождений: ${number.format(filledFieldReview.findings.length)}`
+        : `${stage} · ${statusLabels[event.status] ?? event.status}`;
   const filename =
     checklist?.filename ??
     view.documents.find(({ id }) => id === event.documentId)?.filename;
@@ -87,7 +98,7 @@ export function RunEvent({
             ? Bot
             : Activity;
   const technical = <TechnicalDetails event={event} />;
-  const summary = change || checklist || event.errorCode;
+  const summary = change || checklist || event.errorCode || filledFieldReview;
   return (
     <TraceStep
       icon={
@@ -134,6 +145,9 @@ export function RunEvent({
               {checklistAction(checklist)} в чек-листе для файла{' '}
               <span className="text-ink">{checklist.filename}</span>.
             </p>
+          )}
+          {filledFieldReview && (
+            <FilledFieldReview review={filledFieldReview} />
           )}
           <Disclosure title="Технические подробности">{technical}</Disclosure>
         </div>

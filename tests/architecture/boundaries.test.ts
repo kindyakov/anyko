@@ -629,6 +629,35 @@ test('backend-scope-issued-by-access rejects scope issuance outside access and p
   );
 });
 
+test('backend package aliases resolve and enforce scope ownership', async () => {
+  const fixtures = {
+    'packages/backend/package.json': await readFile(
+      join(root, 'packages/backend/package.json'),
+      'utf8',
+    ),
+    'packages/backend/src/platform/scope/issue.ts':
+      'export const issueWorkspaceScope = () => 1;',
+  };
+  const importIssuer =
+    "import { issueWorkspaceScope } from '#backend/platform/scope/issue';\nexport const scope = issueWorkspaceScope;";
+  const allowed = await check({
+    ...fixtures,
+    'packages/backend/src/modules/access/domain/example.ts': importIssuer,
+  });
+  expect(allowed.exitCode).toBe(0);
+  const rejected = await check({
+    ...fixtures,
+    'packages/backend/src/modules/works/application/example.ts': importIssuer,
+    'packages/backend/src/miss.ts': "import '#backend/platform/missing';",
+  });
+  expect(hasViolation(rejected.result, 'backend-scope-issued-by-access')).toBe(
+    true,
+  );
+  expect(hasViolation(rejected.result, 'workspace-imports-must-resolve')).toBe(
+    true,
+  );
+});
+
 test('ESLint rejects request body parsing in HTTP routes and permits passed-in values', async () => {
   const filename = 'apps/api/src/http/routes/example.js';
   const rejected = await lintSnippet(

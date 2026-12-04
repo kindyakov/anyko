@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test';
 
+import { isAppError } from '#backend/platform/errors/index';
+import { brandDocumentId } from '#backend/platform/ids';
+
 import type { DocumentStore, DocumentView } from '..';
 import { memberScope } from '../../../../tests/support/scope';
-import { isAppError } from '../../../platform/errors';
-import { brandDocumentId } from '../../../platform/ids';
 
 import { listDocuments } from './list-documents';
 import { readDocument } from './read-document';

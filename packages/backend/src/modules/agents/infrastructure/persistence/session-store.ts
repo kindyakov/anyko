@@ -1,21 +1,28 @@
 import type { Database } from '@anyko/database';
 import type { Logger } from '@anyko/logger';
 
-import { transactionHandle, type Tx } from '../../../platform/transactions';
 import {
-  type AgentSessionStore,
-  reconciliationSchema,
-} from '../application/session';
-import { agentSessionContextSchema, agentSessionSchema } from '../schemas';
+  transactionHandle,
+  type Tx,
+} from '#backend/platform/transactions/index';
+
+import { reconciliationSchema } from '../../application/analysis/reconciliation-result';
+import type { AgentSessionStore } from '../../application/session/port';
+import {
+  agentSessionContextSchema,
+  agentSessionSchema,
+} from '../../application/session/schemas';
 
 import { createAgentChatStore } from './chat-store';
 import { createAgentHistoryStore } from './history-store';
+import { createAgentThreadStore } from './thread-store';
 
 type Connection = Pick<
   Database,
   | 'workAgentSession'
   | 'workAgentTurn'
   | 'workAgentEvent'
+  | 'workAgentThread'
   | 'workChatTurn'
   | 'run'
 >;
@@ -44,6 +51,7 @@ export function createAgentSessionStore(
       updatedAt: row.updatedAt.toISOString(),
     });
   return {
+    threads: createAgentThreadStore(db),
     chat: createAgentChatStore(db),
     history: createAgentHistoryStore(db, newId, logger),
     async get(workspaceId, workId) {

@@ -22,6 +22,7 @@ export interface AgentPolicy {
   ): string;
   chat(fields: readonly FieldDefinition[]): string;
   checklist: string;
+  filledFieldReview?: string;
   lookups: Readonly<
     Record<'chat' | 'reconciliation', NonNullable<AnalysisGoal['lookups']>>
   >;

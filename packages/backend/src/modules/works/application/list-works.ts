@@ -1,5 +1,4 @@
 import type { WorkSearch, WorkStore } from '..';
-import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
 
 export const listWorks =
   (deps: { store: WorkStore }) =>
@@ -7,3 +6,4 @@ export const listWorks =
     scope.require('works.read');
     return deps.store.list(scope.workspaceId, input);
   };
+import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';

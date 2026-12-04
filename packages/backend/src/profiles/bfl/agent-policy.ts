@@ -11,6 +11,7 @@ import chatEmploymentMarkdown from './instructions/chat-employment.md' with { ty
 import chatMarkdown from './instructions/chat.md' with { type: 'text' };
 import checklistMarkdown from './instructions/checklist.md' with { type: 'text' };
 import extractionMarkdown from './instructions/extraction.md' with { type: 'text' };
+import filledFieldReviewMarkdown from './instructions/filled-field-review.md' with { type: 'text' };
 import reconciliationMarkdown from './instructions/reconciliation.md' with { type: 'text' };
 import {
   attachmentInstructions,
@@ -64,6 +65,7 @@ export const bflAgentPolicy: AgentPolicy = {
     });
   },
   checklist: instructionText(checklistMarkdown),
+  filledFieldReview: instructionText(filledFieldReviewMarkdown),
   lookups: {
     chat: ['court', 'creditor'],
     reconciliation: ['court', 'creditor'],

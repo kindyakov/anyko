@@ -21,7 +21,7 @@ import type { ProcessingProfile } from '../profiles/processing-profile';
 // Зависимости исполнения работы: собирает runtime. Процессы получают фасады модулей и UnitOfWork,
 // а не наборы хранилищ; внешние вызовы модели (model) выполняются вне UnitOfWork.
 export interface WorkDependencies {
-  processingProfile(version: string): ProcessingProfile | undefined;
+  processingProfile(version: string): ProcessingProfile;
   stepwiseAnalysis: boolean;
   chatProgress?: ChatProgressFeed;
   newId(): string;

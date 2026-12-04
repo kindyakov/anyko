@@ -1,5 +1,5 @@
-import type { JobEnvelope } from '../../../platform/jobs';
-import { issueExecutionScope } from '../../../platform/scope/issue-execution';
+import type { JobEnvelope } from '#backend/platform/jobs/index';
+import { issueExecutionScope } from '#backend/platform/scope/issue-execution';
 
 export interface SavedJobRun {
   workspaceId: string;

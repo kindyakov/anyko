@@ -5,23 +5,13 @@ import { z } from 'zod';
 
 import { createModelGateway, llmError } from '@anyko/llm';
 
-import type { DocumentAgents } from '..';
-import { literalSourceQuote } from '../../../platform/source-quote';
-import type { AgentPolicy } from '../../../profiles/agent-policy';
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
-import { reconciliationSchema } from '../application/session';
+import { reconciliationSchema } from '#backend/modules/agents/application/analysis/reconciliation-result';
+import type { DocumentAgents } from '#backend/modules/agents/index';
+import { literalSourceQuote } from '#backend/platform/source-quote';
 
-import type { findArbitrationCourt } from './arbitration-court';
-import { createWorkContextBudget } from './context-budget';
-import {
-  createCourtLookupTool,
-  reviewCourtCandidates,
-} from './court-lookup-tool';
-import {
-  createCreditorLookup,
-  reviewCreditorCandidates,
-} from './creditor-lookup-tool';
-import type { findCreditor } from './creditor-registry';
+import type { findArbitrationCourt } from '../../registries/arbitration-court';
+import type { findCreditor } from '../../registries/creditor-registry';
+import { createWorkContextBudget } from '../model/context-budget';
 import {
   decodeModelFieldValue,
   encodeModelFieldValue,
@@ -29,9 +19,17 @@ import {
   modelFields,
   modelFieldValueInstructions,
   modelQuoteInstructions,
-} from './model-field-value';
-import { generateModelJson } from './model-json';
-import { createWorkReadTools } from './work-read-tools';
+} from '../model/model-field-value';
+import { streamWorkModelJson } from '../model/stream-work-model-json';
+import {
+  createCourtLookupTool,
+  reviewCourtCandidates,
+} from '../tools/court-lookup-tool';
+import {
+  createCreditorLookup,
+  reviewCreditorCandidates,
+} from '../tools/creditor-lookup-tool';
+import { createWorkReadTools } from '../tools/work-read-tools';
 
 const observedResponseSchema = reconciliationSchema.extend({
   candidates: z.array(z.unknown()).max(100),
@@ -40,7 +38,6 @@ const observedResponseSchema = reconciliationSchema.extend({
 export function createReconciliationAgent(options: {
   memory: Memory;
   mastra: Mastra;
-  agentPolicy: AgentPolicy;
   gateway: ReturnType<typeof createModelGateway>;
   streamIdleTimeoutMs: number;
   maxModelCalls: number;
@@ -49,9 +46,8 @@ export function createReconciliationAgent(options: {
   lookupCreditor: typeof findCreditor;
 }): DocumentAgents['reconcile'] {
   return async (input) => {
-    const factPolicy = input.factPolicy ?? bflFactPolicy;
+    const { factPolicy, agentPolicy: policy } = input;
     const { candidateSchema } = factPolicy;
-    const policy = input.agentPolicy ?? options.agentPolicy;
     const { signal } = input;
     const limits = await options.gateway
       .contextLimits(input.connection, input.modelId, signal)
@@ -195,54 +191,18 @@ export function createReconciliationAgent(options: {
           extracted,
         },
       });
-      let replay: Parameters<Agent['stream']>[0] | undefined;
-      const result = await generateModelJson(
-        async () => {
-          const stream = await agent.stream(replay ?? prompt, {
-            ...(!replay && {
-              memory: { thread: input.threadId, resource: input.resource },
-            }),
-            abortSignal: signal,
-            maxSteps: replay ? 1 : options.maxModelCalls,
-            prepareStep: async ({ stepNumber }) => {
-              await input.assertCurrent();
-              if (
-                replay ||
-                stepNumber === options.maxModelCalls - 1 ||
-                readLimitReached()
-              )
-                return { toolChoice: 'none', activeTools: [] };
-            },
-            providerOptions: {
-              [input.connection.id]: { strictJsonSchema: true },
-            },
-            modelSettings: {
-              maxOutputTokens: budget.maxOutputTokens,
-              maxRetries: 1,
-            },
-            structuredOutput: {
-              schema: responseSchema,
-              errorStrategy: 'warn',
-            },
-          });
-          const output = await stream.getFullOutput();
-          budget.assertFits();
-          return output;
+      const result = await streamWorkModelJson(agent, prompt, {
+        signal,
+        budget,
+        maxModelCalls: options.maxModelCalls,
+        assertCurrent: () => input.assertCurrent(),
+        readLimitReached,
+        providerOptions: {
+          [input.connection.id]: { strictJsonSchema: true },
         },
-        {
-          canRetry(first) {
-            if (first.steps.length >= options.maxModelCalls) return false;
-            // Reuse the conversation up to the failed answer and only repeat generation.
-            const messages = first.messages.filter(
-              ({ role }) => role !== 'system',
-            );
-            if (messages.at(-1)?.role === 'assistant') messages.pop();
-            if (!messages.some(({ role }) => role === 'user')) return false;
-            replay = messages;
-            return true;
-          },
-        },
-      );
+        responseSchema,
+        memory: { thread: input.threadId, resource: input.resource },
+      });
       const output = observedResponseSchema.parse(result.value);
       const candidates: z.infer<typeof candidateSchema>[] = [];
       const bindEvidence = async (candidate: Candidate) => {

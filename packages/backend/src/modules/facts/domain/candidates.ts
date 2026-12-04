@@ -1,6 +1,7 @@
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
-import type { FactPolicy } from '../../../profiles/fact-policy';
-import { createCandidateListSchema } from '../../../profiles/work-facts';
+import { bflFactPolicy } from '#backend/profiles/bfl/fact-policy';
+import type { FactPolicy } from '#backend/profiles/fact-policy';
+import { createCandidateListSchema } from '#backend/profiles/work-facts';
+
 import type { WorkFacts } from '../schemas';
 
 export function candidatesForContext(

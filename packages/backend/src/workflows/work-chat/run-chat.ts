@@ -5,9 +5,9 @@ import type { WorkAttempt } from '../../modules/processing';
 import { requirePackage } from '../../modules/templates';
 import { WorkError } from '../../modules/works';
 import { isAppError } from '../../platform/errors';
-import { callModel } from '../work-analysis/model-call';
 import type { WorkDependencies } from '../work-dependencies';
 import { logWorkFailure } from '../work-execution/failure';
+import { callModel } from '../work-execution/model-call';
 import { createRunState } from '../work-execution/run-state';
 import { workLockKey } from '../work-guards';
 
@@ -138,8 +138,8 @@ export function createWorkChatRun(
       model: config.extractionModel,
       execute: () =>
         deps.agents.model.chat({
-          agentPolicy: profile?.agentPolicy,
-          factPolicy: profile?.factPolicy,
+          agentPolicy: profile.agentPolicy,
+          factPolicy: profile.factPolicy,
           trace: {
             correlationId: run.correlationId,
             jobId: runId,

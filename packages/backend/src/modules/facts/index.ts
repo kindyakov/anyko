@@ -61,7 +61,10 @@ interface FactsCommands {
     scope: WorkspaceScope,
     input: { workId: WorkId; values: Partial<FieldValues> },
   ): Promise<{ before: FieldValues; after: FieldValues }>;
-  confirm(scope: WorkspaceScope, input: { workId: WorkId }): Promise<void>;
+  confirm(
+    scope: WorkspaceScope,
+    input: { workId: WorkId; fields: readonly FieldKey[] },
+  ): Promise<void>;
 }
 // Запросы внутренние: право или действующий запуск проверяет вызывающий сценарий.
 interface FactsQueries {

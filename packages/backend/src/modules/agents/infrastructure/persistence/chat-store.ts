@@ -1,7 +1,7 @@
 import type { Database } from '@anyko/database';
 
-import type { AgentChatStore } from '../application/chat';
-import { chatProgressSchema } from '../application/chat-progress';
+import type { AgentChatStore } from '../../application/chat/contracts';
+import { chatProgressSchema } from '../../application/chat/progress';
 
 export function createAgentChatStore(
   db: Pick<Database, 'run' | 'workChatTurn'>,

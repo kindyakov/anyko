@@ -1,15 +1,15 @@
 import { z } from 'zod';
 
-import { candidateEvidenceSchema } from '../../../profiles/candidate';
-import type { FactPolicy } from '../../../profiles/fact-policy';
+import { candidateEvidenceSchema } from '#backend/profiles/candidate';
+import type { FactPolicy } from '#backend/profiles/fact-policy';
 import type {
   FieldDefinition,
   FieldValue,
-} from '../../../profiles/field-values';
-import { instructionText } from '../../../profiles/instructions';
+} from '#backend/profiles/field-values';
+import { instructionText } from '#backend/profiles/instructions';
 
-import fieldValueMarkdown from './instructions/field-value.md' with { type: 'text' };
-import sourceQuotesMarkdown from './instructions/source-quotes.md' with { type: 'text' };
+import fieldValueMarkdown from '../instructions/field-value.md' with { type: 'text' };
+import sourceQuotesMarkdown from '../instructions/source-quotes.md' with { type: 'text' };
 
 const evidenceEntry = candidateEvidenceSchema.element;
 const unpagedEvidence = evidenceEntry.omit({ page: true }).extend({

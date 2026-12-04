@@ -1,4 +1,4 @@
-import type { Tx } from '../../../platform/transactions';
+import type { Tx } from '#backend/platform/transactions/index';
 
 import type { RunClaim } from './run-attempt';
 

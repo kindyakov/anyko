@@ -10,8 +10,8 @@ import {
   fieldChangeSchema,
   fieldWriteSchema,
   fieldWriteTool,
-} from '../application/chat';
-import type { AgentHistoryStore } from '../application/history';
+} from '../../application/chat/contracts';
+import type { AgentHistoryStore } from '../../application/history/contracts';
 
 type HistoryDb = Pick<Database, 'workAgentEvent' | 'run'>;
 

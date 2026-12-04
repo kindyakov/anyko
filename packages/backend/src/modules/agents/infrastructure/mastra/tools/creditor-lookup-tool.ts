@@ -5,10 +5,9 @@ import {
   sameObligation,
 } from '@anyko/document-values/obligations';
 
-import type { WorkReadContext } from '..';
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
-import type { Candidate } from '../../../profiles/candidate';
-import type { FieldRow } from '../../../profiles/field-values';
+import type { WorkReadContext } from '#backend/modules/agents/index';
+import type { Candidate } from '#backend/profiles/candidate';
+import type { FieldRow } from '#backend/profiles/field-values';
 
 import {
   type CreditorLookup,
@@ -18,7 +17,7 @@ import {
   creditorRegistryQuery,
   findCreditor,
   inlineCreditorLegalForm,
-} from './creditor-registry';
+} from '../../registries/creditor-registry';
 
 export function createCreditorLookup(
   input: Pick<WorkReadContext, 'fields' | 'assertCurrent' | 'traceTool'> & {
@@ -214,7 +213,7 @@ export async function reviewCreditorCandidates(
   hasValidEvidence: (candidate: Candidate) => Promise<boolean>,
 ) {
   const resolve = lookup.resolve;
-  const { candidateSchema } = input.factPolicy ?? bflFactPolicy;
+  const { candidateSchema } = input.factPolicy;
   const candidates: Candidate[] = [];
   let unavailable = false;
   if (!resolve) return { candidates, unavailable };

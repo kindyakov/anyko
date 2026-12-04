@@ -1,4 +1,5 @@
-import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
+import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';
+
 import { DocumentError } from '../errors';
 import type { DocumentUploadInput, InternalUploadInput } from '../index';
 

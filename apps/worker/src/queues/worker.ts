@@ -79,6 +79,7 @@ export async function startJobWorker(
         );
         if (!definition || definition.queue !== name)
           throw new UnrecoverableError('UNKNOWN_JOB');
+        const deadline = Date.now() + definition.timeoutMs;
         const signal = AbortSignal.any([
           controller.signal,
           AbortSignal.timeout(definition.timeoutMs),
@@ -113,7 +114,7 @@ export async function startJobWorker(
           }
           const scope = await runtime.registry.scope(envelope, definition.name);
           if (!scope) throw new UnrecoverableError('STALE_JOB_EXECUTION');
-          await definition.execute(scope, envelope.payload, signal);
+          await definition.execute(scope, envelope.payload, signal, deadline);
         }
       },
       { connection, prefix, concurrency: 1 },

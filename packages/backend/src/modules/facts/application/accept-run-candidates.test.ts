@@ -10,7 +10,6 @@ import {
   markSelectedCandidates,
   type WorkFacts,
 } from '..';
-import { openTransaction } from '../../../platform/transactions';
 import { createFactsModule } from '../module';
 
 const ref = {
@@ -655,7 +654,7 @@ test('only a partial stage keeps an unproposed field from the run', async () => 
   const saved = await partial.saved();
   expect(saved.values.firstName).toBe('Мария');
   expect(saved.values.personName).toBe('Анна');
-  expect(saved.values.documentNumber).toBeNull();
+  expect(saved.values.documentNumber).toBe('42');
 
   const complete = runFacts(initial);
   expect(
@@ -670,7 +669,30 @@ test('only a partial stage keeps an unproposed field from the run', async () => 
     missingFields: ['firstName', 'lastName'],
     discrepancyFields: [],
   });
-  expect((await complete.saved()).values.firstName).toBeNull();
+  const completed = await complete.saved();
+  expect(completed.values.firstName).toBeNull();
+  expect(completed.values.documentNumber).toBe('42');
+});
+
+test('only accepts new proposals for the selected package fields', async () => {
+  const initial = emptyFacts();
+  initial.values.documentNumber = '42';
+  const facts = runFacts(initial);
+  const accepted = textCandidate('personName', 'Анна');
+  const result = await facts.accept({
+    fields: ['personName'],
+    confirmed: false,
+    candidates: [accepted, textCandidate('documentNumber', '11')],
+    contextCandidates: [textCandidate('documentNumber', '22')],
+  });
+
+  const saved = await facts.saved();
+  expect(saved.values.personName).toBe('Анна');
+  expect(saved.values.documentNumber).toBe('42');
+  expect(saved.candidates).toEqual([accepted]);
+  expect(result.proposalOutcomes).toEqual([
+    { stage: 'extraction', candidate: accepted, status: 'applied' },
+  ]);
 });
 
 test('history credits the applied document proposal separately from matching proposals', async () => {
@@ -704,7 +726,7 @@ test.each(['previous', 'context'] as const)(
   async (source) => {
     const initial = emptyFacts();
     initial.values.firstName = 'Мария';
-    const optional = textCandidate('documentNumber', '42');
+    const optional = textCandidate('firstName', 'Мария');
     if (source === 'previous') initial.candidates = [optional];
     const facts = runFacts(initial);
     const candidates = Array.from({ length: 500 }, (_, index) =>
@@ -1256,3 +1278,5 @@ test('accepts a credit certificate with adjacent contract number and date fields
     await accept([[sharedLines, numberLine, dateLine].join('\n')]),
   ).toEqual([row]);
 });
+
+import { openTransaction } from '#backend/platform/transactions/index';

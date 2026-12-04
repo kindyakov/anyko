@@ -1,6 +1,7 @@
+import { brandGenerationId, type WorkId } from '#backend/platform/ids';
+import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';
+
 import type { FieldValues, GenerationStore, GenerationTemplate } from '..';
-import { brandGenerationId, type WorkId } from '../../../platform/ids';
-import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
 
 // Запись результата с файлами по шаблонам пакета. Внутри транзакции запуска (вызывает сценарий).
 export const createGeneration =

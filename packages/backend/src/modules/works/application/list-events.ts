@@ -1,6 +1,7 @@
+import type { WorkId } from '#backend/platform/ids';
+import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';
+
 import { WorkError, type WorkStore } from '..';
-import type { WorkId } from '../../../platform/ids';
-import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
 
 // События работы после курсора. Курсор — неотрицательное целое из цифр, иначе вход неверен.
 export const listEvents =

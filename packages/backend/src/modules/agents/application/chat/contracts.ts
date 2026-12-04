@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-import { workFieldKeySchema as fieldKeySchema } from '../../../profiles/candidate';
-import { fieldValueSchema } from '../../../profiles/field-values';
+import { workFieldKeySchema as fieldKeySchema } from '#backend/profiles/candidate';
+import { fieldValueSchema } from '#backend/profiles/field-values';
 
-import type { ChatProgress } from './chat-progress';
+import type { ChatProgress } from './progress';
 
 export const fieldWriteTool = 'set-work-field';
 export const fieldWriteSchema = z.strictObject({

@@ -4,13 +4,12 @@ import { z } from 'zod';
 
 import { createModelGateway, LlmError, llmError } from '@anyko/llm';
 
-import type { DocumentAgents } from '..';
-import type { AgentPolicy } from '../../../profiles/agent-policy';
-import { checklistSuggestionSchema } from '../application/checklist';
+import { checklistSuggestionSchema } from '#backend/modules/agents/application/analysis/checklist-suggestion';
+import type { DocumentAgents } from '#backend/modules/agents/index';
 
-import { createWorkContextBudget } from './context-budget';
-import { generateModelJson } from './model-json';
-import { createWorkSourceTools } from './work-read-tools';
+import { createWorkContextBudget } from '../model/context-budget';
+import { streamWorkModelJson } from '../model/stream-work-model-json';
+import { createWorkSourceTools } from '../tools/work-read-tools';
 
 const responseSchema = z.strictObject({
   checkedDocumentIds: z.array(z.uuid()),
@@ -19,14 +18,13 @@ const responseSchema = z.strictObject({
 
 export function createChecklistAgent(options: {
   mastra: Mastra;
-  agentPolicy: AgentPolicy;
   gateway: ReturnType<typeof createModelGateway>;
   streamIdleTimeoutMs: number;
   maxModelCalls: number;
   maxReads: number | undefined;
 }): DocumentAgents['checkChecklist'] {
   return async (input) => {
-    const policy = input.agentPolicy ?? options.agentPolicy;
+    const policy = input.agentPolicy;
     const { signal } = input;
     const trace = options.gateway.trace(
       input.trace,
@@ -90,52 +88,22 @@ export function createChecklistAgent(options: {
         requirements: input.requirements,
         documents,
       });
-      let replay: Parameters<Agent['stream']>[0] | undefined;
-      const result = await generateModelJson(
-        async () => {
-          const stream = await agent.stream(replay ?? prompt, {
-            abortSignal: signal,
-            maxSteps: replay ? 1 : options.maxModelCalls,
-            prepareStep: async ({ stepNumber }) => {
-              await input.assertCurrent();
-              if (
-                replay ||
-                stepNumber === options.maxModelCalls - 1 ||
-                readLimitReached()
-              )
-                return { toolChoice: 'none', activeTools: [] };
+      const result = await streamWorkModelJson(agent, prompt, {
+        signal,
+        budget,
+        maxModelCalls: options.maxModelCalls,
+        assertCurrent: () => input.assertCurrent(),
+        readLimitReached,
+        providerOptions: {
+          [input.connection.id]: {
+            strictJsonSchema: true,
+            reasoning: {
+              effort: input.enableReasoning ? 'medium' : 'none',
             },
-            providerOptions: {
-              [input.connection.id]: {
-                strictJsonSchema: true,
-                reasoning: {
-                  effort: input.enableReasoning ? 'medium' : 'none',
-                },
-              },
-            },
-            modelSettings: {
-              maxOutputTokens: budget.maxOutputTokens,
-              maxRetries: 1,
-            },
-            structuredOutput: { schema: responseSchema, errorStrategy: 'warn' },
-          });
-          const output = await stream.getFullOutput();
-          budget.assertFits();
-          return output;
-        },
-        {
-          canRetry(first) {
-            if (first.steps.length >= options.maxModelCalls) return false;
-            const messages = first.messages.filter(
-              ({ role }) => role !== 'system',
-            );
-            if (messages.at(-1)?.role === 'assistant') messages.pop();
-            if (!messages.some(({ role }) => role === 'user')) return false;
-            replay = messages;
-            return true;
           },
         },
-      );
+        responseSchema,
+      });
       const output = responseSchema.parse(result.value);
       const checkedIds = new Set(output.checkedDocumentIds);
       if (

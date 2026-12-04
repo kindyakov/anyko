@@ -87,7 +87,7 @@ export function createWorkGenerationRun(deps: WorkDependencies) {
           source,
           templateData(record.values, template.version, template.placeholders, {
             fields: pack.fields,
-            factPolicy: deps.processingProfile(pack.version)?.factPolicy,
+            factPolicy: deps.processingProfile(pack.version).factPolicy,
             referenceDate: record.createdAt.toISOString().slice(0, 10),
           }),
           {

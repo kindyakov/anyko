@@ -1,7 +1,11 @@
 import type { Database } from '@anyko/database';
 
+import {
+  transactionHandle,
+  type Tx,
+} from '#backend/platform/transactions/index';
+
 import type { WorkDeletionStore } from '..';
-import { transactionHandle, type Tx } from '../../../platform/transactions';
 
 export async function lockLiveWorkForResponse(
   tx: Tx,

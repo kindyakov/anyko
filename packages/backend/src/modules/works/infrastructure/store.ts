@@ -1,8 +1,12 @@
 import type { Database } from '@anyko/database';
 
+import {
+  transactionHandle,
+  type Tx,
+} from '#backend/platform/transactions/index';
+
 import { WorkError, workSummarySchema } from '..';
 import type { WorkStore } from '..';
-import { transactionHandle, type Tx } from '../../../platform/transactions';
 
 import { createChecklistStore } from './checklist-store';
 import { createWorkDeletionStore } from './deletion-store';

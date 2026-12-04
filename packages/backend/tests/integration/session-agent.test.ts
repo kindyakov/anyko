@@ -21,8 +21,11 @@ import {
 } from '../../src/modules/templates';
 import { bflAgentPolicy } from '../../src/profiles/bfl/agent-policy';
 import { automaticValue } from '../../src/profiles/bfl/evidence/automatic-value';
+import { bflFactPolicy } from '../../src/profiles/bfl/fact-policy';
 import { fieldDefinitions } from '../../src/profiles/bfl/fields';
 import { completionStream } from '../support/completion-stream';
+
+const bflPolicies = { agentPolicy: bflAgentPolicy, factPolicy: bflFactPolicy };
 
 test('real extraction preserves candidates with valid citations when other fields or citations are invalid', async () => {
   const databaseUrl = z
@@ -65,7 +68,6 @@ test('real extraction preserves candidates with valid citations when other field
   ];
   const rejections: { field: string; count: number }[] = [];
   const agents = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool,
     traceDirectory,
     fetch: Object.assign(
@@ -106,6 +108,7 @@ test('real extraction preserves candidates with valid citations when other field
     const threadId = crypto.randomUUID();
     threads.push(threadId);
     return agents.extract({
+      ...bflPolicies,
       connection: {
         id: 'fixture',
         baseURL: 'https://fixture.invalid/v1',
@@ -356,7 +359,6 @@ test('extraction uses the published maximum, repairs wrapped JSON and never retr
   };
   const malformed = { content: '{"candidates":[', finish: 'stop' as const };
   const agents = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       async (request: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -431,6 +433,7 @@ test('extraction uses the published maximum, repairs wrapped JSON and never retr
     const threadId = crypto.randomUUID();
     threads.push(threadId);
     return agents.extract({
+      ...bflPolicies,
       connection: {
         id: 'routerai',
         baseURL: 'https://routerai.ru/api/v1',
@@ -533,7 +536,6 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
     valid = true,
     checks = 0;
   const agents = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -620,6 +622,7 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
     const threadId = crypto.randomUUID();
     threads.push(threadId);
     return agents.reconcile({
+      ...bflPolicies,
       connection: {
         id: 'routerai',
         baseURL: 'https://routerai.ru/api/v1',
@@ -760,7 +763,6 @@ test.each([131072, null])(
       z.url().parse(process.env.TEST_DATABASE_URL),
     );
     const agents = createDocumentAgents({
-      agentPolicy: bflAgentPolicy,
       pool,
       fetch: Object.assign(
         async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -796,6 +798,7 @@ test.each([131072, null])(
       const streamed: string[] = [];
       const result = await agents
         .chat({
+          ...bflPolicies,
           connection: {
             id: 'fixture',
             baseURL: 'https://fixture.invalid/v1',
@@ -846,7 +849,6 @@ test('provider failures do not leak document or provider bodies through SDK cons
     },
   );
   const agents = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       () =>
@@ -864,6 +866,7 @@ test('provider failures do not leak document or provider bodies through SDK cons
     for (let attempt = 0; attempt < 2; attempt++) {
       const result = await agents
         .reconcile({
+          ...bflPolicies,
           connection: {
             id: 'fixture',
             baseURL: 'https://fixture.invalid/v1',
@@ -972,7 +975,6 @@ test('Mastra compacts a long tool history and continues from the accepted contex
     function: { name, arguments: JSON.stringify(args) },
   });
   const agents = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -1072,6 +1074,7 @@ test('Mastra compacts a long tool history and continues from the accepted contex
     ),
   });
   const input = {
+    ...bflPolicies,
     connection: {
       id: 'routerai',
       baseURL: 'https://routerai.ru/api/v1',
@@ -1298,7 +1301,6 @@ test('reconciliation finalizes with cited candidates after a parallel batch exha
   const failedTools: (string | undefined)[] = [];
   const readSource = spyOn({ read: () => Promise.resolve(quote) }, 'read');
   const agents = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool,
     fetch: Object.assign(
       async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -1364,6 +1366,7 @@ test('reconciliation finalizes with cited candidates after a parallel batch exha
   try {
     await agents.ready();
     const result = await agents.reconcile({
+      ...bflPolicies,
       connection: {
         id: 'fixture',
         baseURL: 'https://fixture.invalid/v1',
@@ -1426,7 +1429,6 @@ test('court lookup uses only the territory and sends verified address alternativ
   const traced: string[] = [];
   let generation = 0;
   const agents = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool,
     fetchCourtPage: (url) => {
       requested.push(url);
@@ -1519,6 +1521,7 @@ test('court lookup uses only the territory and sends verified address alternativ
   try {
     await agents.ready();
     const result = await agents.reconcile({
+      ...bflPolicies,
       connection: {
         id: 'fixture',
         baseURL: 'https://fixture.invalid/v1',
@@ -1712,7 +1715,6 @@ test('official creditor details stay a proposal until selecting them for the lin
   let chatResponses = 0;
   let unavailable = false;
   const agents = createDocumentAgents({
-    agentPolicy: bflAgentPolicy,
     pool,
     fetchCreditorPage: (url, init) => {
       registryUrls.push(url);
@@ -1797,6 +1799,7 @@ test('official creditor details stay a proposal until selecting them for the lin
   const pack = requirePackage('bfl-bankruptcy-v7');
   const reconcile = () =>
     agents.reconcile({
+      ...bflPolicies,
       connection: {
         id: 'fixture',
         baseURL: 'https://fixture.invalid/v1',
@@ -1894,6 +1897,7 @@ test('official creditor details stay a proposal until selecting them for the lin
     chatMode = true;
     const chat = (documentIds: string[]) =>
       agents.chat({
+        ...bflPolicies,
         connection: {
           id: 'fixture',
           baseURL: 'https://fixture.invalid/v1',

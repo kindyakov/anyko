@@ -1,7 +1,8 @@
+import type { WorkId } from '#backend/platform/ids';
+import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';
+import { bflFactPolicy } from '#backend/profiles/bfl/fact-policy';
+
 import type { FactsStore, FieldValues } from '..';
-import type { WorkId } from '../../../platform/ids';
-import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 import { createFactRules } from '../domain/values';
 
 // Ручная правка значений: поля, изменённые юристом, помечаются как ручные (правила в editFacts).

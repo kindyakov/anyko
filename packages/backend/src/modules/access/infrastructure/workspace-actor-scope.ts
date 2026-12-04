@@ -1,7 +1,11 @@
 import type { Database } from '@anyko/database';
 
-import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
-import { transactionHandle, type Tx } from '../../../platform/transactions';
+import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';
+import {
+  transactionHandle,
+  type Tx,
+} from '#backend/platform/transactions/index';
+
 import { rightsForRole } from '../domain/roles';
 import { issueScope } from '../domain/scope';
 

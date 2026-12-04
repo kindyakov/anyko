@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { agentSessionContextSchema } from '../schemas';
+import { agentSessionContextSchema } from './schemas';
 
 test('persisted context rejects incompatible prompt and shape versions', () => {
   expect(

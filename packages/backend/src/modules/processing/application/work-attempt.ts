@@ -1,5 +1,5 @@
-import type { Clock } from '../../../platform/clock';
-import type { Tx, UnitOfWork } from '../../../platform/transactions';
+import type { Clock } from '#backend/platform/clock';
+import type { Tx, UnitOfWork } from '#backend/platform/transactions/index';
 
 import { claimRunAttempt, type RunAttempt } from './run-attempt';
 import type {
@@ -20,7 +20,10 @@ export interface WorkAttempt extends RunAttempt<
   WorkRunOutcome
 > {
   assertCurrent(): Promise<void>;
-  analysisCheckpoint(): Promise<StepOutput | null>;
+  stepOutput(
+    stage: WorkStepInput['stage'],
+    documentId?: string,
+  ): Promise<unknown>;
   cached(
     documentId: string,
     stage: 'vision' | 'extraction',
@@ -63,7 +66,8 @@ export function claimWorkAttempt(deps: {
       },
       cached: (documentId, stage, sourceDigest) =>
         deps.store.cached(claim.snapshot, documentId, stage, sourceDigest),
-      analysisCheckpoint: () => deps.store.analysisCheckpoint(claim.snapshot),
+      stepOutput: (stage, documentId) =>
+        deps.store.stepOutput(claim.snapshot, stage, documentId),
       step: (input) => deps.store.step(claim, input),
       write: (apply, signal) =>
         deps.uow.run(async (tx) => {

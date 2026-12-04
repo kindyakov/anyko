@@ -1,8 +1,8 @@
-import type { Tx } from '../../platform/transactions';
+import type { Tx } from '#backend/platform/transactions/index';
 
-import type { AgentSessionStore } from './application/session';
+import type { AgentSessionStore } from './application/session/port';
 
-import type { AgentsModule, AgentsPorts, DocumentAgents } from './index';
+import type { AgentsModule, AgentsPorts, DocumentAgents } from './';
 
 export interface AgentsDeps {
   store: AgentSessionStore;

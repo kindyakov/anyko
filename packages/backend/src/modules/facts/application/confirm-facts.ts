@@ -1,18 +1,22 @@
+import type { WorkId } from '#backend/platform/ids';
+import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';
+import { bflFactPolicy } from '#backend/profiles/bfl/fact-policy';
+
 import type { FactsStore } from '..';
-import type { WorkId } from '../../../platform/ids';
-import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 import { createFactRules } from '../domain/values';
 
-// Подтверждение всех сведений: выполняется сценарием правки после проверки ревизии.
+// Подтверждение полей пакета выполняется после проверки ревизии работы.
 export const confirmValues =
   (deps: { store: FactsStore }) =>
-  async (scope: WorkspaceScope, input: { workId: WorkId }) => {
+  async (
+    scope: WorkspaceScope,
+    input: { workId: WorkId; fields: readonly string[] },
+  ) => {
     scope.require('works.edit');
     const policy =
       (await deps.store.policy?.(scope.workspaceId, input.workId)) ??
       bflFactPolicy;
-    const { confirmFacts } = createFactRules(policy);
+    const { confirmFacts } = createFactRules(policy, new Set(input.fields));
     await deps.store.save(
       scope.workspaceId,
       input.workId,

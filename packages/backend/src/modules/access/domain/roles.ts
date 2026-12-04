@@ -1,4 +1,4 @@
-import { type Right, rightCatalog } from '../../../platform/scope';
+import { type Right, rightCatalog } from '#backend/platform/scope/index';
 
 // Owner получает все права, member — права за вычетом действий владельца.
 const ownerOnlyRights: readonly Right[] = [

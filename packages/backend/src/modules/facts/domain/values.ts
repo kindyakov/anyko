@@ -7,23 +7,26 @@ import {
 } from '@anyko/document-values/obligations';
 import { comparableText } from '@anyko/document-values/text-value';
 
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
-import type { FieldValues } from '../../../profiles/bfl/fields';
+import { bflFactPolicy } from '#backend/profiles/bfl/fact-policy';
+import type { FieldValues } from '#backend/profiles/bfl/fields';
 import type {
   FactPolicy,
   FactSourceText,
   SourceChecks,
-} from '../../../profiles/fact-policy';
-import type { FieldRow, FieldValue } from '../../../profiles/field-values';
+} from '#backend/profiles/fact-policy';
+import type { FieldRow, FieldValue } from '#backend/profiles/field-values';
+
 import type { WorkFacts } from '../schemas';
 
 type Candidate = WorkFacts['candidates'][number];
 export type FactEvidence = Candidate['evidence'][number];
 
-export function createFactRules(policy: FactPolicy) {
+export function createFactRules(
+  policy: FactPolicy,
+  fieldKeys?: ReadonlySet<string>,
+) {
   const {
     emptyFieldValues,
-    fieldDefinitions,
     fieldIdentity,
     isCalendarDateField,
     isRublesColumn,
@@ -40,6 +43,9 @@ export function createFactRules(policy: FactPolicy) {
     usesBankObligations,
     isKnownObligationType,
   } = policy;
+  const fieldDefinitions = fieldKeys
+    ? policy.fieldDefinitions.filter(({ key }) => fieldKeys.has(key))
+    : policy.fieldDefinitions;
   function emptyFacts(): WorkFacts {
     return {
       version: 1,

@@ -1,8 +1,9 @@
 import { ZodError } from 'zod';
 
-import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
-import type { FieldKey } from '../../../profiles/bfl/fields';
-import type { FactPolicy, FactSourceText } from '../../../profiles/fact-policy';
+import { bflFactPolicy } from '#backend/profiles/bfl/fact-policy';
+import type { FieldKey } from '#backend/profiles/bfl/fields';
+import type { FactPolicy, FactSourceText } from '#backend/profiles/fact-policy';
+
 import { combineCandidates } from '../domain/candidates';
 import { createFactRules } from '../domain/values';
 import type { WorkFacts } from '../schemas';
@@ -33,12 +34,13 @@ export function projectRunFacts(
     factPolicy = bflFactPolicy,
   }: RunProposals,
 ) {
-  if (excludedFields?.size) {
-    candidates = candidates.filter(({ field }) => !excludedFields.has(field));
-    contextCandidates = contextCandidates?.filter(
-      ({ field }) => !excludedFields.has(field),
-    );
-  }
+  const allowedFields = new Set(
+    fields.filter((field) => !excludedFields?.has(field)),
+  );
+  candidates = candidates.filter(({ field }) => allowedFields.has(field));
+  contextCandidates = contextCandidates?.filter(({ field }) =>
+    allowedFields.has(field),
+  );
   let selected = preserveExisting
     ? existing.candidates
     : combineCandidates(factPolicy, candidates);
@@ -66,7 +68,7 @@ export function projectRunFacts(
   const sourceChecks = sourceTexts?.length
     ? factPolicy.debtSourceChecks(sourceTexts)
     : undefined;
-  const next = createFactRules(factPolicy).mergeCandidates(
+  const next = createFactRules(factPolicy, allowedFields).mergeCandidates(
     existing,
     selected,
     confirmed,
@@ -78,7 +80,7 @@ export function projectRunFacts(
   );
   if (!contextAccepted) {
     // Необязательная стадия не стирает известные значения без новых кандидатов.
-    for (const field of fields) {
+    for (const field of allowedFields) {
       const saved = existing.values[field] ?? null;
       const stale =
         factPolicy.usesBankObligations(field, [saved]) &&

@@ -12,7 +12,6 @@ import {
   brandFileId,
   brandGenerationId,
 } from '../../../packages/backend/src/platform/ids';
-import { bflAgentPolicy } from '../../../packages/backend/src/profiles/bfl/agent-policy';
 import { createBackend } from '../../../packages/backend/src/runtime';
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
@@ -33,6 +32,16 @@ const requestSchema = z.object({
 
 test.each([
   { scenario: 'generates three DOCX', exhaustedStep: null },
+  {
+    scenario: 'does not accept a quote from a source the verifier did not read',
+    exhaustedStep: null,
+    fieldReviewMode: 'no-source',
+  },
+  {
+    scenario: 'keeps draft values when filled field review fails',
+    exhaustedStep: null,
+    fieldReviewMode: 'failed',
+  },
   {
     scenario: 'retains its first draft at the model call limit',
     exhaustedStep: 'identity',
@@ -56,7 +65,7 @@ test.each([
   },
 ])(
   'stepwise analysis $scenario',
-  async ({ exhaustedStep }) => {
+  async ({ exhaustedStep, fieldReviewMode }) => {
     const completionLimit = exhaustedStep === 'review-completion';
     const incompleteReview =
       exhaustedStep === 'review-coverage' || completionLimit;
@@ -80,6 +89,7 @@ test.each([
     const scope = memberScope(workspaceId, 'fixture');
     const quote = 'Должник: Примеров Матвей Лабораториевич.';
     const otherQuote = 'Податель заявления: Примеров Матвей Лабораторович.';
+    const debtorDiscrepancyQuote = 'Отчество должника: Лабораторович.';
     const missingQuote = 'Должник, Примеров Матвей Лабораториевич.';
     const territory = 'Московская область';
     const court = 'Арбитражный суд Московской области';
@@ -90,6 +100,7 @@ test.each([
     const document = [
       quote,
       otherQuote,
+      debtorDiscrepancyQuote,
       addresses,
       cash,
       regionQuote,
@@ -110,13 +121,13 @@ test.each([
     let stoppedBeforeReasons = false;
     let documentId: string | undefined;
     let exhaustedStepCalls = 0;
+    let fieldReviewCalls = 0;
     const call = (name: string, args: object) => ({
       id: crypto.randomUUID(),
       type: 'function',
       function: { name, arguments: JSON.stringify(args) },
     });
     const agents = createDocumentAgents({
-      agentPolicy: bflAgentPolicy,
       pool,
       analysisMaxModelCalls:
         limitedStep && limitedStep !== 'consistency'
@@ -166,6 +177,105 @@ test.each([
           );
           const latest = userMessages[0];
           const message: unknown = JSON.parse(String(latest?.content));
+          const fieldReview = z
+            .object({
+              event: z.literal('filled-fields.review'),
+              fields: z.array(z.object({ key: z.string() })),
+              documents: z.array(z.object({ id: z.uuid() })),
+            })
+            .safeParse(message);
+          if (fieldReview.success) {
+            const reviewFields = fieldReview.data.fields.map(({ key }) => key);
+            expect(reviewFields).toContain('middleName');
+            expect(reviewFields).not.toContain('courtName');
+            const tools = body.tools?.map(({ function: fn }) => fn.name);
+            expect(tools).toContain('readField');
+            expect(tools).not.toContain('proposeFacts');
+            const source = fieldReview.data.documents[0]?.id;
+            if (!source) throw new Error('EXPECTED_PILOT_SOURCE');
+            const latestTool = body.messages
+              .filter(({ role }) => role === 'tool')
+              .at(-1);
+            const action = fieldReviewCalls++;
+            if (action === 1)
+              expect(String(latestTool?.content)).toContain('Лабораториевич');
+            const toolCall =
+              fieldReviewMode === 'failed' ||
+              (fieldReviewMode === 'no-source' && action === 2)
+                ? undefined
+                : [
+                    call('readField', { field: 'middleName', offset: 0 }),
+                    call('readField', { field: 'firstName', offset: 0 }),
+                    call('readSource', {
+                      documentId: source,
+                      imagePath: null,
+                      offset: 0,
+                    }),
+                  ][action];
+            return completionStream({
+              id: 'filled-field-review-fixture',
+              object: 'chat.completion',
+              created: 1,
+              model: 'fixture',
+              choices: [
+                {
+                  index: 0,
+                  message: toolCall
+                    ? {
+                        role: 'assistant',
+                        content: null,
+                        tool_calls: [toolCall],
+                      }
+                    : {
+                        role: 'assistant',
+                        content: JSON.stringify({
+                          checks: [
+                            {
+                              field: 'middleName',
+                              status: 'mismatch',
+                              explanation:
+                                'В приложении указано другое отчество.',
+                              evidence: [
+                                {
+                                  documentId: source,
+                                  imagePath: null,
+                                  quote: debtorDiscrepancyQuote,
+                                },
+                              ],
+                            },
+                            {
+                              field: 'firstName',
+                              status: 'mismatch',
+                              explanation: 'Цитата отсутствует в источнике.',
+                              evidence: [
+                                {
+                                  documentId: source,
+                                  imagePath: null,
+                                  quote: missingQuote,
+                                },
+                              ],
+                            },
+                            {
+                              field: 'lastName',
+                              status: 'matches',
+                              explanation: 'Фамилия совпала.',
+                              evidence: [
+                                { documentId: source, imagePath: null, quote },
+                              ],
+                            },
+                          ],
+                        }),
+                      },
+                  finish_reason:
+                    fieldReviewMode === 'failed'
+                      ? 'length'
+                      : toolCall
+                        ? 'tool_calls'
+                        : 'stop',
+                },
+              ],
+            });
+          }
           const checklist = z
             .object({
               requirements: z.array(z.object({ key: z.string() })),
@@ -688,6 +798,7 @@ test.each([
       );
       expect(observedQuoteRejection).toBe(true);
       if (limitedStep) {
+        expect(fieldReviewCalls).toBe(0);
         const reviewReadLimit = exhaustedStep === 'consistency';
         const firstStep = exhaustedStep === 'identity';
         const errorCode = completionLimit
@@ -778,7 +889,9 @@ test.each([
         expect(draft.facts.values.region).toBeNull();
         return;
       }
-      expect(draft.runs[0]?.status).toBe('succeeded');
+      expect(draft.runs[0]?.status).toBe(
+        fieldReviewMode === 'failed' ? 'partial' : 'succeeded',
+      );
       expect(steps).toEqual([
         'identity',
         'registration',
@@ -822,8 +935,55 @@ test.each([
         100,
       );
       const accepted = history.items.find(
-        ({ kind, status }) => kind === 'decision' && status === 'accepted',
+        ({ kind, status, stage }) =>
+          kind === 'decision' &&
+          status === 'accepted' &&
+          stage === 'reconciliation',
       );
+      const reviewed = history.items.find(
+        ({ kind, stage }) =>
+          kind === 'decision' && stage === 'filled-field-review',
+      );
+      const reviewUsage = history.steps.find(
+        ({ stage }) => stage === 'filled-field-review',
+      );
+      expect(reviewUsage?.usage.calls).toBe(fieldReviewCalls);
+      if (fieldReviewMode === 'failed') {
+        expect(fieldReviewCalls).toBe(1);
+        expect(reviewed).toMatchObject({
+          status: 'rejected',
+          errorCode: 'LLM_COMPLETION_LIMIT',
+          output: null,
+        });
+      } else {
+        expect(fieldReviewCalls).toBe(fieldReviewMode === 'no-source' ? 3 : 4);
+        expect(reviewed?.status).toBe('accepted');
+        const report = JSON.parse(reviewed?.output ?? '{}') as unknown;
+        if (fieldReviewMode === 'no-source') {
+          expect(report).toMatchObject({
+            checked: 0,
+            findings: [],
+            unverified: expect.arrayContaining([
+              expect.objectContaining({ field: 'middleName' }),
+            ]) as unknown,
+          });
+        } else {
+          expect(report).toMatchObject({
+            checked: 1,
+            findings: [
+              {
+                field: 'middleName',
+                reviewedValue: 'Лабораториевич',
+                evidence: [{ documentId, quote: debtorDiscrepancyQuote }],
+              },
+            ],
+            unverified: expect.arrayContaining([
+              expect.objectContaining({ field: 'firstName' }),
+              expect.objectContaining({ field: 'lastName' }),
+            ]) as unknown,
+          });
+        }
+      }
       expect(JSON.parse(accepted?.output ?? '{}')).toMatchObject({
         steps: steps.map((key) => ({ key })),
         discrepancies: [

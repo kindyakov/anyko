@@ -1,7 +1,8 @@
 import type { Database } from '@anyko/database';
 
-import { type Clock, systemClock } from '../../../platform/clock';
-import { transactionHandle } from '../../../platform/transactions';
+import { type Clock, systemClock } from '#backend/platform/clock';
+import { transactionHandle } from '#backend/platform/transactions/index';
+
 import { documentOcrPolicy } from '../application/document-attempt';
 import type {
   DocumentArtifacts,

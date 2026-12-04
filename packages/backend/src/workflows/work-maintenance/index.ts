@@ -32,20 +32,22 @@ export function createWorkCleanup(
       if (await deps.storage.exists(key))
         throw new Error('WORK_ARTIFACT_DELETE_FAILED');
     }
-    for (const thread of await deps.processing.internal.threads(
+    const threadIds = await deps.agents.internal.threads.list(
       workspaceId,
       workId,
-    )) {
+    );
+    for (const thread of threadIds) {
       signal.throwIfAborted();
       await deps.agents.model.eraseThread(thread);
     }
     signal.throwIfAborted();
     await deps.uow.run(async (tx) => {
-      await deps.agents.in(tx).internal.erase(workspaceId, workId);
+      const agents = deps.agents.in(tx).internal;
+      await agents.erase(workspaceId, workId);
       await deps.facts.in(tx).internal.erase(workspaceId, workId);
       await deps.generation.in(tx).internal.erase(workspaceId, workId);
       await deps.processing.in(tx).internal.erase(workspaceId, workId);
-      await deps.processing.in(tx).internal.eraseThreads(workspaceId, workId);
+      await agents.threads.erase(workspaceId, threadIds);
       const works = deps.works.in(tx).internal;
       await works.detachDeleted(workspaceId, workId);
       if (deletingWork) {
