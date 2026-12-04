@@ -1,13 +1,16 @@
 import { z } from 'zod';
 
 import { documentImageLimit } from '../../../platform/document-output';
-import { fieldKeySchema } from '../../../profiles/bfl/fields';
+import { workAnalysisSchemas } from '../../../profiles/analysis-discrepancy';
 import {
+  storedCandidateSchema,
+  workFieldKeySchema as fieldKeySchema,
+} from '../../../profiles/candidate';
+const {
   analysisDiscrepancySchema,
   analysisMissingFieldSchema,
   analysisProposalFeedbackSchema,
-  candidateSchema,
-} from '../../../profiles/bfl/schemas';
+} = workAnalysisSchemas;
 
 const workStepSchema = z.object({
   id: z.uuid(),
@@ -79,7 +82,7 @@ const analysisCheckpointSchema = z.strictObject({
       }),
     )
     .max(500),
-  pendingCandidates: z.array(candidateSchema).max(500),
+  pendingCandidates: z.array(storedCandidateSchema).max(500),
   discrepancies: z.array(analysisDiscrepancySchema).max(100),
   reviewReasons: z.array(analysisMissingFieldSchema).max(100).optional(),
   reviewModelCalls: z.number().int().nonnegative().optional(),
@@ -115,7 +118,7 @@ export const stepOutputSchema = z
         }),
       )
       .max(documentImageLimit),
-    candidates: z.array(candidateSchema).max(500),
+    candidates: z.array(storedCandidateSchema).max(500),
     analysisCheckpoint: analysisCheckpointSchema.optional(),
   })
   .strict();

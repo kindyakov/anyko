@@ -21,6 +21,7 @@ import {
   deleteCatalogDocument,
   readDeletionImpact,
 } from '../../workflows/catalog-document-deletion';
+import { resolveFactPolicy } from '../processing-profiles';
 import { redactDeletedDocumentResponses } from '../works/idempotency';
 
 type DeletionRead = Pick<
@@ -95,8 +96,8 @@ export function requestCatalogDeletion(
     eraseSteps: (workspaceId, documentId, workIds) =>
       processing.eraseSteps(workspaceId, documentId, workIds),
     facts: createFactsModule({
-      store: createFactsStore(tx),
-      storeFor: factsStoreFor,
+      store: createFactsStore(tx, resolveFactPolicy),
+      storeFor: (handle) => factsStoreFor(handle, resolveFactPolicy),
     }).internal,
     works: createWorkStore(tx),
     eraseSession: (workspaceId, workId) => sessions.erase(workspaceId, workId),

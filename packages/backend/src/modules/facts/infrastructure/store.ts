@@ -1,19 +1,37 @@
 import type { Database } from '@anyko/database';
 
-import { emptyFacts, type FactsStore } from '..';
+import { createFactRules, type FactsStore } from '..';
 import { transactionHandle, type Tx } from '../../../platform/transactions';
-import { factsSchema } from '../schemas';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
+import type { FactPolicy } from '../../../profiles/fact-policy';
 
-export function createFactsStore(db: Pick<Database, 'workFacts'>): FactsStore {
+export function createFactsStore(
+  db: Pick<Database, 'workFacts' | 'work'>,
+  resolve: (version: string) => FactPolicy = () => bflFactPolicy,
+): FactsStore {
+  const policy = async (workspaceId: string, workId: string) => {
+    const work = await db.work.findFirst({
+      where: { id: workId, workspaceId },
+      select: { packageVersion: true },
+    });
+    return work ? resolve(work.packageVersion) : bflFactPolicy;
+  };
   return {
-    async get(workspaceId, workId) {
+    policy,
+    async get(workspaceId, workId, factPolicy) {
       const row = await db.workFacts.findFirst({
         where: { workspaceId, workId },
       });
-      return row ? factsSchema.parse(row.payload) : emptyFacts();
+      const rules = factPolicy ?? (await policy(workspaceId, workId));
+      return row
+        ? rules.factsSchema.parse(row.payload)
+        : createFactRules(rules).emptyFacts();
     },
-    async save(workspaceId, workId, facts) {
-      const payload = factsSchema.parse(facts);
+    async save(workspaceId, workId, facts, factPolicy) {
+      const rules = factPolicy ?? (await policy(workspaceId, workId));
+      const payload = {
+        ...rules.factsSchema.parse(facts),
+      };
       await db.workFacts.upsert({
         where: { workId },
         create: { workspaceId, workId, payload },
@@ -27,6 +45,12 @@ export function createFactsStore(db: Pick<Database, 'workFacts'>): FactsStore {
 }
 
 // Сведения внутри транзакции действия: токен превращается в клиент транзакции драйвера.
-export function factsStoreFor(tx: Tx): FactsStore {
-  return createFactsStore(transactionHandle<Pick<Database, 'workFacts'>>(tx));
+export function factsStoreFor(
+  tx: Tx,
+  resolve?: (version: string) => FactPolicy,
+): FactsStore {
+  return createFactsStore(
+    transactionHandle<Pick<Database, 'workFacts' | 'work'>>(tx),
+    resolve,
+  );
 }

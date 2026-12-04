@@ -1,5 +1,4 @@
 import { createTool } from '@mastra/core/tools';
-import type { z } from 'zod';
 
 import {
   obligationFields,
@@ -7,8 +6,9 @@ import {
 } from '@anyko/document-values/obligations';
 
 import type { WorkReadContext } from '..';
-import type { FieldRow } from '../../../profiles/bfl/fields';
-import { candidateSchema } from '../../../profiles/bfl/schemas';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
+import type { Candidate } from '../../../profiles/candidate';
+import type { FieldRow } from '../../../profiles/field-values';
 
 import {
   type CreditorLookup,
@@ -19,8 +19,6 @@ import {
   findCreditor,
   inlineCreditorLegalForm,
 } from './creditor-registry';
-
-type Candidate = z.infer<typeof candidateSchema>;
 
 export function createCreditorLookup(
   input: Pick<WorkReadContext, 'fields' | 'assertCurrent' | 'traceTool'> & {
@@ -208,11 +206,15 @@ export async function authorisedCreditorQuery(
 }
 
 export async function reviewCreditorCandidates(
-  input: Pick<WorkReadContext, 'candidates' | 'facts' | 'readSource'>,
+  input: Pick<
+    WorkReadContext,
+    'candidates' | 'facts' | 'readSource' | 'factPolicy'
+  >,
   lookup: ReturnType<typeof createCreditorLookup>,
   hasValidEvidence: (candidate: Candidate) => Promise<boolean>,
 ) {
   const resolve = lookup.resolve;
+  const { candidateSchema } = input.factPolicy ?? bflFactPolicy;
   const candidates: Candidate[] = [];
   let unavailable = false;
   if (!resolve) return { candidates, unavailable };

@@ -1,5 +1,3 @@
-import type { z } from 'zod';
-
 import {
   canonicalCalendarDate,
   formatCalendarDate,
@@ -12,14 +10,14 @@ import {
   sameObligation,
 } from '@anyko/document-values/obligations';
 
+import type { Candidate } from '../../candidate';
+import type { FactSourceText } from '../../fact-policy';
 import {
   automaticValue,
   type debtSourceChecks,
-  type FactSourceText,
   hasUnambiguousBalanceDate,
 } from '../evidence/automatic-value';
 import type { FieldRow, FieldValue } from '../fields';
-import type { candidateSchema } from '../schemas';
 
 import { isKnownObligationType } from './obligation-type';
 
@@ -74,8 +72,6 @@ export function supersedesObligation(closure: FieldRow, older: FieldRow) {
   const olderDate = balanceDate(older);
   return isClosure(closure) && !!olderDate && balanceDate(closure) > olderDate;
 }
-
-type Candidate = z.infer<typeof candidateSchema>;
 
 function latestActiveBalances(
   group: FieldRow[],

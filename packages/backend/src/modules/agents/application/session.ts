@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { candidateSchema } from '../../../profiles/bfl/schemas';
+import { storedCandidateSchema } from '../../../profiles/candidate';
 import type { AgentSession, AgentSessionContext } from '../schemas';
 
 import type { AgentChatStore } from './chat';
@@ -9,7 +9,7 @@ import type { AgentHistoryStore } from './history';
 export const reconciliationSchema = z
   .object({
     summary: z.string().min(1).max(4000),
-    candidates: z.array(candidateSchema).max(500),
+    candidates: z.array(storedCandidateSchema).max(500),
   })
   .strict();
 type Reconciliation = z.infer<typeof reconciliationSchema>;

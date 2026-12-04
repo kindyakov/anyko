@@ -5,10 +5,12 @@ import type { Database } from '@anyko/database';
 import type { GenerationStore } from '..';
 import { transactionHandle, type Tx } from '../../../platform/transactions';
 import { readFieldValues } from '../../../profiles/bfl/fields';
+import type { FactPolicy } from '../../../profiles/fact-policy';
 import { generationFileSchema, generationSchema } from '../schemas';
 
 export function createGenerationStore(
   db: Pick<Database, 'workGeneration' | 'workGenerationFile' | 'workArtifact'>,
+  resolve?: (version: string) => FactPolicy,
 ): GenerationStore {
   return {
     async create(input) {
@@ -32,7 +34,9 @@ export function createGenerationStore(
       return row
         ? {
             ...row,
-            values: readFieldValues(row.values),
+            values: (
+              resolve?.(row.packageVersion).readFieldValues ?? readFieldValues
+            )(row.values),
             files: row.files.map((file) =>
               generationFileSchema
                 .extend({
@@ -120,10 +124,14 @@ export function createGenerationStore(
 }
 
 // Результаты генерации внутри транзакции действия: токен превращается в клиент транзакции драйвера.
-export function generationStoreFor(tx: Tx): GenerationStore {
+export function generationStoreFor(
+  tx: Tx,
+  resolve?: (version: string) => FactPolicy,
+): GenerationStore {
   return createGenerationStore(
     transactionHandle<
       Pick<Database, 'workGeneration' | 'workGenerationFile' | 'workArtifact'>
     >(tx),
+    resolve,
   );
 }

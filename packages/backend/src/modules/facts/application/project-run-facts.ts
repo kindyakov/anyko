@@ -1,17 +1,15 @@
 import { ZodError } from 'zod';
 
-import {
-  debtSourceChecks,
-  type FactSourceText,
-} from '../../../profiles/bfl/evidence/automatic-value';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 import type { FieldKey } from '../../../profiles/bfl/fields';
-import { usesBankObligations } from '../../../profiles/bfl/obligations/reconcile-obligations';
+import type { FactPolicy, FactSourceText } from '../../../profiles/fact-policy';
 import { combineCandidates } from '../domain/candidates';
-import { mergeCandidates } from '../domain/values';
+import { createFactRules } from '../domain/values';
 import type { WorkFacts } from '../schemas';
 
 export interface RunProposals {
   fields: readonly FieldKey[];
+  factPolicy?: FactPolicy | undefined;
   excludedFields?: ReadonlySet<FieldKey> | undefined;
   confirmed: boolean;
   preserveExisting?: boolean;
@@ -32,6 +30,7 @@ export function projectRunFacts(
     preserveExisting,
     passportIds,
     sourceTexts,
+    factPolicy = bflFactPolicy,
   }: RunProposals,
 ) {
   if (excludedFields?.size) {
@@ -42,14 +41,14 @@ export function projectRunFacts(
   }
   let selected = preserveExisting
     ? existing.candidates
-    : combineCandidates(candidates);
+    : combineCandidates(factPolicy, candidates);
   let extractionAccepted = !preserveExisting;
   let contextAccepted = false;
   try {
-    selected = combineCandidates(candidates, existing.candidates);
+    selected = combineCandidates(factPolicy, candidates, existing.candidates);
     extractionAccepted = true;
     if (contextCandidates !== undefined) {
-      selected = combineCandidates(selected, contextCandidates);
+      selected = combineCandidates(factPolicy, selected, contextCandidates);
       contextAccepted = true;
     }
   } catch (error) {
@@ -65,9 +64,9 @@ export function projectRunFacts(
   }
 
   const sourceChecks = sourceTexts?.length
-    ? debtSourceChecks(sourceTexts)
+    ? factPolicy.debtSourceChecks(sourceTexts)
     : undefined;
-  const next = mergeCandidates(
+  const next = createFactRules(factPolicy).mergeCandidates(
     existing,
     selected,
     confirmed,
@@ -80,9 +79,9 @@ export function projectRunFacts(
   if (!contextAccepted) {
     // Необязательная стадия не стирает известные значения без новых кандидатов.
     for (const field of fields) {
-      const saved = existing.values[field];
+      const saved = existing.values[field] ?? null;
       const stale =
-        usesBankObligations(field, [saved]) &&
+        factPolicy.usesBankObligations(field, [saved]) &&
         Array.isArray(saved) &&
         saved.some((row) => sourceChecks?.hasNewerBalance(row));
       if (!stale && !selected.some((candidate) => candidate.field === field))

@@ -16,7 +16,7 @@ import {
   revisedBankruptcyPackages,
 } from '@anyko/document-values/statement-layout';
 
-import { createPackageSchemas } from '../package-schema';
+import { createPackageSchemas, type DocumentPackage } from '../package-schema';
 
 import {
   fieldDefinitions,
@@ -34,8 +34,7 @@ const { documentPackageSchema, templatePlaceholderSchema } =
     isRublesField,
   );
 export { templatePlaceholderSchema };
-export type DocumentPackage = z.infer<typeof documentPackageSchema>;
-export type TemplatePlaceholder = z.infer<typeof templatePlaceholderSchema>;
+export type { DocumentPackage, TemplatePlaceholder } from '../package-schema';
 
 const isCadastralColumn = (field: string, column: string) =>
   field === 'realEstate' && column === 'identifier';

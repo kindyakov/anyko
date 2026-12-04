@@ -19,3 +19,6 @@ export interface FieldDefinition<Field extends string = string> {
   limits: { maxLength?: number | undefined; maxRows?: number | undefined };
   columns: { key: string; label: string; maxLength: number }[];
 }
+
+export type FieldKey = string;
+export type FieldValues = Record<FieldKey, FieldValue>;

@@ -1,6 +1,9 @@
+import type { z } from 'zod';
+
 import type { Database } from '@anyko/database';
 import { DiagnosticError } from '@anyko/logger';
 
+import type { TemplatePlaceholder } from '../../../profiles/package-schema';
 import { type DocumentPackage, templatePlaceholderSchema } from '../schemas';
 
 const databaseFailures = {
@@ -11,7 +14,10 @@ const databaseFailures = {
   ],
 } as const;
 
-export function createTemplatePlaceholders(db: Database) {
+export function createTemplatePlaceholders(
+  db: Database,
+  resolve?: (version: string) => z.ZodType<TemplatePlaceholder> | undefined,
+) {
   return async (pack: DocumentPackage): Promise<DocumentPackage> => {
     const operation = 'templates.readPlaceholders';
     const placeholders = await db.documentTemplatePlaceholder
@@ -51,7 +57,9 @@ export function createTemplatePlaceholders(db: Database) {
         placeholders: placeholders
           .filter(({ templateVersion }) => templateVersion === document.version)
           .map((slot) => {
-            const parsed = templatePlaceholderSchema.safeParse(slot);
+            const parsed = (
+              resolve?.(pack.version) ?? templatePlaceholderSchema
+            ).safeParse(slot);
             if (!parsed.success) {
               throw new DiagnosticError(
                 {

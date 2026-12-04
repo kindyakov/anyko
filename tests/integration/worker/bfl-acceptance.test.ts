@@ -24,6 +24,7 @@ import {
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
 import { integrationConfig } from './support/composition';
+import { withBflDatabase } from './support/isolated-bfl-database';
 
 const fixtureRoot = join(import.meta.dir, '../../fixtures/bfl-acceptance');
 const sourceSchema = z.object({
@@ -308,46 +309,16 @@ async function closeFixture(actions: readonly (() => Promise<unknown>)[]) {
     throw new AggregateError(failures, 'BFL acceptance cleanup failed');
 }
 
-async function withIsolatedDatabase(
-  base: string,
-  run: (url: string) => Promise<void>,
-) {
-  const name = `anyko_test_bfl_acceptance_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
-  const url = new URL(base);
-  url.pathname = '/postgres';
-  const control = createDatabasePool(url.href);
-  let created = false;
-  try {
-    await control.query(`CREATE DATABASE "${name}" TEMPLATE template0`);
-    created = true;
-    url.pathname = `/${name}`;
-    const migration = Bun.spawn([process.execPath, 'run', 'db:migrate'], {
-      env: { ...process.env, DATABASE_URL: url.href },
-      stdout: 'ignore',
-      stderr: 'inherit',
-    });
-    if (await migration.exited)
-      throw new Error('Could not migrate the isolated BFL acceptance database');
-    await run(url.href);
-  } finally {
-    try {
-      if (created) await control.query(`DROP DATABASE "${name}"`);
-    } finally {
-      await control.end();
-    }
-  }
-}
-
 test.each(['active', 'dismissed'] as const)(
   'BFL acceptance package %s',
   async (name) => {
-    const testDatabaseUrl = z
+    const base = z
       .url()
       .refine((url) =>
         /^\/anyko_test(?:_[a-z0-9_]+)?$/.test(new URL(url).pathname),
       )
       .parse(process.env.TEST_DATABASE_URL);
-    await withIsolatedDatabase(testDatabaseUrl, async (databaseUrl) => {
+    await withBflDatabase(base, 'acceptance', async (databaseUrl) => {
       const redisUrl = z.url().parse(process.env.TEST_REDIS_URL);
       const fixture = fixtures[name];
       const config = integrationConfig({ databaseUrl, redisUrl });

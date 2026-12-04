@@ -1,46 +1,22 @@
-import { attachmentDescriptions } from '@anyko/document-values/attachments';
 import {
   formatBankruptcyMoney,
   formatBankruptcyScalar,
 } from '@anyko/document-values/bankruptcy-format';
-import {
-  bankruptcyCollectionCell,
-  employmentStatement,
-  formatPreviousNames,
-  projectBankruptcyCollections,
-  statementDefaults,
-  usesBankruptcyProjection,
-} from '@anyko/document-values/bankruptcy-projection';
-import {
-  bankruptcyStatement,
-  statementRequestValues,
-  statementSroValues,
-} from '@anyko/document-values/bankruptcy-statement';
-import {
-  assessEmployment,
-  hasEmploymentFields,
-} from '@anyko/document-values/employment';
-import { inventorySections } from '@anyko/document-values/inventory-layout';
+import { bankruptcyCollectionCell } from '@anyko/document-values/bankruptcy-projection';
 import { obligationFields } from '@anyko/document-values/obligations';
 import {
-  bflContentTemplate,
-  filingMoneyWords,
-  revisedStatementTemplate,
-  statementDebtNarratives,
-  statementLayout,
-  withFilingDateSuffix,
-} from '@anyko/document-values/statement-layout';
+  prepareTemplateValues,
+  projectTemplateEmployment,
+  templateSignerName,
+} from '@anyko/document-values/template-projection';
 import {
   formatTemplateValue,
   missingTemplateValue,
 } from '@anyko/document-values/template-value';
 
-import {
-  emptyFieldValues,
-  fieldDefinitions,
-  type FieldValues,
-  readFieldValues,
-} from '../../profiles/bfl/fields';
+import { bflFactPolicy } from '../../profiles/bfl/fact-policy';
+import type { FactPolicy } from '../../profiles/fact-policy';
+import type { FieldValues } from '../../profiles/field-values';
 
 import type { TemplatePlaceholder } from './schemas';
 
@@ -52,43 +28,46 @@ export function templateData(
   context?: {
     fields: readonly { key: string; columns?: readonly { key: string }[] }[];
     referenceDate: string;
+    factPolicy?: FactPolicy | undefined;
   },
 ): FieldValues & {
-  signerName: string;
   creditorHeaders?: FieldValues['debts'];
 } {
-  const templateVersion = assetVersion && bflContentTemplate(assetVersion);
+  const { readFieldValues, emptyFieldValues, fieldDefinitions } =
+    context?.factPolicy ?? bflFactPolicy;
   const values = readFieldValues(input);
-  if (
-    (templateVersion === 'bfl-creditors-v3' ||
-      templateVersion === 'bfl-inventory-v2') &&
-    typeof values.previousNames === 'string'
-  )
-    values.previousNames = formatPreviousNames(values.previousNames);
-  const statement = bankruptcyStatement(templateVersion);
-  const revised = revisedStatementTemplate(templateVersion);
-  const modern = usesBankruptcyProjection(templateVersion, context?.fields);
+  const projection = prepareTemplateValues(
+    assetVersion,
+    values,
+    context?.fields,
+    input,
+  );
+  const {
+    version: templateVersion,
+    statement,
+    modern,
+    defaults,
+    obligations,
+  } = projection;
   const emptyCell = templateVersion === 'bfl-creditors-v3' ? '-' : '—';
-  const defaults: Record<string, string> = statement
-    ? statementDefaults(values)
-    : {};
-  if (statement) Object.assign(values, statementSroValues(values));
-  const output = emptyFieldValues();
-  if (statement)
-    values.attachments = attachmentDescriptions(
-      values.submittedAttachments,
-    ).map(({ description }) => ({
-      description: revised ? withFilingDateSuffix(description) : description,
-    }));
-  if (context && hasEmploymentFields(context.fields)) {
-    const employment = assessEmployment(values, context.referenceDate);
-    values.employmentDetails = statement
-      ? employmentStatement(values, employment, revised)
-      : employment.statement;
+  if (statement) {
+    Object.assign(values, projection.sro);
+    values.attachments = projection.attachments;
   }
-  const obligations = templateVersion
-    ? projectBankruptcyCollections(templateVersion, values, modern)
-    : null;
+  if (context) {
+    const employment = projectTemplateEmployment(values, context.fields, {
+      version: templateVersion,
+      useStatementWording: statement,
+      referenceDate: context.referenceDate,
+    });
+    if (employment !== undefined) values.employmentDetails = employment;
+  }
+  const output = emptyFieldValues();
+  if (typeof values.previousNames === 'string')
+    values.previousNames = projection.translateText(
+      'previousNames',
+      values.previousNames,
+    );
   if (obligations) {
     for (const field of obligationFields) values[field] = obligations[field];
   }
@@ -162,28 +141,9 @@ export function templateData(
     });
   }
   if (obligations) {
-    output.debtTotal = obligations.total ?? missingTemplateValue;
-    output.debtTotalWords =
-      revised && obligations.total
-        ? filingMoneyWords(obligations.total)
-        : (obligations.totalWords ?? missingTemplateValue);
+    output.debtTotal = projection.debtTotal ?? missingTemplateValue;
+    output.debtTotalWords = projection.debtTotalWords ?? missingTemplateValue;
   }
-  const surname =
-    typeof values.lastName === 'string'
-      ? (modern
-          ? formatBankruptcyScalar('lastName', values.lastName)
-          : values.lastName
-        ).trim()
-      : '';
-  const initials = [values.firstName, values.middleName]
-    .map((value) =>
-      typeof value === 'string'
-        ? value.trim().match(/^\p{L}/u)?.[0]
-        : undefined,
-    )
-    .flatMap((initial) => (initial ? [`${initial.toUpperCase()}.`] : []))
-    .join('');
-  const narratives = statementDebtNarratives(templateVersion, input);
   const attachmentTail =
     assetVersion === 'bfl-statement-v12' && Array.isArray(output.attachments)
       ? output.attachments.splice(-1)
@@ -194,10 +154,9 @@ export function templateData(
       attachmentTail,
       attachmentHeading: attachmentTail.length ? 'Приложения:' : '',
     }),
-    ...(statement && statementRequestValues(values)),
-    ...statementLayout(templateVersion, input),
-    ...(narratives && { statementDebts: narratives }),
-    ...inventorySections(templateVersion, input, context?.fields),
+    ...projection.text,
+    ...(projection.narratives && { statementDebts: projection.narratives }),
+    ...projection.inventory,
     ...(obligations && {
       creditorHeaders: obligations.creditorHeaders.map((row) =>
         Object.fromEntries(
@@ -208,8 +167,10 @@ export function templateData(
         ),
       ),
     }),
-    signerName: surname
-      ? `${surname}${initials ? ` ${initials}` : ''}`
-      : missingTemplateValue,
+    ...(!(context?.fields ?? fieldDefinitions).some(
+      ({ key }) => key === 'signerName',
+    ) && {
+      signerName: templateSignerName(values, modern),
+    }),
   };
 }

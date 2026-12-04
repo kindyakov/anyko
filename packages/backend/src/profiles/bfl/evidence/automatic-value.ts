@@ -1,5 +1,3 @@
-import type { z } from 'zod';
-
 import {
   canonicalCalendarDate,
   datesInText,
@@ -21,6 +19,8 @@ import {
   obligationStatuses,
 } from '@anyko/document-values/obligations';
 
+import type { Candidate } from '../../candidate';
+import type { FactSourceText } from '../../fact-policy';
 import {
   fieldIdentity,
   type FieldRow,
@@ -30,7 +30,6 @@ import {
   isRublesField,
 } from '../fields';
 import { evidencedObligationType } from '../obligations/obligation-type';
-import type { candidateSchema } from '../schemas';
 
 import { businessAbsenceRule } from './business-absence';
 import {
@@ -38,8 +37,6 @@ import {
   canonicalCadastralNumber,
 } from './cadastral-number';
 import { hasRussianPassportCitizenship } from './passport-evidence';
-
-type Candidate = z.infer<typeof candidateSchema>;
 
 function digits(value: string) {
   return value.normalize('NFKC').replace(/[\s‐‑-]/g, '');
@@ -583,11 +580,6 @@ function contractLines(lines: string[], number: string) {
     ),
     block,
   };
-}
-
-export interface FactSourceText {
-  documentId: string;
-  text: string;
 }
 
 /**

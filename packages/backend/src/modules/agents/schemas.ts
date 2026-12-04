@@ -1,20 +1,7 @@
 import { z } from 'zod';
 
-import {
-  type FieldKey,
-  fieldKeySchema,
-  type FieldValues,
-} from '../../profiles/bfl/fields';
-import { candidateSchema } from '../../profiles/bfl/schemas';
-
-export interface WorkFacts {
-  version: 1;
-  values: FieldValues;
-  manual: FieldKey[];
-  confirmed: FieldKey[];
-  needsReview?: FieldKey[] | undefined;
-  candidates: z.infer<typeof candidateSchema>[];
-}
+import { workFieldKeySchema } from '../../profiles/candidate';
+export type { WorkFacts } from '../../profiles/work-facts';
 
 export const agentSessionContextSchema = z
   .object({
@@ -27,8 +14,8 @@ export const agentSessionContextSchema = z
     documents: z
       .array(z.object({ id: z.uuid(), digest: z.string().max(128) }).strict())
       .max(20),
-    missingFields: z.array(fieldKeySchema),
-    conflictFields: z.array(fieldKeySchema),
+    missingFields: z.array(workFieldKeySchema),
+    conflictFields: z.array(workFieldKeySchema),
   })
   .strict();
 export const agentSessionSchema = z

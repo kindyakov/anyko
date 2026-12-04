@@ -1,3 +1,4 @@
+import { bflFactPolicy } from '../profiles/bfl/fact-policy';
 import type { ProcessingProfile } from '../profiles/processing-profile';
 import { registeredProfiles } from '../profiles/registered-profiles';
 
@@ -15,4 +16,8 @@ export function resolveProcessingProfile(
   version: string,
 ): ProcessingProfile | undefined {
   return byPackageVersion.get(version);
+}
+
+export function resolveFactPolicy(version: string) {
+  return resolveProcessingProfile(version)?.factPolicy ?? bflFactPolicy;
 }

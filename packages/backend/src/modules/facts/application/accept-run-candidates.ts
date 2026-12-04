@@ -3,23 +3,27 @@ import type {
   AcceptRunCandidatesInput,
   FactsStore,
 } from '..';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 import { candidateIdentity } from '../domain/candidates';
-import {
-  findFactDiscrepancies,
-  markSelectedCandidates,
-} from '../domain/values';
+import { createFactRules } from '../domain/values';
 
 import { projectRunFacts } from './project-run-facts';
 
 // Вызывается внутри транзакции после ограждения попытки запуска сценарием.
 export const acceptRunCandidates =
-  ({ store }: { store: Pick<FactsStore, 'get' | 'save'> }) =>
+  ({ store }: { store: Pick<FactsStore, 'get' | 'save' | 'policy'> }) =>
   async (input: AcceptRunCandidatesInput): Promise<AcceptedRunCandidates> => {
     const { workspaceId, workId, fields } = input;
-    const existing = await store.get(workspaceId, workId);
+    const factPolicy =
+      input.factPolicy ??
+      (await store.policy?.(workspaceId, workId)) ??
+      bflFactPolicy;
+    const existing = await store.get(workspaceId, workId, factPolicy);
+    const { markSelectedCandidates, findFactDiscrepancies } =
+      createFactRules(factPolicy);
     const { next, extractionAccepted, contextAccepted, extraction, context } =
-      projectRunFacts(existing, input);
-    await store.save(workspaceId, workId, next);
+      projectRunFacts(existing, { ...input, factPolicy });
+    await store.save(workspaceId, workId, next, factPolicy);
     const proposalOutcomes: AcceptedRunCandidates['proposalOutcomes'] = [];
     const applied = new Set<string>();
     for (const [stage, proposals, rejected] of [

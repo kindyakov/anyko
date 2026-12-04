@@ -138,6 +138,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
     const fields = pack.fields.filter(({ key }) => !excludedFields?.has(key));
     const profile = deps.processingProfile(pack.version);
     const agentPolicy = profile?.agentPolicy;
+    const factPolicy = profile?.factPolicy;
     const pilotPlan = deps.stepwiseAnalysis
       ? profile?.analysisPlan(pack.version, fields)
       : undefined;
@@ -312,6 +313,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
               execute: () =>
                 deps.agents.model.extract({
                   agentPolicy,
+                  factPolicy,
                   trace: {
                     correlationId: run.correlationId,
                     jobId: run.id,
@@ -428,6 +430,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
     }
     await continueSession({
       agentPolicy,
+      factPolicy,
       attempt,
       settingsRevision: revision,
       readConnection,

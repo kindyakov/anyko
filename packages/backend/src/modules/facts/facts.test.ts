@@ -1,7 +1,21 @@
 import { expect, test } from 'bun:test';
 
+import { z } from 'zod';
+
+import { createAnalysisDiscrepancySchemas } from '../../profiles/analysis-discrepancy';
+import { bflFactPolicy } from '../../profiles/bfl/fact-policy';
+import {
+  createCandidateBaseSchema,
+  extractedCandidateFields,
+  inferredCandidateFields,
+  storedCandidateSchema,
+} from '../../profiles/candidate';
+import { fieldValueSchema } from '../../profiles/field-values';
+import { createFactsSchema } from '../../profiles/work-facts';
+
 import {
   confirmFacts,
+  createFactRules,
   editFacts,
   emptyFacts,
   findFactDiscrepancies,
@@ -781,4 +795,64 @@ test('registry candidates cannot replace a document-backed obligation before rev
   const unavailable = mergeCandidates(analyzed, [document], false, true);
   expect(unavailable.values.debts).toEqual([row]);
   expect(unavailable.candidates).toEqual([document]);
+});
+
+test('facts use the resolved profile for new field keys and reject keys outside it', () => {
+  const fieldKeySchema = z.enum(['fixture_reference']);
+  const fieldValuesSchema = z.record(fieldKeySchema, fieldValueSchema);
+  const base = createCandidateBaseSchema(fieldKeySchema, () => null);
+  const candidateSchema = base.safeExtend(inferredCandidateFields);
+  const emptyFieldValues = () => ({ fixture_reference: null });
+  const factsSchema = createFactsSchema({
+    fieldKeySchema,
+    fieldValuesSchema,
+    candidateSchema,
+    emptyFieldValues,
+  });
+  const policy = {
+    ...bflFactPolicy,
+    ...createAnalysisDiscrepancySchemas(fieldKeySchema),
+    fieldDefinitions: [
+      {
+        key: 'fixture_reference',
+        label: 'Reference',
+        kind: 'text' as const,
+        multiline: false,
+        limits: {},
+        columns: [],
+      },
+    ],
+    fieldKeySchema,
+    fieldValuesSchema,
+    candidateSchema,
+    factsSchema,
+    emptyFieldValues,
+    extractedCandidateSchema: base.safeExtend(extractedCandidateFields),
+    readFieldValues: (value: unknown) => fieldValuesSchema.parse(value),
+    automaticValue: ({ value }: { value: z.infer<typeof fieldValueSchema> }) =>
+      value,
+  };
+  const rules = createFactRules(policy);
+  const candidate = candidateSchema.parse({
+    field: 'fixture_reference',
+    value: 'R-25',
+    evidence: [
+      {
+        documentId: '00000000-0000-4000-8000-000000000001',
+        imagePath: null,
+        quote: 'R-25',
+      },
+    ],
+  });
+  expect(storedCandidateSchema.parse(candidate)).toEqual(candidate);
+  const merged = rules.mergeCandidates(rules.emptyFacts(), [candidate], false);
+  expect(merged.values).toEqual({ fixture_reference: 'R-25' });
+  expect(rules.confirmFacts(merged).confirmed).toEqual(['fixture_reference']);
+  expect(() =>
+    rules.mergeCandidates(
+      rules.emptyFacts(),
+      [{ ...candidate, field: 'inn' }],
+      false,
+    ),
+  ).toThrow();
 });

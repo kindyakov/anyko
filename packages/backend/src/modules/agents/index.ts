@@ -1,10 +1,10 @@
-import type { AnalysisGoal } from '../../profiles/analysis-plan';
-import type { FieldDefinition, FieldKey } from '../../profiles/bfl/fields';
 import type {
   AnalysisDiscrepancy,
   AnalysisMissingField,
   AnalysisProposalFeedback,
-} from '../../profiles/bfl/schemas';
+} from '../../profiles/analysis-discrepancy';
+import type { AnalysisGoal } from '../../profiles/analysis-plan';
+import type { FieldDefinition, FieldKey } from '../../profiles/bfl/fields';
 
 import type { AgentSessionContext, WorkFacts } from './schemas';
 export type { FieldDefinition, AgentSessionContext, WorkFacts };
@@ -35,6 +35,7 @@ import type { ChecklistSuggestion } from './application/checklist';
 import type { AgentToolEvent } from './application/history';
 export type { ChecklistSuggestion } from './application/checklist';
 import type { AgentPolicy } from '../../profiles/agent-policy';
+import type { FactPolicy } from '../../profiles/fact-policy';
 
 import type { AgentSessionStore } from './application/session';
 
@@ -48,7 +49,8 @@ interface AgentUsage {
   outputTokens: number | null;
 }
 export interface WorkReadContext extends WorkSourceReader {
-  fields: FieldDefinition[];
+  factPolicy?: FactPolicy | undefined;
+  fields: readonly FieldDefinition[];
   facts: WorkFacts;
   currentFacts?(): Promise<WorkFacts>;
   candidates: WorkFacts['candidates'];
@@ -125,6 +127,7 @@ export interface DocumentAgents {
     signal: AbortSignal;
   }): Promise<{ description: string; usage: AgentUsage }>;
   extract(input: {
+    factPolicy?: FactPolicy | undefined;
     agentPolicy?: AgentPolicy | undefined;
     observe?: ProviderCallObserver;
     trace?: ModelTraceContext;
@@ -142,6 +145,7 @@ export interface DocumentAgents {
     signal: AbortSignal;
   }): Promise<{ candidates: WorkFacts['candidates']; usage: AgentUsage }>;
   reconcile(input: {
+    factPolicy?: FactPolicy | undefined;
     agentPolicy?: AgentPolicy | undefined;
     observe?: ProviderCallObserver;
     trace?: ModelTraceContext;

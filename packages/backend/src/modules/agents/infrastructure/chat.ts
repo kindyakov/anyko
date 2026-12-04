@@ -8,6 +8,7 @@ import { type createModelGateway, LlmError, llmError } from '@anyko/llm';
 import type { DocumentAgents } from '..';
 import { isAppError } from '../../../platform/errors';
 import type { AgentPolicy } from '../../../profiles/agent-policy';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 import {
   checklistChangeSchema,
   checklistWriteSchema,
@@ -71,7 +72,9 @@ export function createChatAgent(options: {
         id: fieldWriteTool,
         description:
           'Сразу сохранить одно поле работы по поручению пользователя. Передай ключ поля и точное значение: строку, строки таблицы или null для очистки. Отвечай о результате после вызова.',
-        inputSchema: fieldWriteSchema,
+        inputSchema: fieldWriteSchema.extend({
+          field: (input.factPolicy ?? bflFactPolicy).fieldKeySchema,
+        }),
         outputSchema: z.union([
           fieldChangeSchema,
           z.object({ errorCode: z.string() }),

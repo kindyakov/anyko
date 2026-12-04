@@ -11,11 +11,7 @@ import {
   fieldValueSchema,
 } from '../field-values';
 
-export {
-  fieldValueSchema,
-  type FieldValue,
-  type FieldRow,
-} from '../field-values';
+export type { FieldRow, FieldValue } from '../field-values';
 
 const scalar = (key: FieldKey, label: string, multiline = false) => ({
   key,
@@ -325,8 +321,9 @@ export const fieldKeySchema = z.enum([
   'attachments',
   'submittedAttachments',
 ]);
-export type FieldKey = z.infer<typeof fieldKeySchema>;
-export type FieldDefinition = SharedFieldDefinition<FieldKey>;
+type FieldKey = string;
+export type { FieldKey } from '../field-values';
+export type FieldDefinition = SharedFieldDefinition;
 const dateFields = new Set([
   'documentDate',
   'birthDate',

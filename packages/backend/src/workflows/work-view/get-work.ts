@@ -3,12 +3,7 @@ import { inOperation } from '@anyko/logger';
 import type { AgentsModule } from '../../modules/agents';
 import type { ConnectionsModule } from '../../modules/connections';
 import type { DocumentsModule, ResourceLocks } from '../../modules/documents';
-import {
-  emptyFacts,
-  type FactsModule,
-  findFactDiscrepancies,
-  markSelectedCandidates,
-} from '../../modules/facts';
+import { createFactRules, type FactsModule } from '../../modules/facts';
 import type { GenerationModule } from '../../modules/generation';
 import type { ProcessingModule } from '../../modules/processing';
 import {
@@ -66,9 +61,11 @@ export const getWork =
               throw error;
           }
         }
+      const factPolicy = await deps.facts.queries.policy(scope, workId);
+      const rules = createFactRules(factPolicy);
       const facts = cleanupPending
-        ? emptyFacts()
-        : await deps.facts.queries.get(scope, workId);
+        ? rules.emptyFacts()
+        : await deps.facts.queries.get(scope, workId, factPolicy);
       const requirements = await deps.templateRequirements(work.packageVersion);
       const checklist = projectChecklist(
         requirements,
@@ -95,8 +92,8 @@ export const getWork =
         documents,
         checklist: checklistWithContracts(checklist, facts),
         canEditChecklist: scope.has('works.edit') && !cleanupPending,
-        facts: { ...facts, candidates: markSelectedCandidates(facts) },
-        discrepancyFields: findFactDiscrepancies(facts),
+        facts: { ...facts, candidates: rules.markSelectedCandidates(facts) },
+        discrepancyFields: rules.findFactDiscrepancies(facts),
         runs: cleanupPending
           ? []
           : await deps.processing.queries.runs(scope, workId),

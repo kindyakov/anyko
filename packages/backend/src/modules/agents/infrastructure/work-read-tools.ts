@@ -7,7 +7,7 @@ import {
 } from '@anyko/document-values/employment';
 
 import type { WorkReadContext, WorkSourceReader } from '..';
-import { fieldKeySchema } from '../../../profiles/bfl/fields';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 
 import type { encodeModelFieldValue } from './model-field-value';
 
@@ -157,7 +157,7 @@ export function createWorkReadTools(
     description:
       'Прочитать актуальное поле работы, ручное решение и кандидаты. Большие значения читать по nextOffset.',
     inputSchema: z.object({
-      field: fieldKeySchema,
+      field: (input.factPolicy ?? bflFactPolicy).fieldKeySchema,
       offset: z.number().int().min(0).max(2_000_000).default(0),
     }),
     outputSchema: z.union([textPageSchema, readLimitSchema]),
@@ -181,7 +181,7 @@ export function createWorkReadTools(
         const text = JSON.stringify({
           definition,
           value: encodeValue
-            ? encodeValue(facts.values[field], definition)
+            ? encodeValue(facts.values[field] ?? null, definition)
             : facts.values[field],
           manual: facts.manual.includes(field),
           confirmed: facts.confirmed.includes(field),

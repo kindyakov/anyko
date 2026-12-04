@@ -113,7 +113,10 @@ import {
   finishDocumentDeletion,
 } from './documents/unit-of-work';
 import { createJobRegistry } from './jobs';
-import { resolveProcessingProfile } from './processing-profiles';
+import {
+  resolveFactPolicy,
+  resolveProcessingProfile,
+} from './processing-profiles';
 import { createUnitOfWork } from './transactions';
 import {
   createResourceAwareIdempotencyStore,
@@ -260,16 +263,19 @@ export function createBackend(
     knownPackage: hasPackage,
   });
   const facts = createFactsModule({
-    store: createFactsStore(db),
-    storeFor: factsStoreFor,
+    store: createFactsStore(db, resolveFactPolicy),
+    storeFor: (tx) => factsStoreFor(tx, resolveFactPolicy),
   });
   const generation = createGenerationModule({
-    store: createGenerationStore(db),
-    storeFor: generationStoreFor,
+    store: createGenerationStore(db, resolveFactPolicy),
+    storeFor: (tx) => generationStoreFor(tx, resolveFactPolicy),
     newId: uuidV7,
   });
   const processingFacade = createWorkProcessing(db, uow);
-  const templatePlaceholders = createTemplatePlaceholders(db);
+  const templatePlaceholders = createTemplatePlaceholders(
+    db,
+    (version) => resolveProcessingProfile(version)?.templatePlaceholderSchema,
+  );
   const templateRequirements = createTemplateRequirements(db);
 
   let agentsDelegate: DocumentAgents | undefined = dependencies.agents;

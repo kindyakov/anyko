@@ -8,16 +8,8 @@ import { createModelGateway, LlmError, llmError } from '@anyko/llm';
 import type { AnalysisStepInput, DocumentAgents, WorkFacts } from '..';
 import { isAppError } from '../../../platform/errors';
 import { literalSourceQuote } from '../../../platform/source-quote';
-import {
-  automaticValue,
-  type FactSourceText,
-} from '../../../profiles/bfl/evidence/automatic-value';
-import { businessAbsenceRule } from '../../../profiles/bfl/evidence/business-absence';
-import {
-  analysisDiscrepancySchema,
-  analysisMissingFieldSchema,
-  candidateSchema,
-} from '../../../profiles/bfl/schemas';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
+import type { FactSourceText } from '../../../profiles/fact-policy';
 import {
   instructionSections,
   renderInstruction,
@@ -92,6 +84,14 @@ export function createAnalysisStepAgent(options: {
 }): NonNullable<DocumentAgents['runAnalysisStep']> {
   return async (input) => {
     const { signal, step } = input;
+    const factPolicy = input.factPolicy ?? bflFactPolicy;
+    const {
+      candidateSchema,
+      automaticValue,
+      requiresSourceTextForAbsence,
+      analysisMissingFieldSchema,
+      analysisDiscrepancySchema,
+    } = factPolicy;
     const trace = options.gateway.trace(
       input.trace,
       input.modelId,
@@ -104,7 +104,7 @@ export function createAnalysisStepAgent(options: {
         signal,
       );
       const budget = createWorkContextBudget(limits);
-      const available = modelFields(input.fields);
+      const available = modelFields(input.fields, factPolicy);
       const review = input.review;
       const writable = new Set(review?.fields ?? step.fields);
       const fields = available.filter(({ key }) => writable.has(key));
@@ -140,7 +140,7 @@ export function createAnalysisStepAgent(options: {
           'Сохранить кандидатов текущего шага. evidence — массив объектов с documentId, imagePath (null для текста), quote (дословная копия фрагмента) и page, если физическая страница известна. explanation — null для document, для inference объясни вывод. В feedback проверь статус каждого кандидата и осталось ли поле пустым.',
         inputSchema: z.strictObject({
           candidates: z
-            .array(modelCandidateSchema(fields, true))
+            .array(modelCandidateSchema(fields, true, factPolicy))
             .min(1)
             .max(40),
         }),
@@ -168,7 +168,7 @@ export function createAnalysisStepAgent(options: {
               checked.data.origin === 'document' &&
               Array.isArray(checked.data.value) &&
               checked.data.value.length === 0 &&
-              businessAbsenceRule(checked.data.field);
+              requiresSourceTextForAbsence(checked.data.field);
             const sources = directBusinessAbsence
               ? new Map<string, FactSourceText>()
               : undefined;
@@ -194,13 +194,13 @@ export function createAnalysisStepAgent(options: {
               continue;
             }
             if (
-              (candidate.field === 'courtAddress' ||
-                candidate.field === 'courtName') &&
+              factPolicy.requiresCourtLookup?.(candidate.field) &&
               candidate.origin === 'inference'
             ) {
               const facts = (await input.currentFacts?.()) ?? input.facts;
               const verified = await reviewCourtCandidates(
                 {
+                  factPolicy,
                   facts,
                   candidates: [
                     ...input.candidates,

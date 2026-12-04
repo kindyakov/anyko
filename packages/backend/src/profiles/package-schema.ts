@@ -110,3 +110,9 @@ export function createPackageSchemas<Field extends string>(
   });
   return { documentPackageSchema, templatePlaceholderSchema };
 }
+
+type PackageSchemas = ReturnType<typeof createPackageSchemas<string>>;
+export type DocumentPackage = z.infer<PackageSchemas['documentPackageSchema']>;
+export type TemplatePlaceholder = z.infer<
+  PackageSchemas['templatePlaceholderSchema']
+>;

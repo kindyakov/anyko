@@ -5,10 +5,12 @@ import type {
   DocumentAgents,
   WorkFacts,
 } from '../../modules/agents';
-import { markSelectedCandidates } from '../../modules/facts';
+import { createFactRules } from '../../modules/facts';
 import type { AnalysisCheckpoint, WorkAttempt } from '../../modules/processing';
 import { isAppError } from '../../platform/errors';
 import type { AnalysisPlan } from '../../profiles/analysis-plan';
+import { bflFactPolicy } from '../../profiles/bfl/fact-policy';
+import type { FactPolicy } from '../../profiles/fact-policy';
 
 import { addUsage } from './model-call';
 
@@ -42,8 +44,9 @@ function proposalResult(
   fields: Parameters<AnalysisStepInput['proposeFacts']>[3],
   proposals: Parameters<AnalysisStepInput['proposeFacts']>[1],
   facts: WorkFacts,
+  policy: FactPolicy = bflFactPolicy,
 ): Awaited<ReturnType<AnalysisStepInput['proposeFacts']>> {
-  const selected = markSelectedCandidates({
+  const selected = createFactRules(policy).markSelectedCandidates({
     ...facts,
     candidates: proposals.map(({ candidate }) => candidate),
   });
@@ -310,6 +313,7 @@ export async function runStepwiseAnalysis(input: {
                   fields,
                   proposals,
                   factsBefore(),
+                  turn.factPolicy,
                 );
               const proposedFacts = input.projectFacts(
                 appendProposals(completed, pendingCandidates),
@@ -331,12 +335,14 @@ export async function runStepwiseAnalysis(input: {
                   fields,
                   proposals,
                   factsBefore(),
+                  turn.factPolicy,
                 );
               const publication = proposalResult(
                 result,
                 fields,
                 proposals,
                 proposedFacts,
+                turn.factPolicy,
               );
               await save({
                 ...checkpoint,

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { fieldKeySchema, fieldValueSchema } from '../../../profiles/bfl/fields';
+import { workFieldKeySchema as fieldKeySchema } from '../../../profiles/candidate';
+import { fieldValueSchema } from '../../../profiles/field-values';
 
 import type { ChatProgress } from './chat-progress';
 

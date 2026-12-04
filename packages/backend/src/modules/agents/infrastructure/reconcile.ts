@@ -8,7 +8,7 @@ import { createModelGateway, llmError } from '@anyko/llm';
 import type { DocumentAgents } from '..';
 import { literalSourceQuote } from '../../../platform/source-quote';
 import type { AgentPolicy } from '../../../profiles/agent-policy';
-import { candidateSchema } from '../../../profiles/bfl/schemas';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 import { reconciliationSchema } from '../application/session';
 
 import type { findArbitrationCourt } from './arbitration-court';
@@ -49,6 +49,8 @@ export function createReconciliationAgent(options: {
   lookupCreditor: typeof findCreditor;
 }): DocumentAgents['reconcile'] {
   return async (input) => {
+    const factPolicy = input.factPolicy ?? bflFactPolicy;
+    const { candidateSchema } = factPolicy;
     const policy = input.agentPolicy ?? options.agentPolicy;
     const { signal } = input;
     const limits = await options.gateway
@@ -57,7 +59,7 @@ export function createReconciliationAgent(options: {
         throw llmError(error, signal);
       });
     const budget = createWorkContextBudget(limits);
-    const available = modelFields(input.fields);
+    const available = modelFields(input.fields, factPolicy);
     const { tools, readLimitReached } = createWorkReadTools({
       ...input,
       fields: available,
@@ -126,7 +128,11 @@ export function createReconciliationAgent(options: {
       extracted.push(excerpt);
       remaining -= characters;
     }
-    const candidateResponseSchema = modelCandidateSchema(available, true);
+    const candidateResponseSchema = modelCandidateSchema(
+      available,
+      true,
+      factPolicy,
+    );
     const responseSchema = reconciliationSchema.extend({
       candidates: available.length
         ? z.array(candidateResponseSchema).max(100)
@@ -301,8 +307,7 @@ export function createReconciliationAgent(options: {
         }
         if (
           candidate.origin === 'inference' &&
-          (candidate.field === 'courtName' ||
-            candidate.field === 'courtAddress')
+          factPolicy.requiresCourtLookup?.(candidate.field)
         ) {
           courtClaims.push(candidate);
         } else {

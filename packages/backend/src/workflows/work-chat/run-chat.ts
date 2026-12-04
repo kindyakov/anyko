@@ -94,6 +94,7 @@ export function createWorkChatRun(
       model: config.extractionModel,
     });
     const fields = requirePackage(work.packageVersion).fields;
+    const profile = deps.processingProfile(work.packageVersion);
     const requirements = await deps.templateRequirements(work.packageVersion);
     const checklistSources = links.filter(({ deleted }) => !deleted);
     const writer = await prepareChatWriter(deps, {
@@ -137,7 +138,8 @@ export function createWorkChatRun(
       model: config.extractionModel,
       execute: () =>
         deps.agents.model.chat({
-          agentPolicy: deps.processingProfile(work.packageVersion)?.agentPolicy,
+          agentPolicy: profile?.agentPolicy,
+          factPolicy: profile?.factPolicy,
           trace: {
             correlationId: run.correlationId,
             jobId: runId,

@@ -1,15 +1,17 @@
 import { z } from 'zod';
 
-import { creditorRegistryColumns } from '@anyko/document-values/obligations';
-
-import type { FieldDefinition, FieldValue } from '../../../profiles/bfl/fields';
-import { candidateSchema } from '../../../profiles/bfl/schemas';
+import { candidateEvidenceSchema } from '../../../profiles/candidate';
+import type { FactPolicy } from '../../../profiles/fact-policy';
+import type {
+  FieldDefinition,
+  FieldValue,
+} from '../../../profiles/field-values';
 import { instructionText } from '../../../profiles/instructions';
 
 import fieldValueMarkdown from './instructions/field-value.md' with { type: 'text' };
 import sourceQuotesMarkdown from './instructions/source-quotes.md' with { type: 'text' };
 
-const evidenceEntry = candidateSchema.shape.evidence.element;
+const evidenceEntry = candidateEvidenceSchema.element;
 const unpagedEvidence = evidenceEntry.omit({ page: true }).extend({
   quote: evidenceEntry.shape.quote.min(1),
 });
@@ -24,20 +26,17 @@ const evidence = z
   .min(1)
   .max(12);
 
-export function modelFields(fields: readonly FieldDefinition[]) {
-  return fields
-    .filter(({ key }) => key !== 'submittedAttachments')
-    .map((field) => ({
-      ...field,
-      columns: field.columns.filter(
-        ({ key }) => !Object.hasOwn(creditorRegistryColumns, key),
-      ),
-    }));
+export function modelFields(
+  fields: readonly FieldDefinition[],
+  policy: FactPolicy,
+) {
+  return policy.modelFields?.(fields) ?? fields;
 }
 
 export function modelCandidateSchema(
   fields: readonly FieldDefinition[],
   reconciliation: boolean,
+  policy: FactPolicy,
 ) {
   const common = { evidence };
   const origin = reconciliation
@@ -60,7 +59,8 @@ export function modelCandidateSchema(
       : []),
     ...fields
       .filter(({ kind }) => kind === 'rows')
-      .map(({ key, columns }) => {
+      .map((field) => {
+        const { key, columns } = field;
         const row = z
           .array(
             z.strictObject({
@@ -70,17 +70,18 @@ export function modelCandidateSchema(
           )
           .min(1)
           .max(columns.length);
-        const isObligation = columns.some(({ key }) => key === 'debtStatus');
+        const count = policy.modelRowCount?.(field);
         const rows = z.array(row);
         return z.strictObject({
           ...common,
           ...origin,
           field: z.enum([key]),
-          value: isObligation
-            ? key === 'businessDebts'
-              ? rows.max(1)
-              : rows.length(1)
-            : rows.max(100),
+          value:
+            count === 'one'
+              ? rows.length(1)
+              : count === 'at-most-one'
+                ? rows.max(1)
+                : rows.max(100),
         });
       }),
   ];

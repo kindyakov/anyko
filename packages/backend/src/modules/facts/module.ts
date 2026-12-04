@@ -1,11 +1,12 @@
 import type { Tx } from '../../platform/transactions';
+import { bflFactPolicy } from '../../profiles/bfl/fact-policy';
 
 import { acceptRunCandidates } from './application/accept-run-candidates';
 import { confirmValues } from './application/confirm-facts';
 import { editValues } from './application/edit-values';
 import { readAnalysisFacts } from './application/read-analysis-facts';
 import { readFacts } from './application/read-facts';
-import { refreshFactEvidence } from './domain/values';
+import { createFactRules } from './domain/values';
 
 import type { FactsModule, FactsPorts, FactsStore } from './index';
 
@@ -39,7 +40,10 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
           });
       },
       async refreshEvidence(workspaceId, workId, refresh) {
-        const facts = refreshFactEvidence(
+        const rules = createFactRules(
+          (await store.policy?.(workspaceId, workId)) ?? bflFactPolicy,
+        );
+        const facts = rules.refreshFactEvidence(
           await store.get(workspaceId, workId),
           refresh,
         );
@@ -54,6 +58,11 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
     },
     queries: {
       get: readFacts({ store }),
+      async policy(scope, workId) {
+        return (
+          (await store.policy?.(scope.workspaceId, workId)) ?? bflFactPolicy
+        );
+      },
       forAnalysis: readAnalysisFacts(store),
     },
   });

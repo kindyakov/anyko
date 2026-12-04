@@ -1,12 +1,17 @@
-import { factsSchema, type WorkFacts } from '../schemas';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
+import type { FactPolicy } from '../../../profiles/fact-policy';
+import { createCandidateListSchema } from '../../../profiles/work-facts';
+import type { WorkFacts } from '../schemas';
 
 export function candidatesForContext(
   raw: WorkFacts['candidates'],
   previous: WorkFacts['candidates'],
   documentIds: readonly string[],
   readableDocumentIds: readonly string[],
+  policy = bflFactPolicy,
 ) {
   return combineCandidates(
+    policy,
     raw,
     previous.filter(
       (candidate) =>
@@ -35,6 +40,7 @@ export function candidateIdentity(candidate: WorkFacts['candidates'][number]) {
 
 /** Preserve every document proposal: context suggestions cannot erase a conflict. */
 export function combineCandidates(
+  policy: FactPolicy,
   ...groups: WorkFacts['candidates'][]
 ): WorkFacts['candidates'] {
   const unique = new Map<string, WorkFacts['candidates'][number]>();
@@ -42,5 +48,7 @@ export function combineCandidates(
     const key = candidateIdentity(candidate);
     if (!unique.has(key)) unique.set(key, candidate);
   }
-  return factsSchema.shape.candidates.parse([...unique.values()]);
+  return createCandidateListSchema(policy.candidateSchema).parse([
+    ...unique.values(),
+  ]);
 }

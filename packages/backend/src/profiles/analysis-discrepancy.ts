@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { candidateEvidenceSchema } from './candidate';
+import { candidateEvidenceSchema, workFieldKeySchema } from './candidate';
 
 const missingFieldReasonSchema = z.enum([
   'not_in_sources',
@@ -41,3 +41,15 @@ export function createAnalysisDiscrepancySchemas<Field extends string>(
     analysisProposalFeedbackSchema,
   };
 }
+
+export const workAnalysisSchemas =
+  createAnalysisDiscrepancySchemas(workFieldKeySchema);
+export type AnalysisDiscrepancy = z.infer<
+  typeof workAnalysisSchemas.analysisDiscrepancySchema
+>;
+export type AnalysisMissingField = z.infer<
+  typeof workAnalysisSchemas.analysisMissingFieldSchema
+>;
+export type AnalysisProposalFeedback = z.infer<
+  typeof workAnalysisSchemas.analysisProposalFeedbackSchema
+>;

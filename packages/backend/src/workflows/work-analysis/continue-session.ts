@@ -17,8 +17,8 @@ import { isAppError } from '../../platform/errors';
 import type { AgentPolicy } from '../../profiles/agent-policy';
 import { missingFieldReasonLabels } from '../../profiles/analysis-discrepancy';
 import type { AnalysisPlan } from '../../profiles/analysis-plan';
-import type { FactSourceText } from '../../profiles/bfl/evidence/automatic-value';
 import type { FieldKey } from '../../profiles/bfl/fields';
+import type { FactPolicy, FactSourceText } from '../../profiles/fact-policy';
 import type { WorkDependencies } from '../work-dependencies';
 import { logWorkFailure } from '../work-execution/failure';
 import { analysisContextRevision } from '../work-execution/run-state';
@@ -49,6 +49,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
     >;
     pilotPlan?: AnalysisPlan;
     agentPolicy?: AgentPolicy | undefined;
+    factPolicy?: FactPolicy | undefined;
     fields: FieldDefinition[];
     excludedFields?: ReadonlySet<FieldKey> | undefined;
     candidates: WorkFacts['candidates'];
@@ -96,10 +97,14 @@ export function createWorkContinuation(deps: WorkDependencies) {
         snapshot.facts.candidates,
         run.documentIds,
         input.sources.map(({ id }) => id),
+        input.factPolicy,
       );
       const submitted = hasSubmittedAttachments(input.fields);
       const candidates = submitted ? attachmentAnalysis(found) : found;
-      const passportIds = passportSourceIds(input.sources);
+      const passportIds = passportSourceIds(
+        input.sources,
+        input.factPolicy?.passportCitation,
+      );
       const normalizeContext = (proposals: WorkFacts['candidates']) => {
         const located = locateEvidence(proposals, input.sources);
         return submitted ? attachmentAnalysis(located, candidates) : located;
@@ -160,6 +165,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
         const config = await input.readConnection();
         const modelInput: Parameters<DocumentAgents['reconcile']>[0] = {
           agentPolicy: input.agentPolicy,
+          factPolicy: input.factPolicy,
           trace: {
             correlationId: run.correlationId,
             jobId: run.id,
@@ -223,6 +229,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
               model,
               projectFacts: (draft) =>
                 projectRunFacts(snapshot.facts, {
+                  factPolicy: input.factPolicy,
                   candidates,
                   contextCandidates: normalizeContext(draft),
                   fields: input.fields.map(({ key }) => key),
@@ -389,6 +396,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
             const sessions = deps.agents.in(tx).internal;
             await guardWorkRevision(works, run, work.revision, signal, 'draft');
             const acceptedFacts = await facts.acceptRunCandidates({
+              factPolicy: input.factPolicy,
               workspaceId: run.workspaceId,
               workId: run.workId,
               fields: input.fields.map(({ key }) => key),

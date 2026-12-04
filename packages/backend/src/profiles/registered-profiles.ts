@@ -1,3 +1,4 @@
 import { bflProfile } from './bfl/profile';
+import type { ProcessingProfile } from './processing-profile';
 
-export const registeredProfiles = [bflProfile] as const;
+export const registeredProfiles: readonly ProcessingProfile[] = [bflProfile];

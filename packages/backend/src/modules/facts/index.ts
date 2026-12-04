@@ -2,6 +2,7 @@ import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
 import type { FieldKey, FieldValues } from '../../profiles/bfl/fields';
+import type { FactPolicy } from '../../profiles/fact-policy';
 
 import type { RunProposals } from './application/project-run-facts';
 import type { FactEvidence } from './domain/values';
@@ -9,8 +10,8 @@ import type { WorkFacts } from './schemas';
 
 export { candidatesForContext } from './domain/candidates';
 export {
+  createFactRules,
   emptyFacts,
-  findFactDiscrepancies,
   markSelectedCandidates,
   refreshFactEvidence,
   type FactEvidence,
@@ -19,8 +20,18 @@ export { projectRunFacts } from './application/project-run-facts';
 export type { WorkFacts } from './schemas';
 
 export interface FactsStore {
-  get(workspaceId: string, workId: string): Promise<WorkFacts>;
-  save(workspaceId: string, workId: string, facts: WorkFacts): Promise<void>;
+  policy?(workspaceId: string, workId: string): Promise<FactPolicy>;
+  get(
+    workspaceId: string,
+    workId: string,
+    policy?: FactPolicy,
+  ): Promise<WorkFacts>;
+  save(
+    workspaceId: string,
+    workId: string,
+    facts: WorkFacts,
+    policy?: FactPolicy,
+  ): Promise<void>;
   erase(workspaceId: string, workId: string): Promise<void>;
 }
 
@@ -54,8 +65,13 @@ interface FactsCommands {
 }
 // Запросы внутренние: право или действующий запуск проверяет вызывающий сценарий.
 interface FactsQueries {
+  policy(scope: WorkspaceScope, workId: WorkId): Promise<FactPolicy>;
   forAnalysis(input: AnalysisFactsRef): Promise<WorkFacts>;
-  get(scope: WorkspaceScope, workId: WorkId): Promise<WorkFacts>;
+  get(
+    scope: WorkspaceScope,
+    workId: WorkId,
+    policy?: FactPolicy,
+  ): Promise<WorkFacts>;
 }
 // Фасад сведений. Правка и подтверждение меняют только сведения; ревизию работы меняет сценарий
 // (workflows/work-review), потому что ревизия принадлежит works. Права works.edit проверяет команда.

@@ -20,10 +20,10 @@ import {
 import { FieldEditor, TextSlot } from '../work-fields';
 
 import { CollectionNote } from './collection-note';
-import { paperMargins, paragraphStyle, signerName } from './paper-format';
+import { paperMargins, paragraphStyle } from './paper-format';
 import { PreviewTable } from './preview-table';
 import { ScalarSlot } from './scalar-slot';
-import { renderStatementSignature } from './statement-signature';
+import { renderSigner, renderStatementSignature } from './statement-signature';
 
 export function PreviewPaper({
   pack,
@@ -41,6 +41,7 @@ export function PreviewPaper({
   const listNumbers = new Map<string, number>();
   const { version, margins } = document;
   const projected = previewDocumentValues(version, values, pack.fields);
+  const formatSignature = !pack.fields.some(({ key }) => key === 'signerName');
   const collectionValue = projected?.value ?? ((key: FieldKey) => values[key]);
   const collectionNote = (key: FieldKey, collection: FieldValue) =>
     projected?.isCollection(key) ? (
@@ -67,13 +68,8 @@ export function PreviewPaper({
         const [, key, suffix = ''] =
           /^\{([^{}#/]+)\}([,.;:]?)$/.exec(part) ?? [];
         if (!key) return part;
-        if (key === 'signerName' && !row) {
-          return (
-            <span key={index} aria-label="Фамилия и инициалы подписанта">
-              {signerName(values, projected?.modern)}
-              {suffix}
-            </span>
-          );
+        if (key === 'signerName' && !row && formatSignature) {
+          return renderSigner(values, projected?.modern, suffix, index);
         }
         const column = pack.fields
           .find((item) => item.key === rowField)
@@ -184,6 +180,7 @@ export function PreviewPaper({
         ));
     const contents =
       (document.id === 'statement' &&
+        formatSignature &&
         !row &&
         renderStatementSignature(p.text, values, projected?.modern)) ||
       (p.text ? tokens(p, row, changeRow, rowField, rowNumber) : <br />);

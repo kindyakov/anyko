@@ -5,33 +5,12 @@ import type {
   FieldValues,
   PreviewRow,
 } from '@anyko/contracts/catalog';
-import { attachmentDescriptions } from '@anyko/document-values/attachments';
+import { statementSroValues } from '@anyko/document-values/bankruptcy-statement';
+import { isDatedBankruptcyPackage } from '@anyko/document-values/statement-layout';
 import {
-  employmentStatement,
-  formatPreviousNames,
-  projectBankruptcyCollections,
-  statementDefaultValue,
-  usesBankruptcyProjection,
-} from '@anyko/document-values/bankruptcy-projection';
-import {
-  bankruptcyStatement,
-  statementRequestValues,
-  statementSroValues,
-} from '@anyko/document-values/bankruptcy-statement';
-import {
-  assessEmployment,
-  hasEmploymentFields,
-} from '@anyko/document-values/employment';
-import { inventorySections } from '@anyko/document-values/inventory-layout';
-import {
-  bflContentTemplate,
-  filingMoneyWords,
-  isDatedBankruptcyPackage,
-  revisedStatementTemplate,
-  statementDebtNarratives,
-  statementLayout,
-  withFilingDateSuffix,
-} from '@anyko/document-values/statement-layout';
+  prepareTemplateValues,
+  projectTemplateEmployment,
+} from '@anyko/document-values/template-projection';
 import { missingTemplateValue } from '@anyko/document-values/template-value';
 
 export function previewStatementValues(
@@ -45,21 +24,15 @@ export function previewStatementValues(
   const statementVersion = pack.documents.find(
     ({ id }) => id === documentId,
   )?.version;
-  const employment = hasEmploymentFields(pack.fields)
-    ? assessEmployment(values, undefined, needsReview)
-    : undefined;
+  const employment = projectTemplateEmployment(values, pack.fields, {
+    version: statementVersion,
+    useStatementWording: modern,
+    needsReview,
+  });
   return {
     ...values,
     ...(modern && statementSroValues(values)),
-    ...(employment && {
-      employmentDetails: modern
-        ? employmentStatement(
-            values,
-            employment,
-            revisedStatementTemplate(statementVersion),
-          )
-        : employment.statement,
-    }),
+    ...(employment !== undefined && { employmentDetails: employment }),
   };
 }
 
@@ -68,34 +41,18 @@ export function previewDocumentValues(
   values: FieldValues,
   fields: DocumentPackage['fields'],
 ) {
-  const version = bflContentTemplate(assetVersion);
-  const modern = usesBankruptcyProjection(version, fields);
-  const obligations = projectBankruptcyCollections(version, values, modern);
+  const projection = prepareTemplateValues(assetVersion, values, fields);
+  const { modern, obligations, statement, text } = projection;
   if (!modern && !obligations) return null;
-  const statement = bankruptcyStatement(version);
-  const revised = revisedStatementTemplate(version);
-  const narratives = statementDebtNarratives(version, values);
   const rows: FieldValues = {
     ...(obligations && {
       debts: obligations.debts,
       businessDebts: obligations.businessDebts,
       creditorHeaders: obligations.creditorHeaders,
     }),
-    ...(statement && {
-      attachments: attachmentDescriptions(values.submittedAttachments).map(
-        ({ description }) => ({
-          description: revised
-            ? withFilingDateSuffix(description)
-            : description,
-        }),
-      ),
-    }),
-    ...(narratives && { statementDebts: narratives }),
-    ...inventorySections(version, values, fields),
-  };
-  const request: Record<string, string> = {
-    ...(statement && statementRequestValues(values)),
-    ...statementLayout(version, values),
+    ...(statement && { attachments: projection.attachments }),
+    ...(projection.narratives && { statementDebts: projection.narratives }),
+    ...projection.inventory,
   };
   const isCollection = (key: string | undefined) =>
     key !== undefined && Object.hasOwn(rows, key);
@@ -108,23 +65,15 @@ export function previewDocumentValues(
         : missingTemplateValue,
     value: (key: string) => (isCollection(key) ? rows[key] : values[key]),
     defaultText: (key: string) =>
-      statement ? statementDefaultValue(values, key) : undefined,
-    translatedText: (key: string, value: string) => {
-      if (
-        (version === 'bfl-creditors-v3' || version === 'bfl-inventory-v2') &&
-        key === 'previousNames'
-      )
-        return formatPreviousNames(value);
-      return value;
-    },
+      values[key] == null && Object.hasOwn(projection.defaults, key)
+        ? projection.defaults[key]
+        : undefined,
+    translatedText: projection.translateText,
     text: (key: string) => {
-      if (obligations && key === 'debtTotal')
-        return obligations.total ?? missingTemplateValue;
-      if (obligations && key === 'debtTotalWords')
-        return revised && obligations.total
-          ? filingMoneyWords(obligations.total)
-          : (obligations.totalWords ?? missingTemplateValue);
-      return Object.hasOwn(request, key) ? request[key] : undefined;
+      if (key === 'debtTotal' && obligations) return projection.debtTotal;
+      if (key === 'debtTotalWords' && obligations)
+        return projection.debtTotalWords;
+      return Object.hasOwn(text, key) ? text[key] : undefined;
     },
   };
 }

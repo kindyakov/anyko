@@ -11,13 +11,12 @@ import { AppError, fieldErrors } from '../../platform/errors';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
-import {
-  emptyFieldValues,
-  type FieldKey,
-  type FieldValue,
-  type FieldValues,
-  fieldValuesSchema,
+import type {
+  FieldKey,
+  FieldValue,
+  FieldValues,
 } from '../../profiles/bfl/fields';
+import type { FactPolicy } from '../../profiles/fact-policy';
 import { changeWork } from '../change-work';
 import { workCommandPolicy } from '../work-command-guards';
 import type { WorkDependencies } from '../work-dependencies';
@@ -35,8 +34,8 @@ type FieldChange = {
   revision: number;
 };
 
-function parseValues(values: unknown) {
-  const parsed = fieldValuesSchema.safeParse(values);
+function parseValues(values: unknown, policy: FactPolicy) {
+  const parsed = policy.fieldValuesSchema.safeParse(values);
   if (!parsed.success)
     throw new AppError('INVALID_WORK_INPUT', 'invalid', {
       fields: fieldErrors(parsed.error.issues, values, ['values']),
@@ -110,7 +109,8 @@ export const editValues =
   (deps: EditDeps) =>
   async (scope: WorkspaceScope, input: EditRequest & { values: unknown }) => {
     scope.require(workCommandPolicy.edit.right);
-    const values = parseValues(input.values);
+    const policy = await deps.facts.queries.policy(scope, input.workId);
+    const values = parseValues(input.values, policy);
     await saveWorkEdit(deps, scope, input, async (tx, packageVersion) => {
       await validateSubmittedAttachments(
         deps,
@@ -137,7 +137,11 @@ async function saveFieldEdit(
   const result: { change?: FieldChange } = {};
   await saveWorkEdit(deps, scope, input, async (tx, packageVersion) => {
     const { field, value } = await resolve(tx);
-    const validated = parseValues({ ...emptyFieldValues(), [field]: value });
+    const policy = await deps.facts.in(tx).queries.policy(scope, input.workId);
+    const validated = parseValues(
+      { ...policy.emptyFieldValues(), [field]: value },
+      policy,
+    );
     const values = { [field]: validated[field] };
     await validateSubmittedAttachments(
       deps,
@@ -153,8 +157,8 @@ async function saveFieldEdit(
     });
     result.change = {
       field,
-      before: before[field],
-      after: after[field],
+      before: before[field] ?? null,
+      after: after[field] ?? null,
       revision: input.revision + 1,
     };
     await afterEdit?.(tx, result.change);

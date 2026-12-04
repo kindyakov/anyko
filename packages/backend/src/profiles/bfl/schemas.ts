@@ -1,5 +1,3 @@
-import type { z } from 'zod';
-
 import { createAnalysisDiscrepancySchemas } from '../analysis-discrepancy';
 import {
   createCandidateBaseSchema,
@@ -30,13 +28,5 @@ export const candidateSchema = candidateBaseSchema
     validateCourtSources(candidate, ctx);
   });
 
-export const {
-  analysisDiscrepancySchema,
-  analysisMissingFieldSchema,
-  analysisProposalFeedbackSchema,
-} = createAnalysisDiscrepancySchemas(fieldKeySchema);
-export type AnalysisDiscrepancy = z.infer<typeof analysisDiscrepancySchema>;
-export type AnalysisMissingField = z.infer<typeof analysisMissingFieldSchema>;
-export type AnalysisProposalFeedback = z.infer<
-  typeof analysisProposalFeedbackSchema
->;
+export const { analysisDiscrepancySchema, analysisMissingFieldSchema } =
+  createAnalysisDiscrepancySchemas(fieldKeySchema);

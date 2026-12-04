@@ -2,7 +2,9 @@ import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 
 import type { WorkReadContext } from '..';
-import { candidateSchema } from '../../../profiles/bfl/schemas';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
+import type { Candidate } from '../../../profiles/candidate';
+import type { FactPolicy } from '../../../profiles/fact-policy';
 
 import {
   addressMentionsTerritory,
@@ -61,9 +63,8 @@ export function createCourtLookupTool(
   return { tools: { lookupArbitrationCourt: lookupCourt }, results, resolve };
 }
 
-type Candidate = z.infer<typeof candidateSchema>;
-
 function courtCandidates(
+  candidateSchema: FactPolicy['candidateSchema'],
   lookup: Awaited<ReturnType<typeof findArbitrationCourt>>,
   territory: string,
   evidence: Candidate['evidence'],
@@ -100,12 +101,13 @@ function courtCandidates(
 }
 
 export async function reviewCourtCandidates(
-  input: Pick<WorkReadContext, 'facts' | 'candidates'>,
+  input: Pick<WorkReadContext, 'facts' | 'candidates' | 'factPolicy'>,
   lookup: ReturnType<typeof createCourtLookupTool>,
   courtClaims: Candidate[],
   hasValidEvidence: (candidate: Candidate) => Promise<boolean>,
 ) {
   if (!lookup.resolve) return [];
+  const { candidateSchema } = input.factPolicy ?? bflFactPolicy;
 
   const grounds = [
     ...new Set([...input.candidates, ...input.facts.candidates]),
@@ -153,7 +155,12 @@ export async function reviewCourtCandidates(
       if (await verify(ground)) {
         candidates.push(
           ...statedTerritories.flatMap(({ territory, result }) =>
-            courtCandidates(result, territory, ground.evidence),
+            courtCandidates(
+              candidateSchema,
+              result,
+              territory,
+              ground.evidence,
+            ),
           ),
         );
       }
@@ -181,6 +188,7 @@ export async function reviewCourtCandidates(
       if (official && (await verify(ground))) {
         candidates.push(
           ...courtCandidates(
+            candidateSchema,
             official.result,
             official.territory,
             ground.evidence,

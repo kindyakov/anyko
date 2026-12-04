@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { createModelGateway } from '@anyko/llm';
 
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 import { fieldDefinitions } from '../../../profiles/bfl/fields';
 
 import {
@@ -13,10 +14,46 @@ import {
   modelFields,
 } from './model-field-value';
 
+test('model candidates use the selected profile’s field and row restrictions', () => {
+  const factPolicy = { ...bflFactPolicy };
+  delete factPolicy.modelFields;
+  delete factPolicy.modelRowCount;
+  const fields = modelFields(
+    fieldDefinitions.filter(
+      ({ key }) => key === 'debts' || key === 'submittedAttachments',
+    ),
+    factPolicy,
+  );
+  const keys = fields.map(({ key }) => key);
+  expect(keys).toContain('debts');
+  expect(keys).toContain('submittedAttachments');
+  const review = modelCandidateSchema(fields, false, factPolicy);
+  expect(
+    review.safeParse({
+      field: 'debts',
+      value: [
+        [{ column: 'inn', value: '1234567890' }],
+        [{ column: 'debtStatus', value: 'pending' }],
+      ],
+      evidence: [
+        {
+          documentId: '00000000-0000-4000-8000-000000000001',
+          imagePath: null,
+          quote: 'Реквизиты',
+        },
+      ],
+    }).success,
+  ).toBe(true);
+});
+
 test('explicit business absence fits the same strict output used by the parser', () => {
   const schema = modelCandidateSchema(
-    modelFields(fieldDefinitions.filter(({ key }) => key === 'businessDebts')),
+    modelFields(
+      fieldDefinitions.filter(({ key }) => key === 'businessDebts'),
+      bflFactPolicy,
+    ),
     false,
+    bflFactPolicy,
   );
   const candidate = {
     field: 'businessDebts',
@@ -45,6 +82,7 @@ test('explicit business absence fits the same strict output used by the parser',
 test('the strict provider and candidate parser use one row and document columns for each bank obligation', async () => {
   const fields = modelFields(
     fieldDefinitions.filter(({ key }) => key === 'debts'),
+    bflFactPolicy,
   );
   const candidate = {
     field: 'debts' as const,
@@ -90,7 +128,7 @@ test('the strict provider and candidate parser use one row and document columns 
     },
     { preconnect: fetch.preconnect },
   );
-  const item = modelCandidateSchema(fields, true);
+  const item = modelCandidateSchema(fields, true, bflFactPolicy);
   const schema = z.strictObject({ candidates: z.array(item) });
   const agent = new Agent({
     id: 'bfl-test',

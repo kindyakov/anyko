@@ -10,12 +10,12 @@ import { createModelGateway, LlmError, llmError } from '@anyko/llm';
 import type { DocumentAgents } from '..';
 import { literalSourceQuote } from '../../../platform/source-quote';
 import type { AgentPolicy } from '../../../profiles/agent-policy';
+import { bflFactPolicy } from '../../../profiles/bfl/fact-policy';
 import {
   fieldDefinitions,
   type FieldKey,
   legacyFieldKeys,
 } from '../../../profiles/bfl/fields';
-import { extractedCandidateSchema } from '../../../profiles/bfl/schemas';
 import { instructionSections } from '../../../profiles/instructions';
 
 import { createAnalysisStepAgent } from './analysis-step';
@@ -222,6 +222,8 @@ export function createDocumentAgents(options: {
       }
     },
     async extract(input) {
+      const factPolicy = input.factPolicy ?? bflFactPolicy;
+      const { extractedCandidateSchema } = factPolicy;
       const trace = gateway.trace(input.trace, input.modelId, input.connection);
       const { signal } = input;
       const text = input.document.text;
@@ -230,9 +232,13 @@ export function createDocumentAgents(options: {
         fieldDefinitions.filter(({ key }) =>
           legacyFieldKeys.some((legacy) => legacy === key),
         );
-      const available = modelFields(fields);
+      const available = modelFields(fields, factPolicy);
       const policy = input.agentPolicy ?? options.agentPolicy;
-      const extractionCandidateSchema = modelCandidateSchema(available, false);
+      const extractionCandidateSchema = modelCandidateSchema(
+        available,
+        false,
+        factPolicy,
+      );
       const extractionSchema = z.strictObject({
         candidates: available.length
           ? z.array(extractionCandidateSchema).max(100)
