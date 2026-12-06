@@ -1008,9 +1008,9 @@
     "semantic_hash": ""
   },
   "tests/processor/requirements.txt": {
-    "mtime": 1794976150.0693421,
-    "seen": 1795244937.3217607,
-    "ast_hash": "772ef075033b383278127ea15a64d10a",
+    "mtime": 1796508002.9445403,
+    "seen": 1796508394.0527465,
+    "ast_hash": "68f907715fc313657288eb994fc47cf5",
     "semantic_hash": ""
   },
   "docs/engineering/mineru-routerai-compatibility.md": {
@@ -1050,9 +1050,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/modules/facts/facts.test.ts": {
-    "mtime": 1796341463.417547,
-    "seen": 1796341559.5433035,
-    "ast_hash": "3198830396cf52d01cfe31d0e70ba2c1",
+    "mtime": 1796511852.230053,
+    "seen": 1796511972.0612392,
+    "ast_hash": "003e52f3b3d8e3d96c504c12154f00b5",
     "semantic_hash": ""
   },
   "packages/backend/src/modules/facts/index.ts": {
@@ -3864,9 +3864,9 @@
     "semantic_hash": ""
   },
   "infra/mineru/pdf_ocr.py": {
-    "mtime": 1795431668.1772969,
-    "seen": 1795432194.923414,
-    "ast_hash": "69e6dfa444472def33e00449f4650ab8",
+    "mtime": 1796508249.6507366,
+    "seen": 1796508394.0517251,
+    "ast_hash": "6677d08a0b96a6bb89ed5f23306c8f98",
     "semantic_hash": ""
   },
   "infra/mineru/prepare-pdf-ocr-model.py": {
@@ -4458,9 +4458,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/modules/facts/application/accept-run-candidates.test.ts": {
-    "mtime": 1796389446.9016178,
-    "seen": 1796389548.4337616,
-    "ast_hash": "79e38f913d853938e845f8cc5861c520",
+    "mtime": 1796503419.4623315,
+    "seen": 1796503548.664955,
+    "ast_hash": "7a0e5fdfd002f4abc98b0c513cdedf80",
     "semantic_hash": ""
   },
   "packages/backend/src/modules/facts/application/accept-run-candidates.ts": {
@@ -5274,9 +5274,9 @@
     "semantic_hash": ""
   },
   "packages/document-values/src/obligations.ts": {
-    "mtime": 1795301555.3599708,
-    "seen": 1795301781.631936,
-    "ast_hash": "545a97d23da7a045bd171cecd467ed08",
+    "mtime": 1796513748.3012261,
+    "seen": 1796513803.8231888,
+    "ast_hash": "69aa94acca0fd36e3dbb275f49c7329a",
     "semantic_hash": ""
   },
   "docs/engineering/bfl-creditor-registry.md": {
@@ -5358,9 +5358,9 @@
     "semantic_hash": ""
   },
   "packages/backend/tests/revised-bfl-templates.test.ts": {
-    "mtime": 1795302248.8114786,
-    "seen": 1795302350.3399992,
-    "ast_hash": "8e6de3d771038c8a53459efe508a3d61",
+    "mtime": 1796513748.301783,
+    "seen": 1796513803.8230612,
+    "ast_hash": "4ab38ed093f2c0b45f2a7b23f7fdd001",
     "semantic_hash": ""
   },
   "packages/document-values/src/bankruptcy-format.ts": {
@@ -5910,9 +5910,9 @@
     "semantic_hash": ""
   },
   "tests/processor/test_pdf_table_origins.py": {
-    "mtime": 1795432146.9103515,
-    "seen": 1795432194.9245653,
-    "ast_hash": "29be04cd109ecbc5fb14fe8d44ee1bd0",
+    "mtime": 1796508282.990453,
+    "seen": 1796508394.052476,
+    "ast_hash": "38cc6e05d071945501e1020e18255922",
     "semantic_hash": ""
   },
   "apps/web/src/features/fact-review/ui/review/attachments/attachment-document.tsx": {
@@ -6024,9 +6024,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/profiles/bfl/instructions/employment.md": {
-    "mtime": 1796317252.687387,
-    "seen": 1796317329.6702347,
-    "ast_hash": "c16d001a2f5cdff2cd1a62a11ae96498",
+    "mtime": 1796506533.8601701,
+    "seen": 1796508394.052723,
+    "ast_hash": "d281bb00ac3865c1d77a191284209003",
     "semantic_hash": ""
   },
   "packages/backend/src/profiles/bfl/instructions/extraction.md": {
@@ -6078,9 +6078,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/profiles/bfl/evidence/automatic-value.ts": {
-    "mtime": 1796341291.3370326,
-    "seen": 1796341337.923371,
-    "ast_hash": "dc303dc358117f0568a7a8e70ed2dd68",
+    "mtime": 1796511882.9280064,
+    "seen": 1796511972.061387,
+    "ast_hash": "a4f8ea356dc17cdf6d0d9e8d5c508523",
     "semantic_hash": ""
   },
   "packages/backend/src/profiles/bfl/evidence/business-absence.ts": {
@@ -6186,9 +6186,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/profiles/bfl/fact-policy.ts": {
-    "mtime": 1796341463.4159806,
-    "seen": 1796341559.543483,
-    "ast_hash": "2709526675c7228502036ee50598835a",
+    "mtime": 1796511882.928536,
+    "seen": 1796511972.0613952,
+    "ast_hash": "5b9465c0941b2c4a73d861fd269b5a2d",
     "semantic_hash": ""
   },
   "packages/backend/src/profiles/bfl/facts-schema.ts": {

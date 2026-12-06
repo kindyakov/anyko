@@ -38,7 +38,7 @@ import {
 } from './cadastral-number';
 import { hasRussianPassportCitizenship } from './passport-evidence';
 
-function digits(value: string) {
+export function identifierDigits(value: string) {
   return value.normalize('NFKC').replace(/[\s‐‑-]/g, '');
 }
 
@@ -71,7 +71,7 @@ function validSnils(value: string) {
 function attestedIdentifier(value: string, quote: string) {
   const candidates =
     quote.match(/[0-9](?:[ \t\u00a0\u202f\u3000‐‑-]*[0-9])*/g) ?? [];
-  return candidates.some((item) => digits(item) === value);
+  return candidates.some((item) => identifierDigits(item) === value);
 }
 
 function attestedDate(value: string, quote: string) {
@@ -283,7 +283,7 @@ function supportedValue(
         ? 'Российская Федерация'
         : null;
     if (field === 'inn' || field === 'snils') {
-      const identifier = digits(value);
+      const identifier = identifierDigits(value);
       const valid =
         field === 'inn' ? validInn(identifier, true) : validSnils(identifier);
       return valid &&
@@ -345,7 +345,7 @@ function supportedValue(
       if (rubles || (field === 'valuables' && column === 'amount'))
         return matching.some((line) => attestedAmount(cell, line, rubles));
       if (column === 'inn') {
-        const identifier = digits(cell);
+        const identifier = identifierDigits(cell);
         return (
           validInn(identifier, false) &&
           matching.some((line) => attestedIdentifier(identifier, line))
@@ -559,9 +559,21 @@ function contractLines(lines: string[], number: string) {
       ...line.matchAll(
         /(?:номер\s+договора\s*:\s*№?\s*|договор[а-яё]*\s+(?:[\p{L}-]+\s+){0,4}№\s*)([\p{L}\p{N}]+(?:[-/._][\p{L}\p{N}]+)*)|договор[а-яё]*\s+(?:[а-яё-]+\s+){0,4}((?=[\p{L}\p{N}/._-]*\d)[\p{L}\p{N}]+(?:[-/._][\p{L}\p{N}]+)*)/giu,
       ),
-    ].flatMap(([, labelled, bare]) => {
+    ].flatMap((match) => {
+      const [reference, labelled, bare] = match;
+      const startsGroupedAmount =
+        /^договору\s+(?:составил[ао]?|составляет)\s+\d{1,3}$/iu.test(
+          reference,
+        ) &&
+        /(?:^|\s)по\s+$/iu.test(line.slice(0, match.index)) &&
+        /^(?:\s+\d{3})+[.,]\d{1,2}(?!\d)/u.test(
+          line.slice(match.index + reference.length),
+        );
       const id =
-        labelled ?? (bare && !canonicalCalendarDate(bare) ? bare : undefined);
+        labelled ??
+        (bare && !canonicalCalendarDate(bare) && !startsGroupedAmount
+          ? bare
+          : undefined);
       return id ? [id.normalize('NFKC').toLowerCase()] : [];
     }),
   );
@@ -776,7 +788,7 @@ function evidencedObligation(
     if (['arrears', 'penalties', 'interest'].includes(column))
       return credible.lines.some((line) => attestedAmount(cell, line));
     if (column === 'inn') {
-      const identifier = digits(cell);
+      const identifier = identifierDigits(cell);
       return (
         validInn(identifier, false) &&
         credible.lines.some((line) => attestedIdentifier(identifier, line))

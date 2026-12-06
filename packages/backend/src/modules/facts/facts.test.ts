@@ -434,6 +434,32 @@ test('does not autofill an unsupported identifier, date or an amount from a diff
   expect(result.candidates).toHaveLength(5);
 });
 
+test('merges the same SNILS across documents and flags different valid numbers', () => {
+  const snils = (value: string): WorkFacts['candidates'][number] => ({
+    ...candidate(`СНИЛС ${value}`),
+    field: 'snils',
+    value,
+  });
+  const formatted = snils('112-233-445 95');
+  const compact = snils('11223344595');
+  const equivalent = mergeCandidates(emptyFacts(), [formatted, compact], false);
+
+  expect(equivalent.values.snils).toBe(formatted.value);
+  expect(findFactDiscrepancies(equivalent)).toEqual([]);
+
+  const differentNumber = snils('112-233-446 96');
+  expect(bflFactPolicy.automaticValue(differentNumber)).toBe(
+    differentNumber.value,
+  );
+  const different = mergeCandidates(
+    emptyFacts(),
+    [formatted, differentNumber],
+    false,
+  );
+  expect(different.values.snils).toBeNull();
+  expect(findFactDiscrepancies(different)).toEqual(['snils']);
+});
+
 test.each([
   {
     field: 'birthDate',

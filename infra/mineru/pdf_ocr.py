@@ -1,6 +1,6 @@
 """Local Russian OCR and coverage checks for PDF pages and raster images."""
 from contextlib import closing
-from functools import lru_cache
+from functools import lru_cache, wraps
 import hashlib
 from importlib import import_module
 from inspect import Parameter, signature
@@ -21,6 +21,9 @@ MIN_SCORE = 0.82
 RECOVERY_SCORE = 0.88
 # A dot followed by a space can terminate a sentence after a number.
 NUMBER = re.compile(r'(?:[+\-−]\s*)?(?:(?<!\d)[.,]\s*)?\d+(?:(?:\.|\s+\.\s*|\s*[,:/\-−]\s*)\d+)*')
+CYRILLIC_WORD = r'[А-Яа-яЁё]+(?:[‐‑-][А-Яа-яЁё]+)*'
+CYRILLIC_LINE_END = re.compile(rf'(?<![\w‐‑-]){CYRILLIC_WORD}[»”"]?[.,:;!?]?$')
+CYRILLIC_LINE_START = re.compile(rf'^[«“"]?{CYRILLIC_WORD}(?![\w‐‑-])')
 logger = logging.getLogger('uvicorn.error')
 
 
@@ -45,6 +48,29 @@ def require_signature(module, name, *parameters):
         (parameter.name, parameter.kind) for parameter in signature(function).parameters.values()
     ) != parameters:
         raise RuntimeError(f'Incompatible MinerU OCR binding: {name}')
+
+
+@lru_cache(maxsize=1)
+def configure_native_table_spacing():
+    table_text = import_module('docvortex.analyzers.native.pdf._table_recovery.text')
+    positional = Parameter.POSITIONAL_OR_KEYWORD
+    require_signature(table_text, '_cell_row_separator', ('accumulated_content', positional),
+                      ('previous_line', positional), ('next_line', positional))
+    require_signature(table_text, '_looks_like_compact_unit_or_identifier',
+                      ('previous_line', positional), ('next_line', positional))
+    original = table_text._cell_row_separator
+
+    @wraps(original)
+    def separator(accumulated_content, previous_line, next_line):
+        # DocVortex already found the visual line boundary inside this cell.
+        # Keep a word separator there for Cyrillic, as it does for Latin text.
+        if (CYRILLIC_LINE_END.search(previous_line.rstrip())
+                and CYRILLIC_LINE_START.match(next_line.lstrip())
+                and not table_text._looks_like_compact_unit_or_identifier(previous_line, next_line)):
+            return ' '
+        return original(accumulated_content, previous_line, next_line)
+
+    table_text._cell_row_separator = separator
 
 
 def configure_primary_ocr(sdk_version):
@@ -79,6 +105,7 @@ def configure_primary_ocr(sdk_version):
     if not valid_model(model) or not matches_sha256(dictionary, DICTIONARY_SHA256):
         raise RuntimeError('Cyrillic OCR weights or dictionary missing or invalid; run MinerU setup')
 
+    configure_native_table_spacing()
     # The same registry entry is used by atom_model_init and by ONNX calibration.
     # Mutate the process-local registry before any SDK model is initialized.
     repo.paths['ocr_rec'] = OCR_MODEL_PATH

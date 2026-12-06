@@ -1061,6 +1061,89 @@ test('keeps the latest documented amount of a new debt when reconciliation has n
   expect((await crossedFacts.saved()).values.debts).toBeNull();
 });
 
+test('keeps a grouped amount with its contract and distinguishes a later numeric contract', async () => {
+  const firstQuote = [
+    'АО Синтетический Банк',
+    'Кредитный договор № QA-51 от 23.05.2024',
+    'По состоянию на 27.04.2026 общая задолженность по договору составила 696 697,99 руб.',
+  ].join('\n');
+  const secondQuote = [
+    'Кредитный договор 696 от 16.06.2024',
+    'По состоянию на 22.11.2026 общая задолженность составила 500,00 руб.',
+  ].join('\n');
+  const first = {
+    name: 'АО Синтетический Банк',
+    contractNumber: 'QA-51',
+    contractDate: '23.05.2024',
+    amountDate: '27.04.2026',
+    amount: '696697.99',
+    debtStatus: 'Действует',
+  };
+  const second = {
+    ...first,
+    contractNumber: '696',
+    contractDate: '16.06.2024',
+    amountDate: '22.11.2026',
+    amount: '500.00',
+  };
+  const facts = runFacts();
+  await facts.accept({
+    fields: ['debts'],
+    confirmed: false,
+    candidates: [
+      {
+        field: 'debts',
+        value: [first],
+        evidence: [{ documentId, imagePath: null, quote: firstQuote }],
+      },
+      {
+        field: 'debts',
+        value: [second],
+        evidence: [
+          { documentId, imagePath: null, quote: first.name },
+          { documentId, imagePath: null, quote: secondQuote },
+        ],
+      },
+    ],
+    sourceTexts: [{ documentId, text: `${firstQuote}\n${secondQuote}` }],
+  });
+  expect((await facts.saved()).values.debts).toEqual([first, second]);
+});
+
+test('does not use a balance from a different contract whose number is beside a decimal amount in a table', async () => {
+  const name = 'АО Синтетический Банк';
+  const text = [
+    name,
+    'Кредитный договор № QA-51 от 23.05.2024',
+    '<tr><td>Кредитный договор 696</td><td>697,99 руб.</td></tr>',
+    'Дата заключения договора: 16.06.2024',
+    'По состоянию на 22.11.2026 общая задолженность составила 697,99 руб.',
+  ].join('\n');
+  const facts = runFacts();
+  await facts.accept({
+    fields: ['debts'],
+    confirmed: false,
+    candidates: [
+      {
+        field: 'debts',
+        value: [
+          {
+            name,
+            contractNumber: 'QA-51',
+            contractDate: '23.05.2024',
+            amountDate: '22.11.2026',
+            amount: '697.99',
+            debtStatus: 'Действует',
+          },
+        ],
+        evidence: [{ documentId, imagePath: null, quote: text }],
+      },
+    ],
+    sourceTexts: [{ documentId, text }],
+  });
+  expect((await facts.saved()).values.debts).toBeNull();
+});
+
 test('a newer certificate blocks an old balance even when its extraction produced no usable row', async () => {
   const contract = {
     name: 'АО Синтетический Банк',

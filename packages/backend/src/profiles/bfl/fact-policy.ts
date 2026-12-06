@@ -6,6 +6,7 @@ import type { FactPolicy } from '../fact-policy';
 import {
   automaticValue,
   debtSourceChecks,
+  identifierDigits,
   valueWithRemainingEvidence,
 } from './evidence/automatic-value';
 import { businessAbsenceRule } from './evidence/business-absence';
@@ -74,8 +75,11 @@ export const bflFactPolicy: FactPolicy = {
   debtSourceChecks,
   requiresSourceTextForAbsence: (field) => Boolean(businessAbsenceRule(field)),
   passportCitation: russianPassportCitation,
-  compareText: (key, value) =>
-    key === 'previousNames' ? formatPreviousNames(value) : value,
+  compareText: (key, value) => {
+    if (key === 'previousNames') return formatPreviousNames(value);
+    if (key === 'snils') return identifierDigits(value);
+    return value;
+  },
   previousNamesField: 'previousNames',
   citizenshipField: 'citizenship',
   employmentIncomeField: 'employmentIncome',

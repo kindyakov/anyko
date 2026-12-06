@@ -114,6 +114,38 @@ function renderedText(
     .join('\n');
 }
 
+test.each(['debts', 'businessDebts'] as const)(
+  'prints the total for %s when the other section is unknown',
+  (key) => {
+    const values = {
+      ...emptyFieldValues(),
+      [key]: [
+        { name: 'Банк А', amount: '12000.00' },
+        { name: 'Банк Б', amount: '500.23' },
+      ],
+    };
+    const text = renderedText('bfl-statement-v12', values);
+    expect(text.match(/12\s+500,23/gu) ?? []).toHaveLength(2);
+    expect(text).toContain(
+      'двенадцать тысяч пятьсот рублей двадцать три копейки',
+    );
+  },
+);
+
+test('withholds the total for an unknown or incomplete list of obligations', () => {
+  const renderTotal = (debts: ReturnType<typeof emptyFieldValues>['debts']) =>
+    templateData({ ...emptyFieldValues(), debts }, 'bfl-statement-v12')
+      .debtTotal;
+
+  expect(renderTotal([])).toBe('[не заполнено]');
+  expect(
+    renderTotal([
+      { name: 'Банк А', amount: '100.00' },
+      { name: 'Банк Б', amount: null },
+    ]),
+  ).toBe('[не заполнено]');
+});
+
 test('statement v9 keeps the approved frozen templates and composes an address without empty parts', () => {
   expect(requirePackage('bfl-bankruptcy-v8').documents[0]?.version).toBe(
     'bfl-statement-v8',

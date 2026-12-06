@@ -269,8 +269,7 @@ export function obligationAmounts(
   const total =
     entries.some((entry) => entry.amount === null) ||
     hasOverlappingObligations(entries) ||
-    personal === null ||
-    business === null
+    (!entries.length && (personal === null || business === null))
       ? null
       : String(sum / 100n) + '.' + String(sum % 100n).padStart(2, '0');
   const withOfficialNames = (rows: DebtRow[] | null): DebtRow[] | null =>
