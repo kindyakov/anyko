@@ -69,6 +69,7 @@ for (const name of executables) {
   );
 }
 await copyFile('infra/windows/launcher.py', resolve(stage, 'launcher.py'));
+await copyFile('infra/windows/updates.py', resolve(stage, 'updates.py'));
 await copyFile(
   'infra/windows/serve_processor.py',
   resolve(stage, 'mineru/serve_processor.py'),

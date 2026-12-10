@@ -180,8 +180,8 @@
     "semantic_hash": ""
   },
   "apps/web/next-env.d.ts": {
-    "mtime": 1796885233.1035829,
-    "seen": 1796887939.633675,
+    "mtime": 1796889362.0189712,
+    "seen": 1796889413.6888418,
     "ast_hash": "aa94238a90e7d04b7a47ecc3145ba6a0",
     "semantic_hash": ""
   },
@@ -1326,9 +1326,9 @@
     "semantic_hash": ""
   },
   "infra/windows/launcher.py": {
-    "mtime": 1796886096.71577,
-    "seen": 1796887939.6343534,
-    "ast_hash": "14e4e3225d30897ed8e9b3fd6364e763",
+    "mtime": 1796888993.0721455,
+    "seen": 1796889413.6893213,
+    "ast_hash": "b2fa5a47580229fdbb3392cd7c26d726",
     "semantic_hash": ""
   },
   "infra/windows/serve_processor.py": {
@@ -1416,9 +1416,9 @@
     "semantic_hash": ""
   },
   "scripts/stage-windows-release.mjs": {
-    "mtime": 1796885233.5120995,
-    "seen": 1796887939.6355321,
-    "ast_hash": "b23a91f19747d0be49b1694111a61fec",
+    "mtime": 1796888997.9304392,
+    "seen": 1796889413.6900032,
+    "ast_hash": "146a0ae84ec764f9ae8cd2e7cc35c4fa",
     "semantic_hash": ""
   },
   "scripts/stage-windows-web.mjs": {
@@ -1446,9 +1446,9 @@
     "semantic_hash": ""
   },
   "infra/windows/README.txt": {
-    "mtime": 1796885233.8040469,
-    "seen": 1796887939.636173,
-    "ast_hash": "019814d5c409dc6813f0068096a66966",
+    "mtime": 1796889012.5438342,
+    "seen": 1796889413.690235,
+    "ast_hash": "f29151ae1b4a29e569a719427d3668f4",
     "semantic_hash": ""
   },
   "infra/windows/licenses/README.txt": {
@@ -6426,9 +6426,9 @@
     "semantic_hash": ""
   },
   "scripts/build-windows-installer.py": {
-    "mtime": 1796885233.8054006,
-    "seen": 1796887939.6354768,
-    "ast_hash": "7129898f3d9134beefb7dbe6633961e4",
+    "mtime": 1796889004.5401063,
+    "seen": 1796889413.6899712,
+    "ast_hash": "5289376dab508d869a2a49cb216bb143",
     "semantic_hash": ""
   },
   "scripts/test-bfl-local.ts": {
@@ -6459,6 +6459,18 @@
     "mtime": 1796885705.2815263,
     "seen": 1796887939.636134,
     "ast_hash": "465487aac87f5ca8290e81260f6a3ada",
+    "semantic_hash": ""
+  },
+  "infra/windows/updates.py": {
+    "mtime": 1796889255.9131157,
+    "seen": 1796889413.6893241,
+    "ast_hash": "9264b75cef04368ec7fc1a86092e0d5b",
+    "semantic_hash": ""
+  },
+  "tests/diagnostics/test_windows_updates.py": {
+    "mtime": 1796889258.956038,
+    "seen": 1796889413.6900158,
+    "ast_hash": "3f7c6e21a49520951071d8e8b9280ce3",
     "semantic_hash": ""
   }
 }
