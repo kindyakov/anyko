@@ -1,30 +1,66 @@
 import { expect, test } from 'bun:test';
 
-import { z } from 'zod';
-
-import { createAnalysisDiscrepancySchemas } from '../../profiles/analysis-discrepancy';
 import { bflFactPolicy } from '../../profiles/bfl/fact-policy';
-import {
-  createCandidateBaseSchema,
-  extractedCandidateFields,
-  inferredCandidateFields,
-  storedCandidateSchema,
-} from '../../profiles/candidate';
-import { fieldValueSchema } from '../../profiles/field-values';
-import { createFactsSchema } from '../../profiles/work-facts';
+import { fieldDefinitions } from '../../profiles/bfl/fields';
 
 import {
-  confirmFacts,
-  createFactRules,
-  editFacts,
-  emptyFacts,
-  findFactDiscrepancies,
-  markSelectedCandidates,
-  mergeCandidates,
+  confirmFacts as confirmFactsGeneric,
+  editFacts as editFactsGeneric,
+  emptyFacts as emptyFactsGeneric,
+  findFactDiscrepancies as findFactDiscrepanciesGeneric,
+  markSelectedCandidates as markSelectedCandidatesGeneric,
+  mergeCandidates as mergeCandidatesGeneric,
 } from './domain/values';
 import type { WorkFacts } from './schemas';
 
-import { type FactEvidence, refreshFactEvidence } from './index';
+import {
+  type FactEvidence,
+  refreshFactEvidence as refreshFactEvidenceGeneric,
+} from './index';
+
+const emptyFacts = () => emptyFactsGeneric(fieldDefinitions);
+const confirmFacts = (facts: WorkFacts) =>
+  confirmFactsGeneric(facts, fieldDefinitions);
+const editFacts = (
+  facts: WorkFacts,
+  values: Parameters<typeof editFactsGeneric>[1],
+) => editFactsGeneric(facts, values, fieldDefinitions, bflFactPolicy);
+const findFactDiscrepancies = (facts: WorkFacts) =>
+  findFactDiscrepanciesGeneric(facts, fieldDefinitions, bflFactPolicy);
+const markSelectedCandidates = (facts: WorkFacts) =>
+  markSelectedCandidatesGeneric(facts, fieldDefinitions, bflFactPolicy);
+const refreshFactEvidence = (
+  facts: WorkFacts,
+  refresh: Parameters<typeof refreshFactEvidenceGeneric>[1],
+) =>
+  refreshFactEvidenceGeneric(facts, refresh, fieldDefinitions, bflFactPolicy);
+const mergeCandidates = (
+  ...args: Parameters<typeof mergeCandidatesGeneric>
+) => {
+  const [
+    facts,
+    candidates,
+    confirmed,
+    preserve,
+    excluded,
+    passports,
+    checks,
+    texts,
+    fields = fieldDefinitions,
+  ] = args;
+  return mergeCandidatesGeneric(
+    facts,
+    candidates,
+    confirmed,
+    preserve,
+    excluded,
+    passports,
+    checks,
+    texts,
+    fields,
+    bflFactPolicy,
+  );
+};
 
 const candidate = (value: string): WorkFacts['candidates'][number] => ({
   field: 'personName',
@@ -434,32 +470,6 @@ test('does not autofill an unsupported identifier, date or an amount from a diff
   expect(result.candidates).toHaveLength(5);
 });
 
-test('merges the same SNILS across documents and flags different valid numbers', () => {
-  const snils = (value: string): WorkFacts['candidates'][number] => ({
-    ...candidate(`СНИЛС ${value}`),
-    field: 'snils',
-    value,
-  });
-  const formatted = snils('112-233-445 95');
-  const compact = snils('11223344595');
-  const equivalent = mergeCandidates(emptyFacts(), [formatted, compact], false);
-
-  expect(equivalent.values.snils).toBe(formatted.value);
-  expect(findFactDiscrepancies(equivalent)).toEqual([]);
-
-  const differentNumber = snils('112-233-446 96');
-  expect(bflFactPolicy.automaticValue(differentNumber)).toBe(
-    differentNumber.value,
-  );
-  const different = mergeCandidates(
-    emptyFacts(),
-    [formatted, differentNumber],
-    false,
-  );
-  expect(different.values.snils).toBeNull();
-  expect(findFactDiscrepancies(different)).toEqual(['snils']);
-});
-
 test.each([
   {
     field: 'birthDate',
@@ -821,64 +831,4 @@ test('registry candidates cannot replace a document-backed obligation before rev
   const unavailable = mergeCandidates(analyzed, [document], false, true);
   expect(unavailable.values.debts).toEqual([row]);
   expect(unavailable.candidates).toEqual([document]);
-});
-
-test('facts use the resolved profile for new field keys and reject keys outside it', () => {
-  const fieldKeySchema = z.enum(['fixture_reference']);
-  const fieldValuesSchema = z.record(fieldKeySchema, fieldValueSchema);
-  const base = createCandidateBaseSchema(fieldKeySchema, () => null);
-  const candidateSchema = base.safeExtend(inferredCandidateFields);
-  const emptyFieldValues = () => ({ fixture_reference: null });
-  const factsSchema = createFactsSchema({
-    fieldKeySchema,
-    fieldValuesSchema,
-    candidateSchema,
-    emptyFieldValues,
-  });
-  const policy = {
-    ...bflFactPolicy,
-    ...createAnalysisDiscrepancySchemas(fieldKeySchema),
-    fieldDefinitions: [
-      {
-        key: 'fixture_reference',
-        label: 'Reference',
-        kind: 'text' as const,
-        multiline: false,
-        limits: {},
-        columns: [],
-      },
-    ],
-    fieldKeySchema,
-    fieldValuesSchema,
-    candidateSchema,
-    factsSchema,
-    emptyFieldValues,
-    extractedCandidateSchema: base.safeExtend(extractedCandidateFields),
-    readFieldValues: (value: unknown) => fieldValuesSchema.parse(value),
-    automaticValue: ({ value }: { value: z.infer<typeof fieldValueSchema> }) =>
-      value,
-  };
-  const rules = createFactRules(policy);
-  const candidate = candidateSchema.parse({
-    field: 'fixture_reference',
-    value: 'R-25',
-    evidence: [
-      {
-        documentId: '00000000-0000-4000-8000-000000000001',
-        imagePath: null,
-        quote: 'R-25',
-      },
-    ],
-  });
-  expect(storedCandidateSchema.parse(candidate)).toEqual(candidate);
-  const merged = rules.mergeCandidates(rules.emptyFacts(), [candidate], false);
-  expect(merged.values).toEqual({ fixture_reference: 'R-25' });
-  expect(rules.confirmFacts(merged).confirmed).toEqual(['fixture_reference']);
-  expect(() =>
-    rules.mergeCandidates(
-      rules.emptyFacts(),
-      [{ ...candidate, field: 'inn' }],
-      false,
-    ),
-  ).toThrow();
 });

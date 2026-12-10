@@ -1,29 +1,17 @@
 import { formatPreviousNames } from '@anyko/document-values/bankruptcy-projection';
-import { creditorRegistryColumns } from '@anyko/document-values/obligations';
 
 import type { FactPolicy } from '../fact-policy';
+import { identifierDigits } from '../value-types';
 
 import {
   automaticValue,
   debtSourceChecks,
-  identifierDigits,
+  evidencedContract,
   valueWithRemainingEvidence,
-} from './evidence/automatic-value';
-import { businessAbsenceRule } from './evidence/business-absence';
-import { russianPassportCitation } from './evidence/passport-evidence';
-import { factsSchema } from './facts-schema';
-import {
-  emptyFieldValues,
-  fieldDefinitions,
-  fieldIdentity,
-  fieldKeySchema,
-  fieldValuesSchema,
-  isCalendarDateField,
-  isRublesColumn,
-  isRublesField,
-  readFieldValues,
-} from './fields';
-import { isKnownObligationType } from './obligations/obligation-type';
+} from './automatic-value';
+import { fieldIdentity } from './fields';
+import { isKnownObligationType } from './obligation-type';
+import { russianPassportCitation } from './passport-evidence';
 import {
   containsObligations,
   fillsObligationType,
@@ -31,63 +19,30 @@ import {
   reconcileObligations,
   supersedesObligation,
   usesBankObligations,
-} from './obligations/reconcile-obligations';
-import {
-  analysisDiscrepancySchema,
-  analysisMissingFieldSchema,
-  candidateSchema,
-  extractedCandidateSchema,
-} from './schemas';
+} from './reconcile-obligations';
 
 export const bflFactPolicy: FactPolicy = {
-  fieldDefinitions,
-  fieldKeySchema,
-  fieldValuesSchema,
-  requiresCourtLookup: (key) => key === 'courtAddress' || key === 'courtName',
-  modelFields: (fields) =>
-    fields
-      .filter(({ key }) => key !== 'submittedAttachments')
-      .map((field) => ({
-        ...field,
-        columns: field.columns.filter(
-          ({ key }) => !Object.hasOwn(creditorRegistryColumns, key),
-        ),
-      })),
-  modelRowCount: ({ key, columns }) =>
-    columns.some(({ key }) => key === 'debtStatus')
-      ? key === 'businessDebts'
-        ? 'at-most-one'
-        : 'one'
-      : undefined,
-  candidateSchema,
-  extractedCandidateSchema,
-  factsSchema,
-  analysisDiscrepancySchema,
-  analysisMissingFieldSchema,
-  emptyFieldValues,
-  readFieldValues,
-  fieldIdentity,
-  isCalendarDateField,
-  isRublesColumn,
-  isRublesField,
   automaticValue,
   valueWithRemainingEvidence,
-  debtSourceChecks,
-  requiresSourceTextForAbsence: (field) => Boolean(businessAbsenceRule(field)),
+  identity: fieldIdentity,
+  sourceChecks: debtSourceChecks,
   passportCitation: russianPassportCitation,
-  compareText: (key, value) => {
+  comparableText: (key, value) => {
     if (key === 'previousNames') return formatPreviousNames(value);
     if (key === 'snils') return identifierDigits(value);
     return value;
   },
-  previousNamesField: 'previousNames',
-  citizenshipField: 'citizenship',
   employmentIncomeField: 'employmentIncome',
-  usesBankObligations,
-  reconcileObligations,
-  containsObligations,
-  fillsObligationType,
-  supersedesObligation,
-  hasUnknownObligationType,
-  isKnownObligationType,
+  citizenshipField: 'citizenship',
+  previousNamesField: 'previousNames',
+  obligations: {
+    uses: usesBankObligations,
+    reconcile: reconcileObligations,
+    contains: containsObligations,
+    fillsType: fillsObligationType,
+    supersedes: supersedesObligation,
+    hasUnknownType: hasUnknownObligationType,
+    knownType: isKnownObligationType,
+    evidencedContract,
+  },
 };

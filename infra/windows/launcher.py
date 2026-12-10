@@ -417,6 +417,10 @@ def run():
         if output.strip() != b'1':
             command([pg/'createdb.exe', '-h', '127.0.0.1', '-p', str(pgport), '-U', config['dbuser'], config['dbname']], env)
         command([MIGRATOR/'bun.exe', MIGRATOR/'node_modules/prisma/build/index.js', 'migrate', 'deploy'], env, MIGRATOR/'packages/database')
+<<<<<<< HEAD
+=======
+        command([COMPONENTS/'anyko-publish-packages.exe', '--adopt'], env)
+>>>>>>> deaa0568fb7c8fa85fc039f095ad8995a77730d1
         provision = [COMPONENTS/'anyko-provision-access.exe']
         if (config['login'], config['password']) == (DEFAULT_LOGIN, DEFAULT_PASSWORD):
             provision.append('--windows-local-demo')

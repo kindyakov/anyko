@@ -3,8 +3,10 @@ import { join } from 'node:path';
 
 import { RedisClient } from 'bun';
 
-import { withBflDatabase } from '../tests/integration/worker/support/isolated-bfl-database';
-import { validateLocalTestDatabaseUrl } from '../tests/integration/worker/support/isolated-database';
+import {
+  validateLocalTestDatabaseUrl,
+  withWorkerTestDatabase,
+} from '../tests/integration/worker/support/isolated-database';
 
 const root = join(import.meta.dir, '..');
 const loopbackHosts = ['localhost', '127.0.0.1', '[::1]'];
@@ -141,20 +143,35 @@ async function runProfiles(database: string, redis: string) {
     ANYKO_BFL_ACCEPTANCE_OUTPUT_DIR: '',
   };
   const acceptance = await runBun(['run', 'test:bfl:acceptance'], env);
-  const stepwise = await withBflDatabase(database, 'stepwise', (url) =>
-    runBun(
-      [
-        'test',
-        '--timeout',
-        '60000',
-        './tests/integration/worker/stepwise-analysis.test.ts',
-      ],
-      { ...env, TEST_DATABASE_URL: url },
-    ),
+  const stepwise = await withWorkerTestDatabase(
+    database,
+    'bfl_stepwise',
+    (url) =>
+      runBun(
+        [
+          'test',
+          '--timeout',
+          '60000',
+          './tests/integration/worker/stepwise-analysis.test.ts',
+        ],
+        { ...env, TEST_DATABASE_URL: url },
+      ),
   );
-  const secondProfile = await runBun(
-    ['run', 'test:second-profile:integration'],
-    env,
+  const secondProfile = await withWorkerTestDatabase(
+    database,
+    'second_profile',
+    (url) =>
+      runBun(
+        [
+          'test',
+          '--timeout',
+          '60000',
+          '--test-name-pattern',
+          'each debt claim package',
+          'tests/integration/worker/works.test.ts',
+        ],
+        { ...env, TEST_DATABASE_URL: url },
+      ),
   );
   return acceptance || stepwise || secondProfile;
 }

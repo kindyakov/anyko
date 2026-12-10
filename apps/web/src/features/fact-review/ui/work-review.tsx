@@ -107,6 +107,7 @@ export function WorkReview({
           )}
           {hasSubmittedAttachments(view.package.fields) && (
             <AttachmentReview
+              attachments={view.package.attachments}
               documents={view.documents}
               checklist={view.checklist}
               candidates={view.facts.candidates}

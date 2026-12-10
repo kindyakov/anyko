@@ -12,7 +12,10 @@ export {
 } from './application/document-attempt';
 export type { DocumentArtifacts } from './application/ports';
 export type { WorkAttempt } from './application/work-attempt';
-export { stepOutputV1Schema } from './application/work-ports';
+export {
+  type AnalysisCheckpoint,
+  stepOutputSchema,
+} from './application/work-ports';
 
 // Фасад запусков работы. Старт — внутренний шаг сценария, который уже проверил право (works.edit
 // для анализа, works.generate для генерации); поля модели фиксируются в снимке запуска.
@@ -39,10 +42,16 @@ export interface ProcessingQueries {
   ): Promise<boolean>;
   runs(scope: WorkspaceScope, workId: WorkId): Promise<WorkRuns>;
 }
-// Управление запусками при удалении работы.
+// Управление запусками при удалении работы и учёт зарегистрированных потоков модели.
 type WorkMaintenance = Pick<
   WorkProcessingStore,
-  'cancel' | 'erase' | 'latestAnalysisRecovery' | 'sourceVisuals'
+  | 'thread'
+  | 'threads'
+  | 'cancel'
+  | 'erase'
+  | 'eraseThreads'
+  | 'latestAnalysisRecovery'
+  | 'sourceVisuals'
 >;
 export interface ProcessingPorts {
   readonly commands: ProcessingCommands;

@@ -2,19 +2,13 @@ import { z } from 'zod';
 
 import type { Database } from '@anyko/database';
 
-import {
-  transactionHandle,
-  type Tx,
-} from '#backend/platform/transactions/index';
-import { readFieldValues } from '#backend/profiles/bfl/fields';
-import type { FactPolicy } from '#backend/profiles/fact-policy';
-
 import type { GenerationStore } from '..';
+import { transactionHandle, type Tx } from '../../../platform/transactions';
+import { storedFieldValuesSchema } from '../../../profiles/fields';
 import { generationFileSchema, generationSchema } from '../schemas';
 
 export function createGenerationStore(
   db: Pick<Database, 'workGeneration' | 'workGenerationFile' | 'workArtifact'>,
-  resolve?: (version: string) => FactPolicy,
 ): GenerationStore {
   return {
     async create(input) {
@@ -38,9 +32,7 @@ export function createGenerationStore(
       return row
         ? {
             ...row,
-            values: (
-              resolve?.(row.packageVersion).readFieldValues ?? readFieldValues
-            )(row.values),
+            values: storedFieldValuesSchema.parse(row.values),
             files: row.files.map((file) =>
               generationFileSchema
                 .extend({
@@ -128,14 +120,10 @@ export function createGenerationStore(
 }
 
 // Результаты генерации внутри транзакции действия: токен превращается в клиент транзакции драйвера.
-export function generationStoreFor(
-  tx: Tx,
-  resolve?: (version: string) => FactPolicy,
-): GenerationStore {
+export function generationStoreFor(tx: Tx): GenerationStore {
   return createGenerationStore(
     transactionHandle<
       Pick<Database, 'workGeneration' | 'workGenerationFile' | 'workArtifact'>
     >(tx),
-    resolve,
   );
 }

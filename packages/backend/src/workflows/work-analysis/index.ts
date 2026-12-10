@@ -1,18 +1,12 @@
-import { isDatedBankruptcyPackage } from '@anyko/document-values/statement-layout';
 import { LlmError } from '@anyko/llm';
 
-import {
-  extractionPromptRevision,
-  visionPromptRevision,
-} from '../../modules/agents';
+import { visionPromptRevision } from '../../modules/agents';
 import { DocumentError } from '../../modules/documents';
-import type { WorkFacts } from '../../modules/facts';
-import { stepOutputV1Schema, type WorkAttempt } from '../../modules/processing';
-import { requirePackage } from '../../modules/templates';
+import { selectPackageCandidates, type WorkFacts } from '../../modules/facts';
+import { stepOutputSchema, type WorkAttempt } from '../../modules/processing';
 import { isAppError } from '../../platform/errors';
 import type { WorkDependencies } from '../work-dependencies';
 import { logWorkFailure } from '../work-execution/failure';
-import { addUsage, callModel } from '../work-execution/model-call';
 import { createRunState } from '../work-execution/run-state';
 
 import {
@@ -20,6 +14,8 @@ import {
   createWorkContinuation,
 } from './continue-session';
 import { locateEvidence } from './locate-evidence';
+import { addUsage, callModel } from './model-call';
+import { digest, workAnalysisRevision } from './revision';
 
 const delay = (signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -42,10 +38,10 @@ export function createWorkAnalysis(deps: WorkDependencies) {
   return async (
     attempt: WorkAttempt,
     signal: AbortSignal,
-    deadline: number,
     loadConnection: (
       revision: number | null,
     ) => ReturnType<WorkDependencies['connections']['internal']['connection']>,
+    deadline: number,
   ) => {
     const { run } = attempt;
     const { current, step } = createRunState(deps, attempt);
@@ -126,22 +122,14 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       await current();
       await readConnection();
     };
-    const pack = requirePackage((await current()).packageVersion);
-    const excludedFields = isDatedBankruptcyPackage(pack.version)
-      ? new Set(
-          pack.fields
-            .filter(
-              ({ key }) => key === 'documentDate' || key.startsWith('sro'),
-            )
-            .map(({ key }) => key),
-        )
-      : undefined;
-    const fields = pack.fields.filter(({ key }) => !excludedFields?.has(key));
-    const profile = deps.processingProfile(pack.version);
-    const { agentPolicy, factPolicy } = profile;
-    const pilotPlan = deps.stepwiseAnalysis
-      ? profile.analysisPlan(pack.version, fields)
-      : undefined;
+    const pack = deps.resolvePackage((await current()).packageVersion);
+    const { fields, excludedFields, policy, plan: pilotPlan } = pack.analysis;
+    const analysisRevision = workAnalysisRevision(
+      fields,
+      pilotPlan,
+      pack.profile,
+      policy,
+    );
     const candidates: WorkFacts['candidates'] = [];
     const sources: ContinuationSource[] = [];
     const checklistSources: ContinuationSource[] = [];
@@ -157,16 +145,15 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         await current();
         const source = await parse(documentId);
         sourceTexts.push({ documentId, text: source.text });
-        // The extraction cache depends on the visual instructions as well as the OCR result.
-        const cacheSourceDigest = source.images.length
+        // The persisted vision key is also read by chat and older workers.
+        const visionDigest = source.images.length
           ? `vision-${String(visionPromptRevision)}:${source.sourceDigest}`
           : source.sourceDigest;
         stage = 'vision';
-        let output = await attempt.cached(
-          documentId,
-          'vision',
-          cacheSourceDigest,
-        );
+        let output = await attempt.cached(documentId, {
+          stage,
+          sourceDigest: visionDigest,
+        });
         if (!output) {
           await step({ stage, documentId, status: 'running' });
           const visuals = [];
@@ -238,7 +225,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
           }
           output = {
             version: 1,
-            sourceDigest: cacheSourceDigest,
+            sourceDigest: visionDigest,
             visuals,
             candidates: [],
           };
@@ -269,18 +256,18 @@ export function createWorkAnalysis(deps: WorkDependencies) {
           ...(source.pdfOcr && { pdfOcr: source.pdfOcr }),
           visuals: output.visuals,
         };
-        checklistSources.push(prepared);
+        if (policy.checklist) checklistSources.push(prepared);
         if (pilotPlan) {
           sources.push(prepared);
           completed++;
           continue;
         }
-        const extractionDigest = `extraction-${String(extractionPromptRevision)}:${cacheSourceDigest}`;
-        let extracted = await attempt.cached(
-          documentId,
+        const extractionRevision = digest([analysisRevision, output.visuals]);
+        let extracted = await attempt.cached(documentId, {
           stage,
-          extractionDigest,
-        );
+          sourceDigest: source.sourceDigest,
+          stageRevision: extractionRevision,
+        });
         if (!extracted) {
           await step({ stage, documentId, status: 'running' });
           const found: WorkFacts['candidates'] = [];
@@ -297,7 +284,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
             await current();
             const stepConnection = await readConnection();
             const threadId = deps.newId();
-            await deps.agents.internal.threads.register(
+            await deps.processing.internal.thread(
               run.workspaceId,
               run.workId,
               threadId,
@@ -312,8 +299,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
               model: stepConnection.extractionModel,
               execute: () =>
                 deps.agents.model.extract({
-                  agentPolicy,
-                  factPolicy,
                   trace: {
                     correlationId: run.correlationId,
                     jobId: run.id,
@@ -346,6 +331,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
                   connection: stepConnection.connection,
                   modelId: stepConnection.extractionModel,
                   fields,
+                  policy,
                   threadId,
                   resource: `${run.workspaceId}:${run.workId}`,
                   document: {
@@ -356,13 +342,14 @@ export function createWorkAnalysis(deps: WorkDependencies) {
                   signal,
                 }),
             });
-            found.push(...result.candidates);
+            found.push(...selectPackageCandidates(result.candidates, fields));
             usage = addUsage(usage, result.usage);
             await step({ stage, documentId, status: 'running', usage });
           }
-          extracted = stepOutputV1Schema.parse({
+          extracted = stepOutputSchema.parse({
             version: 1,
-            sourceDigest: extractionDigest,
+            sourceDigest: source.sourceDigest,
+            stageRevision: extractionRevision,
             visuals: output.visuals,
             candidates: found,
           });
@@ -429,14 +416,17 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       sourceTexts.push({ documentId: id, text });
     }
     await continueSession({
-      agentPolicy,
-      factPolicy,
       attempt,
+      deadline,
       settingsRevision: revision,
+      analysisRevision,
+      policy,
+      factPolicy: pack.factPolicy,
       readConnection,
       ...(pilotPlan && { pilotPlan }),
       fields,
       excludedFields,
+      packageFields: pack.description.fields,
       candidates,
       sources,
       checklistSources,
@@ -450,7 +440,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       sourceTexts,
       failures,
       completed,
-      deadline,
       signal,
       current,
     });

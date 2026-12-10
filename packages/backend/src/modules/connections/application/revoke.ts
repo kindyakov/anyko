@@ -1,6 +1,5 @@
-import type { Clock } from '#backend/platform/clock';
-import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';
-
+import type { Clock } from '../../../platform/clock';
+import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
 import type { AuditModule } from '../../audit';
 
 import type { LlmSettingsStore } from './ports';

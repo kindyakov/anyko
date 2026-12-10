@@ -25,6 +25,7 @@ export const stageLabels: Record<string, string> = {
   vision: 'Описание изображения',
   extraction: 'Поиск сведений',
   reconciliation: 'Сопоставление',
+  checklist: 'Проверка комплектности исходников',
   'filled-field-review': 'Проверка заполненных полей',
   chat: 'Диалог с агентом',
 };

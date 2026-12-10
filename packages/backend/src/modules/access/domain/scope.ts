@@ -1,7 +1,7 @@
-import { parseUserId, parseWorkspaceId } from '#backend/platform/ids';
-import type { Right } from '#backend/platform/scope/index';
-import { issueWorkspaceScope } from '#backend/platform/scope/issue';
-import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';
+import { parseUserId, parseWorkspaceId } from '../../../platform/ids';
+import type { Right } from '../../../platform/scope';
+import { issueWorkspaceScope } from '../../../platform/scope/issue';
+import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
 
 // Сессия пользователя и все его участия с правами каждого участия. Роль не возвращается.
 export interface AccessSession {

@@ -127,6 +127,21 @@ const cases = [
     'packages/backend/src/modules/facts/index.ts',
     '../../workflows/index.ts',
   ],
+  [
+    'common-backend-no-concrete-profile',
+    'packages/backend/src/modules/facts/module.ts',
+    '../../profiles/bfl/fields.ts',
+  ],
+  [
+    'common-backend-no-concrete-profile',
+    'packages/backend/src/workflows/work-analysis/definition.ts',
+    '../../profiles/bfl/analysis-plan.ts',
+  ],
+  [
+    'common-backend-no-concrete-profile',
+    'packages/backend/src/modules/templates/index.ts',
+    '../../profiles/bfl/analysis-plan.ts',
+  ],
   ['database-private', 'apps/api/index.ts', '../../packages/database/index.ts'],
   [
     'profiles-no-io',
@@ -627,79 +642,6 @@ test('backend-scope-issued-by-access rejects scope issuance outside access and p
   expect(hasViolation(allowed.result, 'backend-scope-issued-by-access')).toBe(
     false,
   );
-});
-
-test('backend package aliases resolve and enforce scope ownership', async () => {
-  const fixtures = {
-    'packages/backend/package.json': await readFile(
-      join(root, 'packages/backend/package.json'),
-      'utf8',
-    ),
-    'packages/backend/src/platform/scope/issue.ts':
-      'export const issueWorkspaceScope = () => 1;',
-  };
-  const importIssuer =
-    "import { issueWorkspaceScope } from '#backend/platform/scope/issue';\nexport const scope = issueWorkspaceScope;";
-  const allowed = await check({
-    ...fixtures,
-    'packages/backend/src/modules/access/domain/example.ts': importIssuer,
-  });
-  expect(allowed.exitCode).toBe(0);
-  const rejected = await check({
-    ...fixtures,
-    'packages/backend/src/modules/works/application/example.ts': importIssuer,
-    'packages/backend/src/miss.ts': "import '#backend/platform/missing';",
-  });
-  expect(hasViolation(rejected.result, 'backend-scope-issued-by-access')).toBe(
-    true,
-  );
-  expect(hasViolation(rejected.result, 'workspace-imports-must-resolve')).toBe(
-    true,
-  );
-});
-
-test.each([
-  ['relative value', '../../../profiles/bfl/fixture', 'value'],
-  ['relative type', '../../../profiles/bfl/fixture', 'type'],
-  ['aliased value', '#backend/profiles/bfl/fixture', 'value'],
-  ['aliased type', '#backend/profiles/bfl/fixture', 'type'],
-])('agents-no-bfl-profile rejects a %s import', async (_, specifier, kind) => {
-  const { result } = await check({
-    'packages/backend/package.json': await readFile(
-      join(root, 'packages/backend/package.json'),
-      'utf8',
-    ),
-    'packages/backend/src/modules/agents/infrastructure/example.ts':
-      kind === 'type'
-        ? `import type { Fixture } from '${specifier}'; export type Example = Fixture;`
-        : `import { fixture } from '${specifier}'; export const example = fixture;`,
-    'packages/backend/src/profiles/bfl/fixture.ts':
-      'export type Fixture = number; export const fixture = 1;',
-  });
-
-  expect(result.summary.violations.map(({ rule }) => rule.name)).toEqual([
-    'agents-no-bfl-profile',
-  ]);
-  expect(result.summary.advisedExitCode).toBe(1);
-});
-
-test('agents-no-bfl-profile permits BFL fixtures in tests and shared profile imports in production', async () => {
-  const { result, exitCode } = await check({
-    'packages/backend/package.json': await readFile(
-      join(root, 'packages/backend/package.json'),
-      'utf8',
-    ),
-    'packages/backend/src/modules/agents/infrastructure/example.test.ts':
-      "import { fixture } from '#backend/profiles/bfl/fixture'; export const example = fixture;",
-    'packages/backend/src/modules/agents/infrastructure/example.ts':
-      "import type { Profile } from '#backend/profiles/processing-profile'; export type Example = Profile;",
-    'packages/backend/src/profiles/bfl/fixture.ts': 'export const fixture = 1;',
-    'packages/backend/src/profiles/processing-profile.ts':
-      'export type Profile = { id: string };',
-  });
-
-  expect(result.summary.violations).toHaveLength(0);
-  expect(exitCode).toBe(0);
 });
 
 test('ESLint rejects request body parsing in HTTP routes and permits passed-in values', async () => {

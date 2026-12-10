@@ -16,7 +16,7 @@ import {
   brandGenerationId,
 } from '../../../packages/backend/src/platform/ids';
 import { literalSourceQuote } from '../../../packages/backend/src/platform/source-quote';
-import { candidateSchema } from '../../../packages/backend/src/profiles/bfl/schemas';
+import { candidateSchema } from '../../../packages/backend/src/profiles/bfl/candidate';
 import {
   type ApiBackend,
   createBackend,
@@ -24,7 +24,7 @@ import {
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
 import { integrationConfig } from './support/composition';
-import { withBflDatabase } from './support/isolated-bfl-database';
+import { withWorkerTestDatabase } from './support/isolated-database';
 
 const fixtureRoot = join(import.meta.dir, '../../fixtures/bfl-acceptance');
 const sourceSchema = z.object({
@@ -94,12 +94,6 @@ function providerFixture(fixture: Fixture): DocumentAgents {
     stop: () => Promise.resolve(),
     chat: unsupported,
     extract: unsupported,
-    checkChecklist: ({ documents }) =>
-      Promise.resolve({
-        checkedDocumentIds: documents.map(({ id }) => id),
-        suggestions: [],
-        usage: { inputTokens: 0, outputTokens: 0 },
-      }),
     reconcile: unsupported,
     describe({ bytes }) {
       const description = sourceByHash.get(digest(bytes));
@@ -312,13 +306,9 @@ async function closeFixture(actions: readonly (() => Promise<unknown>)[]) {
 test.each(['active', 'dismissed'] as const)(
   'BFL acceptance package %s',
   async (name) => {
-    const base = z
-      .url()
-      .refine((url) =>
-        /^\/anyko_test(?:_[a-z0-9_]+)?$/.test(new URL(url).pathname),
-      )
-      .parse(process.env.TEST_DATABASE_URL);
-    await withBflDatabase(base, 'acceptance', async (databaseUrl) => {
+    const base = process.env.TEST_DATABASE_URL;
+    const suite = 'bfl_acceptance';
+    await withWorkerTestDatabase(base, suite, async (databaseUrl) => {
       const redisUrl = z.url().parse(process.env.TEST_REDIS_URL);
       const fixture = fixtures[name];
       const config = integrationConfig({ databaseUrl, redisUrl });
@@ -416,7 +406,11 @@ test.each(['active', 'dismissed'] as const)(
         },
       };
       const dependencies = { storage, ...(!live && offline) };
-      const api = createBackend(config, { logger, role: 'api', dependencies });
+      const api = createBackend(config, {
+        logger,
+        role: 'api',
+        dependencies,
+      });
       const backend = createBackend(config, {
         logger,
         role: 'worker',

@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import { isAppError } from '#backend/platform/errors/index';
-import { brandWorkId } from '#backend/platform/ids';
-
 import type { WorkStore } from '..';
 import { memberScope } from '../../../../tests/support/scope';
+import { isAppError } from '../../../platform/errors';
+import { brandWorkId } from '../../../platform/ids';
 
 import { createWork } from './create-work';
 

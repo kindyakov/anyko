@@ -23,8 +23,11 @@ export function createProcessingModule(deps: ProcessingDeps): ProcessingModule {
     const start = startRun({ store, newId: deps.newId });
     return {
       internal: {
+        thread: store.thread,
+        threads: store.threads,
         cancel: store.cancel,
         erase: store.erase,
+        eraseThreads: store.eraseThreads,
         sourceVisuals: (...args) => store.sourceVisuals(...args),
         active: (workspaceId, workId) => store.active(workspaceId, workId),
         latestAnalysisRecovery: (workspaceId, workId) =>

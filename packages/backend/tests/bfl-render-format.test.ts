@@ -11,12 +11,10 @@ import { createLogger } from '@anyko/logger';
 
 import providerFixtures from '../../../tests/fixtures/bfl-acceptance/provider-fixtures.json';
 import { generateDocument } from '../src/modules/generation';
-import {
-  requirePackage,
-  templateBytes,
-  templateData,
-} from '../src/modules/templates';
 import { emptyFieldValues, readFieldValues } from '../src/profiles/bfl/fields';
+import { requirePackage, templateBytes } from '../src/runtime/template-assets';
+
+import { templateData } from './helpers/template-data';
 
 const partialFacts = readFieldValues(
   Object.fromEntries(
@@ -29,32 +27,6 @@ const partialFacts = readFieldValues(
 );
 
 const packageV14 = requirePackage('bfl-bankruptcy-v14');
-
-test('the current statement keeps the passport address wording and shows the separate index', () => {
-  const template = packageV14.documents.find(({ id }) => id === 'statement');
-  if (!template) throw new Error('STATEMENT_MISSING');
-  expect(
-    packageV14.fields.some(({ key }) => key === 'registrationAddress'),
-  ).toBe(true);
-  const values = {
-    ...emptyFieldValues(),
-    postalCode: '123456',
-    registrationAddress:
-      '999999, Ленинском районе, г. Тестовый, ул. ТЕСТОВАЯ, д. 2',
-    district: 'Ленинский р-н',
-    street: 'Другая',
-  };
-  const rendered = templateData(
-    values,
-    template.version,
-    template.placeholders,
-  );
-  expect(
-    docxParagraphs(
-      generateDocument(templateBytes(template.version), rendered),
-    ).join('\n'),
-  ).toContain('123456, Ленинском районе, г. Тестовый, ул. ТЕСТОВАЯ, д. 2');
-});
 
 function docxParagraphs(docx: Uint8Array) {
   const xml = new PizZip(docx).file('word/document.xml')?.asText();

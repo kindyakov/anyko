@@ -87,7 +87,6 @@ interface RunDefinition<Schema extends z.ZodType>
     scope: ExecutionScope,
     payload: z.output<Schema>,
     signal: AbortSignal,
-    deadline?: number,
   ): Promise<void>;
 }
 interface ScheduledDefinition<
@@ -112,7 +111,6 @@ export interface RunJob extends RunPolicy {
     scope: ExecutionScope,
     payload: unknown,
     signal: AbortSignal,
-    deadline?: number,
   ): Promise<void>;
 }
 export interface ScheduledJob {
@@ -150,18 +148,8 @@ export function defineJob<Schema extends z.ZodType>(
   if (definition.kind === 'run')
     return {
       ...definition,
-      execute: (
-        scope: ExecutionScope,
-        payload: unknown,
-        signal: AbortSignal,
-        deadline?: number,
-      ) =>
-        definition.handler(
-          scope,
-          definition.payload.parse(payload),
-          signal,
-          deadline,
-        ),
+      execute: (scope: ExecutionScope, payload: unknown, signal: AbortSignal) =>
+        definition.handler(scope, definition.payload.parse(payload), signal),
     };
   return {
     ...definition,

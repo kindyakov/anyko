@@ -10,26 +10,22 @@ import type {
 import type { FactsModule } from '../modules/facts';
 import type { GenerationModule } from '../modules/generation';
 import type { ProcessingIo, ProcessingModule } from '../modules/processing';
-import type {
-  ReadTemplatePlaceholders,
-  ReadTemplateRequirements,
-} from '../modules/templates';
+import type { ReadTemplateRequirements } from '../modules/templates';
 import type { WorksModule } from '../modules/works';
 import type { UnitOfWork } from '../platform/transactions';
-import type { ProcessingProfile } from '../profiles/processing-profile';
+
+import type { ResolveWorkPackage } from './work-package';
 
 // Зависимости исполнения работы: собирает runtime. Процессы получают фасады модулей и UnitOfWork,
 // а не наборы хранилищ; внешние вызовы модели (model) выполняются вне UnitOfWork.
 export interface WorkDependencies {
-  processingProfile(version: string): ProcessingProfile;
-  stepwiseAnalysis: boolean;
+  resolvePackage: ResolveWorkPackage;
   chatProgress?: ChatProgressFeed;
   newId(): string;
   uow: UnitOfWork;
   works: WorksModule;
   facts: FactsModule;
   generation: GenerationModule;
-  templatePlaceholders: ReadTemplatePlaceholders;
   templateRequirements: ReadTemplateRequirements;
   processing: ProcessingModule;
   connections: ConnectionsModule;
