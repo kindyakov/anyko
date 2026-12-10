@@ -42,7 +42,7 @@ export async function withWorkerTestDatabase<T>(
         throw new Error(`Could not migrate the isolated ${suite} database`);
       return await run(url.href);
     } finally {
-      await control.query(`DROP DATABASE "${name}" WITH (FORCE)`);
+      await control.query(`DROP DATABASE "${name}"`);
     }
   } finally {
     await control.end();
