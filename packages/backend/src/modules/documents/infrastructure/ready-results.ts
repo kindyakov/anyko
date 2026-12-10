@@ -1,9 +1,6 @@
 import type { Database } from '@anyko/database';
 
-import {
-  transactionHandle,
-  type Tx,
-} from '#backend/platform/transactions/index';
+import { transactionHandle, type Tx } from '../../../platform/transactions';
 
 export function createReadyResults(db: Pick<Database, '$queryRaw'>) {
   return async (

@@ -60,7 +60,7 @@ export interface ResourceLocks {
     parentSignal?: AbortSignal,
   ): Promise<T>;
 }
-export { StorageWriteOutcomeUnknown } from '#backend/platform/storage-write-outcome';
+export { StorageWriteOutcomeUnknown } from '../../../platform/storage-write-outcome';
 export interface SourceStorage {
   put(
     key: string,

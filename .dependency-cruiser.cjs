@@ -27,13 +27,17 @@ const presentModules = existsSync(moduleRoot)
 // Известных нарушений feature-границ нет (список только сокращается).
 const webKnownFeatureViolations = [];
 
+// Only the runtime composition root selects concrete processing profiles.
+const backendSource = '^packages/backend/src/';
+const concreteProfiles = `${backendSource}profiles/[^/]+/`;
+
 module.exports = {
   forbidden: [
     {
       name: 'workspace-imports-must-resolve',
       severity: 'error',
       from: {},
-      to: { path: '^(?:@anyko/|#backend/)', couldNotResolve: true },
+      to: { path: '^@anyko/', couldNotResolve: true },
     },
     { name: 'no-cycles', severity: 'error', from: {}, to: { circular: true } },
     ...Object.entries(moduleEdges).map(([owner, allowed]) => ({
@@ -163,17 +167,6 @@ module.exports = {
       to: { path: '^packages/backend/src/workflows/' },
     },
     {
-      name: 'agents-no-bfl-profile',
-      comment:
-        'Модуль agents получает политику через общие контракты профиля. Тесты могут использовать профиль БФЛ как fixture.',
-      severity: 'error',
-      from: {
-        path: '^packages/backend/src/modules/agents/',
-        pathNot: '\\.test\\.[cm]?[jt]sx?$',
-      },
-      to: { path: '^packages/backend/src/profiles/bfl/' },
-    },
-    {
       name: 'database-private',
       severity: 'error',
       from: {
@@ -190,6 +183,15 @@ module.exports = {
       to: {
         path: '^packages/(database|backend/src/(runtime|workflows|platform|modules/[^/]+/infrastructure))/',
       },
+    },
+    {
+      name: 'common-backend-no-concrete-profile',
+      severity: 'error',
+      from: {
+        path: `${backendSource}(?:modules|workflows)/`,
+        pathNot: '\\.test\\.ts$',
+      },
+      to: { path: concreteProfiles },
     },
     {
       name: 'platform-no-business',

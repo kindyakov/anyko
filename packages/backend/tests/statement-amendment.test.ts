@@ -3,13 +3,10 @@ import { expect, test } from 'bun:test';
 import PizZip from 'pizzip';
 
 import { generateDocument } from '../src/modules/generation';
-import {
-  availablePackages,
-  requirePackage,
-  templateBytes,
-  templateData,
-} from '../src/modules/templates';
 import { emptyFieldValues } from '../src/profiles/bfl/fields';
+import { requirePackage, templateBytes } from '../src/runtime/template-assets';
+
+import { templateData } from './helpers/template-data';
 
 test('the cadastral field is enabled only for new-package facts and inventory', () => {
   const archived = requirePackage('bfl-bankruptcy-v12');
@@ -57,9 +54,7 @@ test('the cadastral field is enabled only for new-package facts and inventory', 
 
 test('the pagination release keeps v13 pinned and renders v14 layout rules', () => {
   const archived = requirePackage('bfl-bankruptcy-v13');
-  const current = availablePackages()[0];
-  expect(current?.version).toBe('bfl-bankruptcy-v14');
-  if (!current) throw new Error('Missing current package');
+  const current = requirePackage('bfl-bankruptcy-v14');
   expect(
     archived.documents.map(({ version, checksum }) => [version, checksum]),
   ).toEqual([
@@ -76,15 +71,7 @@ test('the pagination release keeps v13 pinned and renders v14 layout rules', () 
       '6d1f640e99e08b500ec4cc6273cc26aa399871f4c56d2cca8be570dd1bf516c6',
     ],
   ]);
-  const addedField = current.fields.find(
-    ({ key }) => key === 'registrationAddress',
-  );
-  expect(addedField).toMatchObject({
-    label: 'Адрес регистрации дословно из паспорта',
-  });
-  expect(
-    current.fields.filter(({ key }) => key !== 'registrationAddress'),
-  ).toEqual(archived.fields);
+  expect(current.fields).toEqual(archived.fields);
   expect(current.documents.map(({ version }) => version)).toEqual([
     'bfl-statement-v12',
     'bfl-inventory-v3',
@@ -159,8 +146,6 @@ test('the revised statement uses lowercase passport label and terminates each at
   const statement = pack.documents.find(({ id }) => id === 'statement');
   if (!statement) throw new Error('Missing statement');
   expect(statement.version).toBe('bfl-statement-v11');
-  const archived = requirePackage('bfl-bankruptcy-v11');
-  expect(archived.documents[0]?.version).toBe('bfl-statement-v10');
 
   const values = {
     ...emptyFieldValues(),

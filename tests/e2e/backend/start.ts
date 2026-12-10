@@ -70,10 +70,7 @@ const parser: DocumentParser = {
   async eraseAttempt() {},
 };
 const agents: DocumentAgents = {
-  ...createDocumentAgents({
-    pool: fixturePool,
-    fetch: chatModelFetch,
-  }),
+  ...createDocumentAgents({ pool: fixturePool, fetch: chatModelFetch }),
   async describe() {
     await delay();
     return {
@@ -85,12 +82,6 @@ const agents: DocumentAgents = {
     await delay();
     return { candidates: [], usage: { inputTokens: 0, outputTokens: 0 } };
   },
-  checkChecklist: ({ documents }) =>
-    Promise.resolve({
-      checkedDocumentIds: documents.map(({ id }) => id),
-      suggestions: [],
-      usage: { inputTokens: 0, outputTokens: 0 },
-    }),
   async reconcile() {
     await delay();
     return {

@@ -119,7 +119,9 @@ export function WorkResults({
   onGenerate: () => void;
   onReview: () => void;
 }) {
-  const confirmed = view.work.confirmedRevision === view.work.revision;
+  const needsReview = !!view.facts.needsReview?.length;
+  const confirmed =
+    !needsReview && view.work.confirmedRevision === view.work.revision;
   const generations = [...view.generations].sort((a, b) =>
     b.createdAt.localeCompare(a.createdAt),
   );
@@ -130,7 +132,6 @@ export function WorkResults({
       (run.status === 'queued' || run.status === 'running'),
   );
   const fresh = latest?.revision === view.work.revision;
-  const needsReview = !!view.facts.needsReview?.length;
   return (
     <div className="grid grid-cols-1 gap-8">
       {hasDraft && (

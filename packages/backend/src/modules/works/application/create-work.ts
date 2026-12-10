@@ -1,7 +1,6 @@
-import { brandWorkId } from '#backend/platform/ids';
-import type { WorkspaceScope } from '#backend/platform/scope/workspace-scope';
-
 import { WorkError, type WorkStore } from '..';
+import { brandWorkId } from '../../../platform/ids';
+import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
 
 // Создание работы: право, известный пакет, строка и событие в одной транзакции (вызывает сценарий).
 export const createWork =

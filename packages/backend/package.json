@@ -2,9 +2,6 @@
   "name": "@anyko/backend",
   "private": true,
   "type": "module",
-  "imports": {
-    "#backend/*": "./src/*.ts"
-  },
   "exports": {
     "./runtime": "./src/runtime/index.ts",
     "./documents": "./src/modules/documents/index.ts",

@@ -1,18 +1,10 @@
-import { bflLayoutPackage } from '@anyko/document-values/statement-layout';
-
 import { type AnalysisPlan, validateAnalysisPlan } from '../analysis-plan';
-import type { FieldDefinition } from '../field-values';
-import { instructionSections } from '../instructions';
 
-import stepsMarkdown from './instructions/analysis-steps.md' with { type: 'text' };
-import {
-  attachmentInstructions,
-  employmentInstructions,
-  factInstructions,
-  obligationInstructions,
-} from './instructions/select';
-
-const stepInstruction = instructionSections(stepsMarkdown);
+import { attachmentInstructions } from './attachment-instructions';
+import { employmentInstructions } from './employment-instructions';
+import { factInstructions } from './fact-instructions';
+import type { FieldDefinition } from './fields';
+import { obligationInstructions } from './obligation-instructions';
 
 const manualFields = new Set([
   'documentDate',
@@ -21,15 +13,12 @@ const manualFields = new Set([
   'sroPostalAddress',
   'sroContacts',
   'submittedAttachments',
-  'registrationAddress',
 ]);
 
 export function bflAnalysisPlan(
-  version: string,
   fields: readonly FieldDefinition[],
-): AnalysisPlan | undefined {
-  if (version !== 'bfl-bankruptcy-v13' && version !== bflLayoutPackage)
-    return undefined;
+  extendedReview = false,
+): AnalysisPlan {
   const definitions = fields.filter(({ key }) => !manualFields.has(key));
   const forKeys = (keys: readonly string[]) =>
     definitions.filter(({ key }) => keys.includes(key));
@@ -53,13 +42,15 @@ export function bflAnalysisPlan(
         'snils',
         'inn',
       ],
-      instructions: stepInstruction('identity'),
+      instructions:
+        'Извлеки сведения должника. Отличай должника от кредитора, представителя и членов семьи.',
     },
     {
       key: 'registration',
       title: 'Регистрация и суд',
       kind: 'collect',
       fields: [
+        ...(extendedReview ? ['registrationAddress'] : []),
         'postalCode',
         'region',
         'district',
@@ -72,8 +63,11 @@ export function bflAnalysisPlan(
         'courtName',
         'courtAddress',
       ],
-      instructions: stepInstruction('registration'),
-      lookups: ['court'],
+      instructions:
+        'Извлеки адрес регистрации. Для суда передай субъект РФ в официальный поиск и предложи подтверждённый вариант с основанием по адресу. Оставь выводы на проверку.' +
+        (extendedReview
+          ? ' В registrationAddress сохрани адрес регистрации из паспорта дословно, в исходном порядке и с сокращениями. Индекс укажи только при наличии в источнике.'
+          : ''),
     },
     {
       key: 'obligations',
@@ -90,7 +84,6 @@ export function bflAnalysisPlan(
         'businessRefunds',
       ],
       instructions: obligationInstructions(definitions),
-      lookups: ['creditor'],
     },
     {
       key: 'employment',
@@ -104,7 +97,8 @@ export function bflAnalysisPlan(
       title: 'Семья',
       kind: 'collect',
       fields: ['familyDetails'],
-      instructions: stepInstruction('family'),
+      instructions:
+        'Сформулируй подтверждённые сведения о семье и иждивенцах от первого лица, сохрани дословные цитаты.',
     },
     {
       key: 'property',
@@ -129,7 +123,8 @@ export function bflAnalysisPlan(
       title: 'Ответственность и обстоятельства',
       kind: 'collect',
       fields: ['liabilityDetails', 'criminalCasesDetails', 'insolvencyDetails'],
-      instructions: stepInstruction('circumstances'),
+      instructions:
+        'Переноси только подтверждённые обстоятельства, включая явные отрицания с цитатой.',
     },
     {
       key: 'attachments',
@@ -143,12 +138,13 @@ export function bflAnalysisPlan(
       title: 'Сверка согласованности',
       kind: 'review',
       fields: [],
-      instructions: stepInstruction('consistency'),
+      instructions:
+        'Сверь лицо, адрес, реквизиты и суммы между разделами. Отметь расхождения с обеими цитатами для юриста.',
     },
   ];
   return validateAnalysisPlan(
     {
-      revision: 'bfl-v13-steps-3',
+      revision: extendedReview ? 'bfl-v15-steps-1' : 'bfl-v13-steps-3',
       steps: steps.map((step) => ({
         ...step,
         instructions: [

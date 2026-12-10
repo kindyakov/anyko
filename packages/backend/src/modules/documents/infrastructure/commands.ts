@@ -1,10 +1,6 @@
 import type { Database } from '@anyko/database';
 
-import {
-  transactionHandle,
-  type Tx,
-} from '#backend/platform/transactions/index';
-
+import { transactionHandle, type Tx } from '../../../platform/transactions';
 import type { DocumentStore } from '../application/ports';
 import { DocumentError } from '../errors';
 type Connection = Pick<

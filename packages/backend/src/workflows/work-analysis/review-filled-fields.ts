@@ -7,9 +7,9 @@ import type {
 } from '../../modules/agents';
 import type { WorkAttempt } from '../../modules/processing';
 import type { AnalysisPlan } from '../../profiles/analysis-plan';
-import type { FactPolicy } from '../../profiles/fact-policy';
 import type { WorkDependencies } from '../work-dependencies';
-import { callModel } from '../work-execution/model-call';
+
+import { callModel } from './model-call';
 
 type Review = NonNullable<DocumentAgents['reviewFilledFields']>;
 type ReviewInput = Parameters<Review>[0];
@@ -22,7 +22,6 @@ export async function runFilledFieldReview(input: {
   instructions?: string | undefined;
   fields: readonly FieldDefinition[];
   facts: WorkFacts;
-  factPolicy: FactPolicy;
   documents: ReviewInput['documents'];
   history: ReturnType<
     WorkDependencies['agents']['internal']['history']['record']
@@ -89,7 +88,6 @@ export async function runFilledFieldReview(input: {
           instructions,
           fields,
           facts,
-          factPolicy: input.factPolicy,
           // Existing candidates are available through the read-only field tool.
           candidates: [],
           documents: input.documents,

@@ -1,5 +1,5 @@
-import type { Clock } from '#backend/platform/clock';
-import type { UnitOfWork } from '#backend/platform/transactions/index';
+import type { Clock } from '../../../platform/clock';
+import type { UnitOfWork } from '../../../platform/transactions';
 
 import type {
   DocumentAttemptStore,

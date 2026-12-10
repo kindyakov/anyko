@@ -21,7 +21,6 @@ export function createJobRegistry(input: {
     scope: ExecutionScope,
     signal: AbortSignal,
     connection: RunPolicy['connection'],
-    deadline?: number,
   ) => Promise<void>;
   maintain: () => Promise<void>;
   documents: Parameters<typeof documentMaintenanceJob>[0];

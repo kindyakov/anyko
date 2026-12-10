@@ -1,16 +1,19 @@
 import { ZodError } from 'zod';
 
-import { bflFactPolicy } from '#backend/profiles/bfl/fact-policy';
-import type { FieldKey } from '#backend/profiles/bfl/fields';
-import type { FactPolicy, FactSourceText } from '#backend/profiles/fact-policy';
-
-import { combineCandidates } from '../domain/candidates';
-import { createFactRules } from '../domain/values';
+import type { FactSourceText } from '../../../profiles/agent-policy';
+import type { FactPolicy } from '../../../profiles/fact-policy';
+import type { FieldDefinition, FieldKey } from '../../../profiles/fields';
+import {
+  combineCandidates,
+  selectPackageCandidates,
+} from '../domain/candidates';
+import { mergeCandidates } from '../domain/values';
 import type { WorkFacts } from '../schemas';
 
 export interface RunProposals {
-  fields: readonly FieldKey[];
   factPolicy?: FactPolicy | undefined;
+  fields: readonly FieldDefinition[];
+  packageFields: readonly FieldDefinition[];
   excludedFields?: ReadonlySet<FieldKey> | undefined;
   confirmed: boolean;
   preserveExisting?: boolean;
@@ -23,34 +26,32 @@ export interface RunProposals {
 export function projectRunFacts(
   existing: WorkFacts,
   {
+    factPolicy,
     candidates,
     contextCandidates,
     fields,
+    packageFields,
     excludedFields,
     confirmed,
     preserveExisting,
     passportIds,
     sourceTexts,
-    factPolicy = bflFactPolicy,
   }: RunProposals,
 ) {
-  const allowedFields = new Set(
-    fields.filter((field) => !excludedFields?.has(field)),
-  );
-  candidates = candidates.filter(({ field }) => allowedFields.has(field));
-  contextCandidates = contextCandidates?.filter(({ field }) =>
-    allowedFields.has(field),
-  );
-  let selected = preserveExisting
-    ? existing.candidates
-    : combineCandidates(factPolicy, candidates);
+  const allowed = packageFields.filter(({ key }) => !excludedFields?.has(key));
+  candidates = selectPackageCandidates(candidates, allowed);
+  if (contextCandidates)
+    contextCandidates = selectPackageCandidates(contextCandidates, allowed);
+  const keys = new Set(packageFields.map(({ key }) => key));
+  const previous = existing.candidates.filter(({ field }) => keys.has(field));
+  let selected = preserveExisting ? previous : combineCandidates(candidates);
   let extractionAccepted = !preserveExisting;
   let contextAccepted = false;
   try {
-    selected = combineCandidates(factPolicy, candidates, existing.candidates);
+    selected = combineCandidates(candidates, previous);
     extractionAccepted = true;
     if (contextCandidates !== undefined) {
-      selected = combineCandidates(factPolicy, selected, contextCandidates);
+      selected = combineCandidates(selected, contextCandidates);
       contextAccepted = true;
     }
   } catch (error) {
@@ -66,9 +67,9 @@ export function projectRunFacts(
   }
 
   const sourceChecks = sourceTexts?.length
-    ? factPolicy.debtSourceChecks(sourceTexts)
+    ? factPolicy?.sourceChecks?.(sourceTexts)
     : undefined;
-  const next = createFactRules(factPolicy, allowedFields).mergeCandidates(
+  const next = mergeCandidates(
     existing,
     selected,
     confirmed,
@@ -77,13 +78,15 @@ export function projectRunFacts(
     passportIds,
     sourceChecks,
     sourceTexts,
+    packageFields,
+    factPolicy,
   );
   if (!contextAccepted) {
     // Необязательная стадия не стирает известные значения без новых кандидатов.
-    for (const field of allowedFields) {
+    for (const { key: field } of fields) {
       const saved = existing.values[field] ?? null;
       const stale =
-        factPolicy.usesBankObligations(field, [saved]) &&
+        factPolicy?.obligations?.uses(field, [saved]) &&
         Array.isArray(saved) &&
         saved.some((row) => sourceChecks?.hasNewerBalance(row));
       if (!stale && !selected.some((candidate) => candidate.field === field))

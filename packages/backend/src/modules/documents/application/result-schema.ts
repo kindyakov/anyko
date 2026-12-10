@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { documentImageLimit } from '#backend/platform/document-output';
+import { documentImageLimit } from '../../../platform/document-output';
 
 const coordinate = z.number().min(0).max(1);
 const box = z

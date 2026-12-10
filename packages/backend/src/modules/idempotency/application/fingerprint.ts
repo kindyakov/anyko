@@ -1,4 +1,4 @@
-import { sha256Hex } from '#backend/platform/digest';
+import { sha256Hex } from '../../../platform/digest';
 
 // Отпечаток входа повтора: SHA-256 канонической формы params, query и body (ADR 0009).
 // Ключи объектов сортируются, поэтому порядок полей не меняет отпечаток. Файл входит именем и

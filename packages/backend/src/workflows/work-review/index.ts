@@ -8,6 +8,7 @@ import { lookupPostalCode } from './lookup-postal-code';
 
 type WorkReviewDeps = Pick<
   WorkDependencies,
+  | 'resolvePackage'
   | 'uow'
   | 'works'
   | 'facts'

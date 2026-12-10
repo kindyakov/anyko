@@ -1,7 +1,13 @@
 import { z } from 'zod';
 
-import { documentImageLimit } from '#backend/platform/document-output';
-import { storedCandidateSchema } from '#backend/profiles/candidate';
+import { documentImageLimit } from '../../../platform/document-output';
+import {
+  analysisDiscrepancySchema,
+  analysisMissingFieldSchema,
+  analysisProposalFeedbackSchema,
+} from '../../../profiles/analysis-discrepancy';
+import { candidateSchema } from '../../../profiles/candidate';
+import { fieldKeySchema } from '../../../profiles/fields';
 
 const workStepSchema = z.object({
   id: z.uuid(),
@@ -53,10 +59,49 @@ export const workRunSchema = z.object({
 });
 export type WorkRuns = z.infer<typeof workRunSchema>[];
 
-export const stepOutputV1Schema = z
+const analysisCheckpointSchema = z.strictObject({
+  fingerprint: z.string().min(1),
+  finished: z
+    .array(
+      z.strictObject({
+        key: z.string(),
+        summary: z.string().max(2000),
+        missingFields: z.array(fieldKeySchema),
+      }),
+    )
+    .max(20),
+  receipts: z
+    .array(
+      z.strictObject({
+        id: z.string(),
+        status: z.array(z.string()).max(100),
+        feedback: z.array(analysisProposalFeedbackSchema).max(40).optional(),
+      }),
+    )
+    .max(500),
+  pendingCandidates: z.array(candidateSchema).max(500),
+  discrepancies: z.array(analysisDiscrepancySchema).max(100),
+  reviewReasons: z.array(analysisMissingFieldSchema).max(100).optional(),
+  reviewModelCalls: z.number().int().nonnegative().optional(),
+  reviewReads: z.number().int().nonnegative().optional(),
+  reviewOutcome: z
+    .strictObject({
+      summary: z.string().max(2000),
+      unreportedFields: z.array(fieldKeySchema),
+      errorCode: z.string().optional(),
+      limit: z.enum(['model_calls', 'reads']).optional(),
+    })
+    .optional(),
+  inputTokens: z.number().int().nonnegative().nullable(),
+  outputTokens: z.number().int().nonnegative().nullable(),
+});
+export type AnalysisCheckpoint = z.infer<typeof analysisCheckpointSchema>;
+
+export const stepOutputSchema = z
   .object({
     version: z.literal(1),
     sourceDigest: z.string().default(''),
+    stageRevision: z.string().min(1).optional(),
     visuals: z
       .array(
         z.object({
@@ -71,18 +116,14 @@ export const stepOutputV1Schema = z
         }),
       )
       .max(documentImageLimit),
-    candidates: z.array(storedCandidateSchema).max(500),
+    candidates: z.array(candidateSchema).max(500),
+    analysisCheckpoint: analysisCheckpointSchema.optional(),
   })
   .strict();
-export type StepOutput = z.infer<typeof stepOutputV1Schema>;
-
-type StepOutputValue =
-  | string
-  | number
-  | boolean
-  | null
-  | StepOutputValue[]
-  | { [key: string]: StepOutputValue | undefined };
+export type StepOutput = z.infer<typeof stepOutputSchema>;
+export type CachedWorkStep =
+  | { stage: 'vision'; sourceDigest: string }
+  | { stage: 'extraction'; sourceDigest: string; stageRevision: string };
 
 export interface WorkRunSnapshot {
   id: string;
@@ -112,7 +153,7 @@ export interface WorkStepInput {
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'skipped';
   errorCode?: string;
   usage?: { inputTokens: number | null; outputTokens: number | null };
-  output?: { version: number; [key: string]: StepOutputValue | undefined };
+  output?: StepOutput;
 }
 
 export interface WorkRunOutcome {
@@ -142,16 +183,11 @@ export interface WorkProcessingStore {
   fence(run: ClaimedWorkRun): Promise<void>;
   finish(run: ClaimedWorkRun, outcome: WorkRunOutcome): Promise<boolean>;
   step(run: ClaimedWorkRun, input: WorkStepInput): Promise<void>;
-  stepOutput(
-    run: WorkRunSnapshot,
-    stage: WorkStepInput['stage'],
-    documentId?: string,
-  ): Promise<unknown>;
+  analysisCheckpoint(run: WorkRunSnapshot): Promise<StepOutput | null>;
   cached(
     run: WorkRunSnapshot,
     documentId: string,
-    stage: 'vision' | 'extraction',
-    sourceDigest: string,
+    key: CachedWorkStep,
   ): Promise<StepOutput | null>;
   sourceVisuals(
     workspaceId: string,
@@ -162,4 +198,11 @@ export interface WorkProcessingStore {
   list(workspaceId: string, workId: string): Promise<WorkRuns>;
   cancel: (workspaceId: string, workId: string) => Promise<void>;
   erase: (workspaceId: string, workId: string) => Promise<void>;
+  thread: (
+    workspaceId: string,
+    workId: string,
+    threadId: string,
+  ) => Promise<void>;
+  threads: (workspaceId: string, workId: string) => Promise<string[]>;
+  eraseThreads: (workspaceId: string, workId: string) => Promise<void>;
 }

@@ -1,5 +1,5 @@
-import type { Clock } from '#backend/platform/clock';
-import type { Tx, UnitOfWork } from '#backend/platform/transactions/index';
+import type { Clock } from '../../../platform/clock';
+import type { Tx, UnitOfWork } from '../../../platform/transactions';
 
 export interface RunClaim<Snapshot> {
   snapshot: Snapshot;
