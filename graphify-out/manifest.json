@@ -5838,9 +5838,9 @@
     "semantic_hash": ""
   },
   "tests/integration/worker/bfl-acceptance.test.ts": {
-    "mtime": 1796887861.7832663,
-    "seen": 1796887939.635582,
-    "ast_hash": "c0734900a71f8fe4102df7fc1f724ed3",
+    "mtime": 1796888625.5866897,
+    "seen": 1796888661.7631254,
+    "ast_hash": "491fa3ff0e4602fc9c951b1ef0935f38",
     "semantic_hash": ""
   },
   "tests/fixtures/bfl-acceptance/README.md": {
