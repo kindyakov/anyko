@@ -318,9 +318,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795376435.5141234,
-    "seen": 1795376938.4280956,
-    "ast_hash": "b4b7fea2479f5c394d854629c600ab73",
+    "mtime": 1796881724.8352451,
+    "seen": 1796881816.3458095,
+    "ast_hash": "e81c9a44f7955e54396e58da956077e3",
     "semantic_hash": ""
   },
   "docs/adr/0001-modular-monolith.md": {
@@ -1314,9 +1314,9 @@
     "semantic_hash": ""
   },
   "infra/windows/launcher.py": {
-    "mtime": 1794976203.5550385,
-    "seen": 1795244937.3206613,
-    "ast_hash": "d22b764ffdb82f8dd64e562533b12c49",
+    "mtime": 1796884369.0752163,
+    "seen": 1796884682.2418272,
+    "ast_hash": "e3d144337fa112a35f3b6fd6ea0a591f",
     "semantic_hash": ""
   },
   "infra/windows/serve_processor.py": {
@@ -1374,9 +1374,9 @@
     "semantic_hash": ""
   },
   "scripts/smoke-windows-release.py": {
-    "mtime": 1795146654.7027512,
-    "seen": 1795244937.3213966,
-    "ast_hash": "9f8aeac1e904310ddcaa147d44afff8b",
+    "mtime": 1796884369.0780158,
+    "seen": 1796884682.243268,
+    "ast_hash": "eff2496da74b629c0d4ec41d0eb7209f",
     "semantic_hash": ""
   },
   "scripts/smoke-windows-web.mjs": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "infra/windows/README.txt": {
-    "mtime": 1794231841.885702,
-    "seen": 1795244937.3217418,
-    "ast_hash": "c603a81d2f4b3c32f435155504b02b3a",
+    "mtime": 1796884369.0772586,
+    "seen": 1796884682.2439187,
+    "ast_hash": "959df576e28cec022683d6a98f3b0897",
     "semantic_hash": ""
   },
   "infra/windows/licenses/README.txt": {
@@ -6555,6 +6555,18 @@
     "mtime": 1796392604.683307,
     "seen": 1796392652.8904603,
     "ast_hash": "40b7fcef3837f4a5355836bed6c54b4f",
+    "semantic_hash": ""
+  },
+  "scripts/build-windows-installer.py": {
+    "mtime": 1796882047.2777295,
+    "seen": 1796882214.1380863,
+    "ast_hash": "df4cfe440e80eb97e7a8d308b79d7ad5",
+    "semantic_hash": ""
+  },
+  "docs/adr/0014-windows-installation-and-updates.md": {
+    "mtime": 1796879982.0567262,
+    "seen": 1796881816.345842,
+    "ast_hash": "340f1158f99d354cecf71509017345dc",
     "semantic_hash": ""
   }
 }

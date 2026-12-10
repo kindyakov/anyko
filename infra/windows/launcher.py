@@ -40,6 +40,8 @@ MIGRATOR = ROOT / 'migrator'
 MINERU = ROOT / 'mineru'
 WEB = ROOT / 'web'
 COMPONENTS = ROOT / 'components'
+DEFAULT_LOGIN = 'demo@anyko.local'
+DEFAULT_PASSWORD = '12345678'
 CHILDREN = []
 LOGS = []
 KERNEL = JOB = None
@@ -315,8 +317,8 @@ def settings():
                       'dbname': 'anyko_' + secrets.token_hex(12),
                       'dbpassword': secrets.token_hex(24), 'redispassword': secrets.token_hex(24), 'auth': secrets.token_hex(32),
                       'encryption': secrets.token_hex(32), 's3access': 'anyko' + secrets.token_hex(8),
-                      's3secret': secrets.token_hex(24), 'login': 'demo@anyko.local',
-                      'password': secrets.token_urlsafe(24)}
+                      's3secret': secrets.token_hex(24), 'login': DEFAULT_LOGIN,
+                      'password': DEFAULT_PASSWORD}
             json.dump(config, output)
     except FileExistsError:
         config = json.loads(path.read_text(encoding='utf8'))
@@ -325,10 +327,6 @@ def settings():
         raise RuntimeError('Invalid data/settings.json; data was not changed')
     if not all(c.isascii() and (c.islower() or c.isdigit() or c == '_') for c in config['dbuser'] + config['dbname']):
         raise RuntimeError('Invalid database names in settings')
-    credentials = DATA / 'login.txt'
-    if not credentials.exists():
-        with credentials.open('x', encoding='utf8') as output:
-            output.write(f"Login: {config['login']}\nPassword: {config['password']}\n")
     return config
 
 
@@ -459,7 +457,12 @@ def run():
         web = start('web', [WEB/'bun.exe', WEB/'apps/web/server.js'], web_env, kernel, job)
         wait_listener(web, webport)
         wait_http(web, origin+'/')
-        print(f'Anyko: {origin}\nLogin details: {DATA / "login.txt"}\nPress Enter to stop.', flush=True)
+        print(f"Anyko: {origin}\nLogin: {config['login']}", flush=True)
+        if (config['login'], config['password']) == (DEFAULT_LOGIN, DEFAULT_PASSWORD):
+            print(f'Password: {DEFAULT_PASSWORD}', flush=True)
+        elif (DATA/'login.txt').is_file():
+            print(f'Existing login details: {DATA / "login.txt"}', flush=True)
+        print('Press Enter to stop.', flush=True)
         if os.environ.get('ANYKO_NO_BROWSER') != '1':
             webbrowser.open(origin)
         finished = threading.Event()
