@@ -417,7 +417,10 @@ def run():
         if output.strip() != b'1':
             command([pg/'createdb.exe', '-h', '127.0.0.1', '-p', str(pgport), '-U', config['dbuser'], config['dbname']], env)
         command([MIGRATOR/'bun.exe', MIGRATOR/'node_modules/prisma/build/index.js', 'migrate', 'deploy'], env, MIGRATOR/'packages/database')
-        command([COMPONENTS/'anyko-provision-access.exe'], provision_env)
+        provision = [COMPONENTS/'anyko-provision-access.exe']
+        if (config['login'], config['password']) == (DEFAULT_LOGIN, DEFAULT_PASSWORD):
+            provision.append('--windows-local-demo')
+        command(provision, provision_env)
         redisdata = DATA/'redis'
         redisdata.mkdir(exist_ok=True)
         redisenv = {**base, 'REDISCLI_AUTH': config['redispassword']}

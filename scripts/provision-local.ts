@@ -9,9 +9,37 @@ const schema = z.object({
   AUTH_BASE_URL: z.url(),
   APP_ORIGIN: z.url(),
   LOCAL_USER_EMAIL: z.email(),
-  LOCAL_USER_PASSWORD: z.string().min(12),
+  LOCAL_USER_PASSWORD: z.string().min(8),
 });
-const config = schema.safeParse(process.env);
+
+function allowsWindowsDemo(config: z.infer<typeof schema>): boolean {
+  if (
+    process.platform !== 'win32' ||
+    !process.argv.includes('--windows-local-demo') ||
+    config.LOCAL_USER_EMAIL !== 'demo@anyko.local' ||
+    config.LOCAL_USER_PASSWORD !== '12345678' ||
+    config.AUTH_BASE_URL !== config.APP_ORIGIN
+  ) {
+    return false;
+  }
+  const origin = URL.parse(config.APP_ORIGIN);
+  const database = URL.parse(config.DATABASE_URL);
+  return (
+    origin?.protocol === 'http:' &&
+    origin.hostname === '127.0.0.1' &&
+    origin.origin === config.APP_ORIGIN &&
+    database?.protocol === 'postgresql:' &&
+    database.hostname === '127.0.0.1' &&
+    database.search === ''
+  );
+}
+
+const config = schema
+  .refine(
+    (value) =>
+      value.LOCAL_USER_PASSWORD.length >= 12 || allowsWindowsDemo(value),
+  )
+  .safeParse(process.env);
 if (!config.success) {
   console.error('Local provisioning configuration is incomplete');
   process.exitCode = 1;
