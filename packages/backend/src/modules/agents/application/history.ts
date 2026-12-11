@@ -8,7 +8,13 @@ import type {
   AgentWriteReceipt,
 } from './chat';
 
-type AgentStage = 'vision' | 'extraction' | 'reconciliation' | 'chat';
+type AgentStage =
+  | 'vision'
+  | 'extraction'
+  | 'reconciliation'
+  | 'checklist'
+  | 'filled-field-review'
+  | 'chat';
 interface AgentRunRef {
   workspaceId: string;
   workId: string;

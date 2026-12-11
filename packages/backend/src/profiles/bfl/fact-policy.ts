@@ -1,6 +1,7 @@
 import { formatPreviousNames } from '@anyko/document-values/bankruptcy-projection';
 
 import type { FactPolicy } from '../fact-policy';
+import { identifierDigits } from '../value-types';
 
 import {
   automaticValue,
@@ -26,8 +27,11 @@ export const bflFactPolicy: FactPolicy = {
   identity: fieldIdentity,
   sourceChecks: debtSourceChecks,
   passportCitation: russianPassportCitation,
-  comparableText: (key, value) =>
-    key === 'previousNames' ? formatPreviousNames(value) : value,
+  comparableText: (key, value) => {
+    if (key === 'previousNames') return formatPreviousNames(value);
+    if (key === 'snils') return identifierDigits(value);
+    return value;
+  },
   employmentIncomeField: 'employmentIncome',
   citizenshipField: 'citizenship',
   previousNamesField: 'previousNames',

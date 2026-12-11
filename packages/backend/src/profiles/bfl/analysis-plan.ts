@@ -17,6 +17,7 @@ const manualFields = new Set([
 
 export function bflAnalysisPlan(
   fields: readonly FieldDefinition[],
+  extendedReview = false,
 ): AnalysisPlan {
   const definitions = fields.filter(({ key }) => !manualFields.has(key));
   const forKeys = (keys: readonly string[]) =>
@@ -49,6 +50,7 @@ export function bflAnalysisPlan(
       title: 'Регистрация и суд',
       kind: 'collect',
       fields: [
+        ...(extendedReview ? ['registrationAddress'] : []),
         'postalCode',
         'region',
         'district',
@@ -62,7 +64,10 @@ export function bflAnalysisPlan(
         'courtAddress',
       ],
       instructions:
-        'Извлеки адрес регистрации. Для суда передай субъект РФ в официальный поиск и предложи подтверждённый вариант с основанием по адресу. Оставь выводы на проверку.',
+        'Извлеки адрес регистрации. Для суда передай субъект РФ в официальный поиск и предложи подтверждённый вариант с основанием по адресу. Оставь выводы на проверку.' +
+        (extendedReview
+          ? ' В registrationAddress сохрани адрес регистрации из паспорта дословно, в исходном порядке и с сокращениями. Индекс укажи только при наличии в источнике.'
+          : ''),
     },
     {
       key: 'obligations',
@@ -139,7 +144,7 @@ export function bflAnalysisPlan(
   ];
   return validateAnalysisPlan(
     {
-      revision: 'bfl-v13-steps-3',
+      revision: extendedReview ? 'bfl-v15-steps-1' : 'bfl-v13-steps-3',
       steps: steps.map((step) => ({
         ...step,
         instructions: [

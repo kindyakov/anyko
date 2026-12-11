@@ -230,6 +230,10 @@ function resolveAnalysis(
               ? instructions.reconciliationWithChecklist
               : instructions.reconciliation,
           chat: () => instructions.chat,
+          ...(instructions.filledFieldReview && {
+            filledFieldReview: instructions.filledFieldReview,
+          }),
+          ...(instructions.checklist && { checklist: instructions.checklist }),
         }
       : policy,
   };

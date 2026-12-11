@@ -495,9 +495,21 @@ function contractLines(lines: string[], number: string) {
       ...line.matchAll(
         /(?:номер\s+договора\s*:\s*№?\s*|договор[а-яё]*\s+(?:[\p{L}-]+\s+){0,4}№\s*)([\p{L}\p{N}]+(?:[-/._][\p{L}\p{N}]+)*)|договор[а-яё]*\s+(?:[а-яё-]+\s+){0,4}((?=[\p{L}\p{N}/._-]*\d)[\p{L}\p{N}]+(?:[-/._][\p{L}\p{N}]+)*)/giu,
       ),
-    ].flatMap(([, labelled, bare]) => {
+    ].flatMap((match) => {
+      const [reference, labelled, bare] = match;
+      const startsGroupedAmount =
+        /^договору\s+(?:составил[ао]?|составляет)\s+\d{1,3}$/iu.test(
+          reference,
+        ) &&
+        /(?:^|\s)по\s+$/iu.test(line.slice(0, match.index)) &&
+        /^(?:\s+\d{3})+[.,]\d{1,2}(?!\d)/u.test(
+          line.slice(match.index + reference.length),
+        );
       const id =
-        labelled ?? (bare && !canonicalCalendarDate(bare) ? bare : undefined);
+        labelled ??
+        (bare && !canonicalCalendarDate(bare) && !startsGroupedAmount
+          ? bare
+          : undefined);
       return id ? [id.normalize('NFKC').toLowerCase()] : [];
     }),
   );

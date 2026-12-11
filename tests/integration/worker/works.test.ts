@@ -857,7 +857,7 @@ async function rejects(operation: Promise<unknown>, code: string) {
 test('each debt claim package scopes saved evidence, decisions and the generated DOCX', async () => {
   expect(
     (await apiBackend.workHttp.views.packages()).map(({ version }) => version),
-  ).toEqual(['bfl-bankruptcy-v14']);
+  ).toEqual(['bfl-bankruptcy-v15']);
   const bfl = await create('bfl-bankruptcy-v12');
   const bflView = await apiBackend.workHttp.views.get(
     memberScope(bfl.workspaceId),
@@ -2460,6 +2460,7 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
     ]);
     expect(changed.facts.confirmed).toContain('documentDate');
     expect(changed.facts.confirmed).not.toContain('personName');
+    expect(changed.availability.generate).toEqual({ available: true });
     expect(changed.facts.candidates.map(({ field }) => field)).toEqual([
       'documentDate',
     ]);
@@ -2470,14 +2471,15 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
     expect((await views.get(scope, input.workId)).work.revision).toBe(
       changed.work.revision,
     );
-    await rejects(
-      generation.startGeneration(scope, {
-        workId: input.workId,
-        revision: changed.work.revision,
-        correlationId: crypto.randomUUID(),
-      }),
-      'NOT_READY',
+    await generation.startGeneration(scope, {
+      workId: input.workId,
+      revision: changed.work.revision,
+      correlationId: crypto.randomUUID(),
+    });
+    const draft = await until(input, (state) =>
+      state.generations.some(({ status }) => status === 'succeeded'),
     );
+    expect(draft.generations[0]?.confirmed).toBe(false);
     await review.confirmFacts(scope, {
       workId: input.workId,
       revision: changed.work.revision,
@@ -2650,14 +2652,24 @@ test('global source deletion confirms live links, refuses running works, and kee
     generationId: brandGenerationId(history.id),
   });
   expect(output.bytes.byteLength).toBeGreaterThan(0);
-  await rejects(
-    generation.startGeneration(scope, {
-      workId: input.workId,
-      revision: changed.work.revision,
-      correlationId: crypto.randomUUID(),
-    }),
-    'NOT_READY',
+  await generation.startGeneration(scope, {
+    workId: input.workId,
+    revision: changed.work.revision,
+    correlationId: crypto.randomUUID(),
+  });
+  const withDraft = await until(input, (state) =>
+    state.generations.some(
+      (item) => item.id !== history.id && item.status === 'succeeded',
+    ),
   );
+  const draft = withDraft.generations.find((item) => item.id !== history.id);
+  if (!draft) throw new Error('DRAFT_MISSING');
+  expect(draft.confirmed).toBe(false);
+  const draftFile = await generation.downloadResult(scope, {
+    workId: input.workId,
+    generationId: brandGenerationId(draft.id),
+  });
+  expect(draftFile.filename).toStartWith('draft-');
   await review.confirmFacts(scope, {
     workId: input.workId,
     revision: changed.work.revision,
@@ -2670,10 +2682,18 @@ test('global source deletion confirms live links, refuses running works, and kee
   });
   const regenerated = await until(input, (state) =>
     state.generations.some(
-      (item) => item.id !== history.id && item.status === 'succeeded',
+      (item) =>
+        item.id !== history.id &&
+        item.id !== draft.id &&
+        item.status === 'succeeded',
     ),
   );
-  expect(regenerated.generations).toHaveLength(2);
+  expect(regenerated.generations).toHaveLength(3);
+  expect(
+    regenerated.generations.find(
+      ({ id }) => id !== history.id && id !== draft.id,
+    )?.confirmed,
+  ).toBe(true);
 }, 35000);
 
 test('work creation rolls back a stale catalog selection and pins ready sources on retry', async () => {
@@ -5125,12 +5145,10 @@ test('statement and creditor list keep a newer documented balance after reconcil
         expect(text).toContain(`${totalLabel} ${total}`);
         expect(text).toMatch(/QA-VT-51[^;]{0,140}145 006,47/u);
         expect(text).not.toContain('151 000');
-        if (total === '______________')
-          expect(text).not.toContain('172 500,25');
       }
       return output;
     };
-    const incomplete = await verifyDocuments(draft, '______________');
+    const incomplete = await verifyDocuments(draft, '172 500,25');
     await apiBackend.workHttp.review.editValues(scope, {
       workId,
       revision: incomplete.work.revision,

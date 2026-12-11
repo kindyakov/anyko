@@ -37,6 +37,7 @@ export type TemplateFilling = {
   functionId: 'bfl-v1';
   layout: (typeof bflFillingLayouts)[number];
   splitAttachments?: boolean | undefined;
+  monthlyIncomeWording?: boolean | undefined;
 };
 
 type Definition = {
@@ -57,8 +58,16 @@ const templateFillers = {
         bflFillingLayouts.some((layout) => layout === parameters.layout) &&
         (parameters.splitAttachments === undefined ||
           typeof parameters.splitAttachments === 'boolean') &&
+        (parameters.monthlyIncomeWording === undefined ||
+          (parameters.layout === 'statement' &&
+            typeof parameters.monthlyIncomeWording === 'boolean')) &&
         Object.keys(parameters).every((key) =>
-          ['functionId', 'layout', 'splitAttachments'].includes(key),
+          [
+            'functionId',
+            'layout',
+            'splitAttachments',
+            'monthlyIncomeWording',
+          ].includes(key),
         )
       );
     },
@@ -253,7 +262,7 @@ export function prepareTemplate(
       : undefined;
   const employmentDetails = employment
     ? statement
-      ? employmentStatement(values, employment)
+      ? employmentStatement(values, employment, filling?.monthlyIncomeWording)
       : employment.statement
     : undefined;
   if (statement && employmentDetails !== undefined)

@@ -6,6 +6,10 @@ import { documentPackageSchema } from '../template-schema';
 import { bflAgentPolicy } from './agent-policy';
 import { bflAnalysisPlan } from './analysis-plan';
 import { fieldDefinitions } from './fields';
+import {
+  checklistInstructions,
+  filledFieldReviewInstructions,
+} from './review-instructions';
 import metadata from './template-bindings.json';
 import manifest from './template-previews.json';
 
@@ -22,7 +26,30 @@ const computedOrTechnicalFields = [
 ];
 const finalFields = ['attachments', 'submittedAttachments', 'cashOnHand'];
 
-type TemplateVersion = keyof typeof metadata;
+const checklistStatement = 'bfl-statement-v13';
+const previousStatement = 'bfl-statement-v12';
+const bindings = {
+  ...metadata,
+  [checklistStatement]: {
+    ...metadata[previousStatement],
+    requirements: [
+      ...metadata[previousStatement].requirements,
+      {
+        key: 'criminal-record-certificate',
+        documentKind: 'criminal-record-certificate',
+        label: 'Сведения об отсутствии/наличии судимости',
+        applicability: 'usual',
+        position: 14,
+      },
+    ],
+  },
+};
+
+export function bflTemplateAssetVersion(version: string): string {
+  return version === checklistStatement ? previousStatement : version;
+}
+
+type TemplateVersion = keyof typeof bindings;
 type Filling = NonNullable<
   PackageDescription['package']['documents'][number]['filling']
 >;
@@ -37,7 +64,11 @@ const revisedTemplates = [
 function describe(
   version: string,
   templates: readonly Template[],
-  { cadastral, stepwise }: { cadastral: boolean; stepwise: boolean },
+  {
+    cadastral,
+    stepwise,
+    review,
+  }: { cadastral: boolean; stepwise: boolean; review?: boolean },
 ): PackageDescription {
   const pack = documentPackageSchema.parse({
     id: 'bfl-bankruptcy',
@@ -50,15 +81,18 @@ function describe(
       ...fieldDefinitions
         .filter(
           ({ key }) =>
-            !computedOrTechnicalFields.includes(key) &&
-            !finalFields.includes(key),
+            (review && key === 'registrationAddress') ||
+            (!computedOrTechnicalFields.includes(key) &&
+              !finalFields.includes(key)),
         )
         .map((field) => ({
           ...field,
           label:
-            field.key === 'documentDate'
-              ? 'Дата заполнения комплекта'
-              : field.label,
+            field.key === 'registrationAddress'
+              ? 'Адрес регистрации дословно из паспорта'
+              : field.key === 'documentDate'
+                ? 'Дата заполнения комплекта'
+                : field.label,
           columns: field.columns.filter(({ key }) => {
             if (key === 'category') return propertyFields.includes(field.key);
             if (key === 'identifier' && field.key === 'realEstate')
@@ -71,12 +105,21 @@ function describe(
       ),
     ],
     documents: templates.map(([templateVersion, layout, splitAttachments]) => {
-      const asset = manifest.find(({ version }) => version === templateVersion);
+      const asset = manifest.find(
+        ({ version }) => version === bflTemplateAssetVersion(templateVersion),
+      );
       if (!asset) throw new Error('BFL_TEMPLATE_MISSING');
       return {
         ...asset,
-        placeholders: metadata[templateVersion].placeholders,
-        filling: { functionId: 'bfl-v1', layout, splitAttachments },
+        version: templateVersion,
+        placeholders: bindings[templateVersion].placeholders,
+        filling: {
+          functionId: 'bfl-v1',
+          layout,
+          splitAttachments,
+          ...(review &&
+            layout === 'statement' && { monthlyIncomeWording: true }),
+        },
       };
     }),
   });
@@ -89,25 +132,29 @@ function describe(
     requirements: Object.fromEntries(
       templates.map(([version]) => [
         version,
-        metadata[version]
+        bindings[version]
           .requirements as PackageDescription['requirements'][string],
       ]),
     ),
     analysis: {
       excludedFields,
-      plan: stepwise ? bflAnalysisPlan(fields) : undefined,
+      plan: stepwise ? bflAnalysisPlan(fields, review) : undefined,
       instructions: {
         extraction: bflAgentPolicy.extraction?.(fields) ?? '',
         reconciliation: bflAgentPolicy.reconciliation?.(fields, false) ?? '',
         reconciliationWithChecklist:
           bflAgentPolicy.reconciliation?.(fields, true) ?? '',
         chat: bflAgentPolicy.chat?.(fields) ?? '',
+        ...(review && {
+          filledFieldReview: filledFieldReviewInstructions,
+          checklist: checklistInstructions,
+        }),
       },
     },
   };
 }
 
-export const defaultBflPackage = describe(
+const v14 = describe(
   'bfl-bankruptcy-v14',
   [
     ['bfl-statement-v12', 'statement', true],
@@ -117,8 +164,19 @@ export const defaultBflPackage = describe(
   { cadastral: true, stepwise: true },
 );
 
+export const defaultBflPackage = describe(
+  'bfl-bankruptcy-v15',
+  [
+    [checklistStatement, 'statement', true],
+    ['bfl-inventory-v3', 'inventory'],
+    ['bfl-creditors-v4', 'creditors'],
+  ],
+  { cadastral: true, stepwise: true, review: true },
+);
+
 export const bflPackageDescriptions = [
   defaultBflPackage,
+  v14,
   describe('bfl-bankruptcy-v12', revisedTemplates, {
     cadastral: false,
     stepwise: false,

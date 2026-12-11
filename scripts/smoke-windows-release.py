@@ -20,10 +20,12 @@ import zipfile
 
 source = Path(sys.argv[1]).resolve()
 smoke = Path(sys.argv[2]).resolve()
+upgrade = Path(sys.argv[3]).resolve(strict=True) if len(sys.argv) > 3 else None
+legacy_upgrade = Path(sys.argv[4]).resolve(strict=True) if len(sys.argv) > 4 else None
 if json.loads((source/'complete.json').read_text(encoding='utf8')).get('format') != 1 or (source/'data').exists():
     raise RuntimeError('Release must be a completed, unused build')
 temporary = Path(tempfile.mkdtemp(prefix='anyko-release-smoke-'))
-release = temporary/'Anyko-Тест'
+release = source if upgrade else temporary/'Anyko-Тест'
 probe = temporary/'probe'
 process = None
 provider = None
@@ -84,6 +86,16 @@ def stop(child):
         raise RuntimeError(f'Launcher shutdown failed: {child.returncode}')
 
 
+def run_installer(executable, name):
+    log = temporary/(name + '.log')
+    command = [str(executable), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOSHORTCUT=1',
+               '/DIR=' + str(release), '/LOG=' + str(log)]
+    result = subprocess.run(command, cwd=executable.parent, env=env, timeout=360)
+    if result.returncode:
+        raise RuntimeError(f'{name} failed ({result.returncode}); see {log}')
+    return log
+
+
 def descendant_handles(pid, required_pids=()):
     class ProcessEntry(ctypes.Structure):
         _fields_ = [('size', wintypes.DWORD), ('usage', wintypes.DWORD), ('pid', wintypes.DWORD),
@@ -142,7 +154,8 @@ def descendant_handles(pid, required_pids=()):
 
 
 try:
-    shutil.copytree(extended(source), extended(release))
+    if not upgrade:
+        shutil.copytree(extended(source), extended(release))
     probe.mkdir()
     (probe/'work').mkdir()
     initdb = release/'infrastructure/postgresql/pgsql/bin/initdb.exe'
@@ -163,6 +176,10 @@ try:
     subprocess.run([str(python), '-I', '-B', '-c', generate, str(fixture)], check=True, cwd=probe, timeout=30)
     process, origin = start()
     config = json.loads((release/'data/settings.json').read_text(encoding='utf8'))
+    if (config['login'], config['password']) != ('demo@anyko.local', '12345678'):
+        raise RuntimeError('The fresh Windows installation did not provision the expected local login')
+    if (release/'data/login.txt').exists():
+        raise RuntimeError('The fresh Windows installation created a redundant login.txt')
     test_env = {**env, 'NO_PROXY': '127.0.0.1', 'no_proxy': '127.0.0.1',
                 'LOCAL_USER_EMAIL': config['login'], 'LOCAL_USER_PASSWORD': config['password'], 'APP_ORIGIN': origin}
     result = subprocess.run([str(smoke), str(fixture)], cwd=probe, env=test_env, capture_output=True, timeout=420)
@@ -171,6 +188,24 @@ try:
     document = json.loads((probe/'work/document-smoke-synthetic.pdf.json').read_text(encoding='utf8'))['documentId']
     stop(process)
     process = None
+    if upgrade:
+        if legacy_upgrade:
+            state = release/'.anyko-release.ini'
+            state.unlink(missing_ok=True)
+            login_file = release/'data/settings.json'
+            previous = login_file.read_bytes()
+            run_installer(legacy_upgrade, 'legacy-upgrade')
+            if not state.is_file() or login_file.read_bytes() != previous:
+                raise RuntimeError('Legacy upgrade did not retain the existing installation settings')
+            print('Installer adopted an unversioned installation and retained its settings', flush=True)
+        upgrade_log = run_installer(upgrade, 'upgrade')
+        log = upgrade_log.read_text(encoding='utf-8-sig')
+        for component in ('infrastructure', 'recognition'):
+            if f'Keeping package {component}' not in log:
+                raise RuntimeError(f'Update replaced {component}; see {upgrade_log}')
+        if not (release/'README.txt').read_text(encoding='utf-8').startswith('Installer smoke update:'):
+            raise RuntimeError('The update did not install the new application package')
+        print('Installer updated application files and kept infrastructure and recognition', flush=True)
     process, origin = start()
     cookies = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(cookies))

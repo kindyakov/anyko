@@ -29,6 +29,8 @@ interface AgentLookups {
 type Candidate = z.infer<typeof candidateSchema>;
 
 export interface AgentPolicy {
+  filledFieldReview?: string;
+  checklist?: string;
   extraction?: (fields: readonly FieldDefinition[]) => string;
   reconciliation?: (
     fields: readonly FieldDefinition[],

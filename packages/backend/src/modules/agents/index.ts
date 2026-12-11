@@ -102,6 +102,60 @@ export const visionPromptRevision = 4;
 export { analysisPolicyRevisionInput } from './infrastructure/analysis-policy';
 
 export interface DocumentAgents {
+  checkChecklist?: (
+    input: Pick<
+      WorkReadContext,
+      'assertCurrent' | 'readSource' | 'traceTool'
+    > & {
+      instructions: string;
+      observe?: ProviderCallObserver;
+      trace?: ModelTraceContext;
+      connection: ModelConnection;
+      modelId: string;
+      enableReasoning?: boolean;
+      requirements: readonly {
+        key: string;
+        label: string;
+        documentKind: string;
+        applicability: 'usual' | 'conditional';
+      }[];
+      documents: {
+        id: string;
+        filename: string;
+        images: string[];
+        text: string;
+      }[];
+      signal: AbortSignal;
+    },
+  ) => Promise<{
+    checkedDocumentIds: string[];
+    suggestions: ChecklistSuggestion[];
+    usage: AgentUsage;
+  }>;
+  reviewFilledFields?: (
+    input: WorkReadContext & {
+      instructions: string;
+      observe?: ProviderCallObserver;
+      trace?: ModelTraceContext;
+      connection: ModelConnection;
+      modelId: string;
+      enableReasoning?: boolean;
+      documents: { id: string; filename: string; images: string[] }[];
+      signal: AbortSignal;
+    },
+  ) => Promise<{
+    checks: {
+      field: string;
+      status: 'matches' | 'mismatch' | 'unverified';
+      explanation?: string;
+      evidence?: {
+        documentId: string;
+        imagePath: string | null;
+        quote: string;
+      }[];
+    }[];
+    usage: AgentUsage;
+  }>;
   runAnalysisStep?: (input: AnalysisStepInput) => Promise<{
     summary: string;
     usage: AgentUsage;

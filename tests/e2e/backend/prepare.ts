@@ -6,6 +6,7 @@ import { provisionLlm } from '@anyko/backend/runtime';
 import { createDatabase, createDatabasePool } from '@anyko/database';
 
 import { grantMembership } from '../../../packages/backend/src/modules/access/infrastructure/auth';
+import { publishRegisteredPackages } from '../../../packages/backend/src/runtime/publish-packages';
 
 import { E2E_QUEUE_PREFIX, parseE2eConfig } from './config';
 
@@ -29,6 +30,7 @@ try {
     stderr: 'inherit',
   });
   if ((await migrate.exited) !== 0) throw new Error('E2E_MIGRATION_FAILED');
+  await publishRegisteredPackages(db);
 
   {
     let cursor = '0';

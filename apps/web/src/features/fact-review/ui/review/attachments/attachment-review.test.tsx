@@ -90,6 +90,66 @@ test('a visible stamp leaves the file unselected until the lawyer chooses the co
   expect(change).toHaveBeenLastCalledWith([]);
 });
 
+test('uses the linked checklist title and keeps it editable for a selected attachment', async () => {
+  const document = {
+    id: 'certificate',
+    filename: 'scan.pdf',
+    status: 'succeeded',
+    createdAt: '2026-11-20T12:00:00Z',
+  } as const;
+  const change = mock();
+  const input = {
+    documents: [document],
+    candidates: [],
+    checklist: [
+      {
+        key: 'criminal-record-certificate',
+        documentKind: 'criminal-record-certificate',
+        label: 'Сведения об отсутствии/наличии судимости',
+        applicability: 'usual',
+        status: 'confirmed',
+        sources: [
+          {
+            documentId: document.id,
+            status: 'confirmed',
+            quote: null,
+            page: null,
+          },
+        ],
+      },
+    ] satisfies WorkView['checklist'],
+    disabled: false,
+    onChange: change,
+    onOpen: mock(),
+  };
+  const { rerender } = render(<AttachmentReview {...input} value={null} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /Приложения/u }));
+  await user.click(
+    screen.getByRole('combobox', {
+      name: 'Вид подаваемого экземпляра для scan.pdf',
+    }),
+  );
+  await user.click(await screen.findByRole('option', { name: 'Копия' }));
+  const selected = {
+    documentId: document.id,
+    description: 'Сведения об отсутствии/наличии судимости',
+    category: 'other',
+    copyKind: 'copy',
+  };
+  expect(change).toHaveBeenLastCalledWith([selected]);
+  rerender(<AttachmentReview {...input} value={[selected]} />);
+  fireEvent.change(
+    screen.getByRole('textbox', {
+      name: 'Наименование и реквизиты для scan.pdf',
+    }),
+    { target: { value: 'Справка от 20.11.2026' } },
+  );
+  expect(change).toHaveBeenLastCalledWith([
+    { ...selected, description: 'Справка от 20.11.2026' },
+  ]);
+});
+
 test('includes the generated inventory without a source file', async () => {
   const change = mock();
   render(

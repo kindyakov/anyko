@@ -1,4 +1,4 @@
-docvortex==0.6.13
+docvortex==0.6.26
 fastapi==0.162.0
 httpx==0.28.1
 lxml==6.1.3

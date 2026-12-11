@@ -20,6 +20,37 @@ from processor import ZipWriter
 
 
 class PdfTableOrigins(unittest.TestCase):
+    def test_native_cell_preserves_cyrillic_word_boundaries(self):
+        from docvortex.analyzers.native.pdf._table_recovery import text as table_text
+        from docvortex.analyzers.native.pdf._table_recovery.contracts import NativeTableGlyph
+
+        cases = (
+            (('ПЕРВЫЙ', 'ОТДЕЛ'), 'ПЕРВЫЙ ОТДЕЛ'),
+            (('Кафе', '«Ёлка»'), 'Кафе «Ёлка»'),
+            (('город', 'Санкт-Петербург'), 'город Санкт-Петербург'),
+            (('Истец,', 'ответчик'), 'Истец, ответчик'),
+            (('Санкт-', 'Петербург'), 'Санкт-Петербург'),
+            (('АБ123В', 'ГД4'), 'АБ123ВГД4'),
+            (('АБ/ВГ', 'ДЕ/ЖЗ'), 'АБ/ВГДЕ/ЖЗ'),
+            (('РЕГ/АБВ', 'ГДЕ'), 'РЕГ/АБВГДЕ'),
+            (('152', '000'), '152000'),
+            (('English', 'words'), 'English words'),
+            (('表格', '文字'), '表格文字'),
+        )
+        self.addCleanup(pdf_ocr.configure_native_table_spacing.cache_clear)
+        with patch.object(table_text, '_cell_row_separator', table_text._cell_row_separator):
+            pdf_ocr.configure_native_table_spacing()
+            for lines, expected in cases:
+                with self.subTest(lines=lines):
+                    glyphs = []
+                    for row, line in enumerate(lines):
+                        y = row * 14
+                        for column, char in enumerate(line):
+                            x = column * 8
+                            index = len(glyphs)
+                            glyphs.append(NativeTableGlyph(index, index, char, (x, y, x + 8, y + 10), row))
+                    self.assertEqual(table_text.build_cell_text(glyphs, 10), expected)
+
     def check_origin(self, *, expected, raster=False, heading=False, native=True,
                      cells=('Item', '42'), font='Helvetica', continues=False, html=None):
         crop = Image.new('RGB', (180, 55), 'white')

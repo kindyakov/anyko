@@ -1,6 +1,8 @@
 'use client';
 
-import { FileText } from 'lucide-react';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { FileText, GripVertical } from 'lucide-react';
 
 import type { FieldRow } from '@anyko/contracts/catalog';
 import type { WorkView } from '@anyko/contracts/works';
@@ -29,6 +31,9 @@ const categories = Object.entries(attachmentCategories).map(
 /** Файл работы в списке приложений: вид экземпляра, вариант названия и реквизиты. */
 export function DocumentAttachment({
   document,
+  checklist,
+  sortable,
+  onMove,
   options,
   row,
   disabled,
@@ -38,6 +43,9 @@ export function DocumentAttachment({
   onOpen,
 }: {
   document: Document;
+  checklist: NonNullable<WorkView['checklist']>[number] | undefined;
+  sortable: boolean;
+  onMove: (direction: -1 | 1) => void;
   options: [string, Suggestion][];
   row: FieldRow | undefined;
   disabled: boolean;
@@ -46,14 +54,56 @@ export function DocumentAttachment({
   onSave: (row: FieldRow | null) => void;
   onOpen: (page: number | undefined) => void;
 }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+  } = useSortable({ id: document.id, disabled: disabled || !sortable });
+  const categoriesByRequirement = {
+    'debt-certificate': 'debtCertificate',
+    'insurance-account': 'pensionAccount',
+    property: 'egrn',
+    'procedure-expenses': 'procedureExpenses',
+  } satisfies Record<string, keyof typeof attachmentCategories>;
+  const recognizedCategory =
+    options.length === 1 ? options[0]?.[1].row.category : undefined;
+  const defaultCategory =
+    checklist &&
+    categoriesByRequirement[
+      checklist.key as keyof typeof categoriesByRequirement
+    ];
+  const defaultSuggestion: Suggestion | undefined = checklist
+    ? {
+        row: {
+          description: checklist.label,
+          category:
+            defaultCategory ??
+            attachmentCategory(recognizedCategory) ??
+            'other',
+        },
+      }
+    : undefined;
   const suggestion: Suggestion | undefined =
     choice === 'filename'
       ? {
           row: { description: document.filename, category: 'other' },
         }
       : (options.find(([key]) => key === choice)?.[1] ??
+        defaultSuggestion ??
         (options.length === 1 ? options[0]?.[1] : undefined));
   const variants = [
+    ...(defaultSuggestion && !row
+      ? [
+          {
+            key: 'checklist',
+            text: defaultSuggestion.row.description ?? '',
+            proposed: defaultSuggestion.row,
+          },
+        ]
+      : []),
     ...options.map(([key, { row: proposed }]) => ({
       key,
       text: `${proposed.description ?? ''} · ${attachmentCategories[attachmentCategory(proposed.category) ?? 'other']}`,
@@ -65,9 +115,30 @@ export function DocumentAttachment({
   ];
   return (
     <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
       className={`grid min-w-0 gap-3 rounded-xl border p-3 transition-colors ${row ? 'border-brand/30 bg-brand/[0.04]' : 'border-white/[0.07] bg-white/[0.02]'}`}
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        {sortable && (
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            className="text-muted cursor-grab touch-none rounded-md p-1 active:cursor-grabbing"
+            aria-label={`Переместить ${document.filename}`}
+            disabled={disabled}
+            {...attributes}
+            {...listeners}
+            aria-keyshortcuts="ArrowUp ArrowDown"
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+              event.preventDefault();
+              onMove(event.key === 'ArrowUp' ? -1 : 1);
+            }}
+          >
+            <GripVertical size={17} aria-hidden />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {

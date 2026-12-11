@@ -119,7 +119,9 @@ export function WorkResults({
   onGenerate: () => void;
   onReview: () => void;
 }) {
-  const confirmed = view.work.confirmedRevision === view.work.revision;
+  const needsReview = !!view.facts.needsReview?.length;
+  const confirmed =
+    !needsReview && view.work.confirmedRevision === view.work.revision;
   const generations = [...view.generations].sort((a, b) =>
     b.createdAt.localeCompare(a.createdAt),
   );
@@ -130,7 +132,6 @@ export function WorkResults({
       (run.status === 'queued' || run.status === 'running'),
   );
   const fresh = latest?.revision === view.work.revision;
-  const needsReview = !!view.facts.needsReview?.length;
   return (
     <div className="grid grid-cols-1 gap-8">
       {hasDraft && (
@@ -143,10 +144,10 @@ export function WorkResults({
         <Notice
           tone="warning"
           role="status"
-          title="Проверьте сведения перед формированием"
+          title="Часть сведений требует проверки"
         >
-          Часть доказательств изменилась после изменения источников работы.
-          Проверьте сохранённые значения и подтвердите сведения.
+          Черновики можно сформировать и скачать. Перед подачей проверьте
+          сохранённые значения по обновлённым источникам.
         </Notice>
       )}
       <ol className="grid gap-4 lg:grid-cols-2">

@@ -55,6 +55,7 @@ export const documentTemplateSchema = z.object({
       functionId: z.literal('bfl-v1'),
       layout: z.enum(['statement', 'inventory', 'creditors']),
       splitAttachments: z.boolean().optional(),
+      monthlyIncomeWording: z.boolean().optional(),
     })
     .optional(),
   placeholders: z

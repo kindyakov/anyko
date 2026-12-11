@@ -40,7 +40,7 @@ export function typedEvidence(
     case 'inn':
     case 'snils':
       return (value, quote) => {
-        const identifier = digits(value);
+        const identifier = identifierDigits(value);
         return (
           validIdentifier(definition, identifier) &&
           attestedIdentifier(identifier, quote)
@@ -57,7 +57,7 @@ export function typedEvidence(
   }
 }
 
-function digits(value: string) {
+export function identifierDigits(value: string) {
   return value.normalize('NFKC').replace(/[\s‐‑-]/g, '');
 }
 
@@ -90,7 +90,7 @@ function validSnils(value: string) {
 function attestedIdentifier(value: string, quote: string) {
   const candidates =
     quote.match(/[0-9](?:[ \t\u00a0\u202f\u3000‐‑-]*[0-9])*/g) ?? [];
-  return candidates.some((item) => digits(item) === value);
+  return candidates.some((item) => identifierDigits(item) === value);
 }
 
 export function attestedDate(value: string, quote: string) {

@@ -37,18 +37,24 @@ export function createWorkExecution(
           jobType: run.kind,
           correlationId: run.correlationId,
         });
+        const timeoutMs = 1_500_000;
+        const deadline = Date.now() + timeoutMs;
         const bounded = AbortSignal.any([
           signal,
           lockSignal,
-          AbortSignal.timeout(1_500_000),
+          AbortSignal.timeout(timeoutMs),
         ]);
         const execute = () => {
           if ((run.kind !== 'generation') !== (connection === 'required'))
             throw new Error('RUN_CONNECTION_POLICY_MISMATCH');
           if (run.kind === 'chat') return chat(attempt, bounded);
           if (run.kind === 'generation') return generation(attempt, bounded);
-          return analysis(attempt, bounded, (revision) =>
-            deps.connections.internal.connection(run.workspaceId, revision),
+          return analysis(
+            attempt,
+            bounded,
+            (revision) =>
+              deps.connections.internal.connection(run.workspaceId, revision),
+            deadline,
           );
         };
         const guarded = (index: number): Promise<void> => {

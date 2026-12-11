@@ -56,6 +56,8 @@ const publicationSchema = z.strictObject({
         extraction: z.string(),
         reconciliation: z.string(),
         reconciliationWithChecklist: z.string(),
+        filledFieldReview: z.string().optional(),
+        checklist: z.string().optional(),
         chat: z.string(),
       })
       .optional(),

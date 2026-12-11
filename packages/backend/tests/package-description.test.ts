@@ -13,6 +13,7 @@ test('each retained BFL package resolves a canonical catalog description', () =>
     ['bfl-bankruptcy-v12', 'bfl-statement-v11'],
     ['bfl-bankruptcy-v13', 'bfl-statement-v11'],
     ['bfl-bankruptcy-v14', 'bfl-statement-v12'],
+    ['bfl-bankruptcy-v15', 'bfl-statement-v13'],
   ] as const) {
     const publication = profiles.publications.find(
       ({ package: pack }) => pack.version === version,
@@ -34,6 +35,24 @@ test('each retained BFL package resolves a canonical catalog description', () =>
       version === 'bfl-bankruptcy-v12' ? undefined : 'consistency',
     );
   }
+});
+
+test('only the new BFL package adds the criminal record requirement', async () => {
+  const profiles = createProcessingProfiles(true);
+  expect(await profiles.requirements('bfl-bankruptcy-v14')).not.toContainEqual(
+    expect.objectContaining({ key: 'criminal-record-certificate' }),
+  );
+  expect(await profiles.requirements('bfl-bankruptcy-v15')).toContainEqual({
+    key: 'criminal-record-certificate',
+    documentKind: 'criminal-record-certificate',
+    label: 'Сведения об отсутствии/наличии судимости',
+    applicability: 'usual',
+  });
+  expect(
+    profiles.resolve('bfl-bankruptcy-v15').templateBytes('bfl-statement-v13'),
+  ).toEqual(
+    profiles.resolve('bfl-bankruptcy-v14').templateBytes('bfl-statement-v12'),
+  );
 });
 
 test('every registered package validates with the actual supplied DOCX', () => {

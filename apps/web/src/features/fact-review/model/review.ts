@@ -17,6 +17,7 @@ import {
   isBankObligation,
   obligationFields,
 } from '@anyko/document-values/obligations';
+import { postalLookupAddress } from '@anyko/document-values/statement-layout';
 import { comparableText } from '@anyko/document-values/text-value';
 
 import { sameFieldValue } from './field-value';
@@ -85,6 +86,25 @@ export function reviewCandidateValue(
     : value;
 }
 
+export const familyConfirmations = [
+  'Не состою в зарегистрированном браке.',
+  'На иждивении несовершеннолетних детей не имею.',
+] as const;
+
+export function familyConfirmationLines(value: FieldValue | undefined) {
+  if (value == null) return [];
+  if (typeof value !== 'string') return null;
+  const lines = value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  return lines.every((line) =>
+    familyConfirmations.some((known) => known === line),
+  )
+    ? [...new Set(lines)]
+    : null;
+}
+
 export function reviewFields(
   view: WorkView,
   values: FieldValues,
@@ -112,9 +132,14 @@ export function reviewFields(
       attention:
         conflict ||
         lost ||
+        ((field.key === 'postalCode' || field.key === 'registrationAddress') &&
+          !current &&
+          !!postalLookupAddress(values)) ||
         (field.key === 'familyDetails' &&
-          typeof current === 'string' &&
-          familyStatementNeedsReview(current)) ||
+          ((familyConfirmationLines(view.facts.values[field.key])?.length ??
+            familyConfirmations.length) < familyConfirmations.length ||
+            (typeof current === 'string' &&
+              familyStatementNeedsReview(current)))) ||
         (view.package.defaultDocumentDate &&
           statementDefaultValue(values, field.key) !== undefined) ||
         (view.facts.values[field.key] == null && candidates.length > 0),

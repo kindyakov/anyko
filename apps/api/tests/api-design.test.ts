@@ -35,6 +35,7 @@ const singletons = new Set([
   'deletion',
   'deletion-impact',
   'agent-history',
+  'postal-code',
   'llm',
 ]);
 const actions = new Set(['analyze', 'attach', 'confirm', 'generate', 'retry']);

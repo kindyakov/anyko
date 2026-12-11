@@ -26,6 +26,8 @@ export interface PackageDescription {
           extraction: string;
           reconciliation: string;
           reconciliationWithChecklist: string;
+          filledFieldReview?: string | undefined;
+          checklist?: string | undefined;
           chat: string;
         }
       | undefined;

@@ -1,13 +1,50 @@
-import { expect, test } from 'bun:test';
+import { expect, mock, test } from 'bun:test';
 
 import { DocumentError } from '@anyko/backend/documents';
 import { AppError } from '@anyko/backend/errors';
+import type { WorkspaceScope } from '@anyko/backend/scope';
 import { createLogger, DiagnosticError, inOperation } from '@anyko/logger';
 
 import { createApp } from '../src/http/app';
 
 import { memberAccess } from './support/member-access';
 import { stubHttpOptions } from './support/stub-http';
+
+test('work postal-code lookup stays within the authenticated workspace', async () => {
+  const workId = crypto.randomUUID();
+  const { workHttp } = stubHttpOptions();
+  const call = mock((scope: WorkspaceScope, id: string, revision: number) => {
+    expect(String(scope.workspaceId)).toBe('local');
+    expect(id).toBe(workId);
+    expect(revision).toBe(4);
+    return Promise.resolve({ status: 'found' as const, postalCode: '101000' });
+  });
+  const app = createApp({
+    environment: 'test',
+    workHttp: {
+      ...workHttp,
+      access: memberAccess,
+      review: { ...workHttp.review, lookupPostalCode: call },
+    },
+  });
+  const get = (workspaceId: string) =>
+    app.handle(
+      new Request(
+        `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}/postal-code?revision=4`,
+        {
+          headers: { cookie: 'session=ok' },
+        },
+      ),
+    );
+  const response = await get('local');
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    status: 'found',
+    postalCode: '101000',
+  });
+  expect((await get('foreign')).status).toBe(404);
+  expect(call).toHaveBeenCalledTimes(1);
+});
 
 test('health responds over HTTP', async () => {
   const app = createApp().listen({ hostname: '127.0.0.1', port: 0 });

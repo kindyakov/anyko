@@ -22,12 +22,12 @@ import { requirePackage, templateBytes } from '../src/runtime/template-assets';
 
 import { templateData } from './helpers/template-data';
 
-test('the selectable BFL package stays on v14 and only v12 through v14 resolve', () => {
+test('the selectable BFL package is v15 and only v12 through v15 resolve', () => {
   const packages = createProcessingProfiles(false).available();
   expect(packages).toHaveLength(1);
   expect(packages[0]?.technical).toBe(false);
-  expect(packages[0]?.version).toBe('bfl-bankruptcy-v14');
-  for (const version of [12, 13, 14]) {
+  expect(packages[0]?.version).toBe('bfl-bankruptcy-v15');
+  for (const version of [12, 13, 14, 15]) {
     expect(
       requirePackage(`bfl-bankruptcy-v${String(version)}`).documents,
     ).toHaveLength(3);
@@ -548,6 +548,31 @@ test('the revised statement formats the original evidence, projects default para
   );
   expect(data.employmentDetails).toContain(
     '17 400,00 (семнадцать тысяч четыреста рублей), после налогообложения.',
+  );
+  const currentPackage = requirePackage('bfl-bankruptcy-v15');
+  const currentStatement = currentPackage.documents.find(
+    ({ id }) => id === 'statement',
+  );
+  if (!currentStatement) throw new Error('Missing current statement');
+  const currentData = templateData(
+    {
+      ...values,
+      registrationAddress:
+        '399200 ЛИПЕЦКАЯ ОБЛ., Г. ЗАДОНСК, УЛ. ТЕСТОВАЯ, Д. 7',
+      postalCode: '399201',
+    },
+    currentStatement.version,
+    currentStatement.placeholders,
+    {
+      ...context,
+      fields: currentPackage.fields,
+    },
+  );
+  expect(currentData.employmentDetails).toContain(
+    'Мой средний ежемесячный доход составляет 17 400,00 (семнадцать тысяч четыреста рублей) после налогообложения.',
+  );
+  expect(currentData.debtorAddress).toBe(
+    '399201, ЛИПЕЦКАЯ ОБЛ., Г. ЗАДОНСК, УЛ. ТЕСТОВАЯ, Д. 7',
   );
   expect(data.companyParticipationDetails).toContain('не являлась');
   expect(data.liabilityDetails).toContain('не привлекалась');

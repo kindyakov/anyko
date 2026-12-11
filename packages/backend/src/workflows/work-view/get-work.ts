@@ -80,7 +80,6 @@ export const getWork =
         scope,
         workId,
         sources,
-        !!facts.needsReview?.length,
         pendingUploadCount > 0,
       );
       return {

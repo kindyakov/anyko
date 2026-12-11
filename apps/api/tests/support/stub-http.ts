@@ -120,6 +120,7 @@ export function stubHttpOptions(): {
     editValues: unused,
     restoreField: unused,
     confirmFacts: unused,
+    lookupPostalCode: unused,
     editChecklistLink: unused,
   };
   const generation: WorkGeneration = {

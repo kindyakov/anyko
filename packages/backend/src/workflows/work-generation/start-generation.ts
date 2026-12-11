@@ -9,7 +9,7 @@ import type { ResourceLocks } from '../../modules/documents';
 import type { FactsModule } from '../../modules/facts';
 import type { GenerationModule } from '../../modules/generation';
 import type { ProcessingModule } from '../../modules/processing';
-import { WorkError, type WorksModule } from '../../modules/works';
+import type { WorksModule } from '../../modules/works';
 import type { Clock } from '../../platform/clock';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -60,7 +60,6 @@ export const startGeneration =
             input.workId,
             pack.fields,
           );
-          if (needsReview?.length) throw new WorkError('NOT_READY');
           if (hasSubmittedAttachments(pack.fields))
             values.submittedAttachments = submittedAttachmentRows(
               values.submittedAttachments,
@@ -69,7 +68,8 @@ export const startGeneration =
               ),
               pack.attachments ?? [],
             );
-          const confirmed = work.confirmedRevision === work.revision;
+          const confirmed =
+            !needsReview?.length && work.confirmedRevision === work.revision;
           let revision = work.revision;
           if (pack.defaultDocumentDate && values.documentDate === null) {
             const date = deps.clock

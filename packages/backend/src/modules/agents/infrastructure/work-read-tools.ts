@@ -21,18 +21,26 @@ const textPageSchema = z.object({
   nextOffset: z.number().nullable(),
 });
 
-export function createWorkReadTools(
-  input: WorkReadContext & {
-    signal: AbortSignal;
-    pageCharacters: number;
-    maxReads?: number | undefined;
-    reserveRead?(limit: number): Promise<boolean>;
-    documents: { id: string; filename?: string; images?: string[] }[];
-    listSourceMetadata?: boolean;
-    listSourceImages?(documentId: string): Promise<string[]>;
-    encodeValue?: typeof encodeModelFieldValue;
-  },
-) {
+type SourceInput = Pick<
+  WorkReadContext,
+  'assertCurrent' | 'readSource' | 'traceTool'
+> & {
+  signal: AbortSignal;
+  pageCharacters: number;
+  maxReads?: number | undefined;
+  reserveRead?(limit: number): Promise<boolean>;
+  documents: { id: string; filename?: string; images?: string[] }[];
+  listSourceMetadata?: boolean;
+  listSourceImages?(documentId: string): Promise<string[]>;
+  onSourcePage?(
+    documentId: string,
+    text: string,
+    imagePath: string | null,
+    toolCallId?: string,
+  ): void;
+};
+
+export function createWorkSourceTools(input: SourceInput) {
   const { signal } = input;
   const maxReads = input.maxReads ?? defaultMaxReads;
   let reads = 0;
@@ -72,57 +80,6 @@ export function createWorkReadTools(
     });
     return result;
   };
-  const readField = createTool({
-    id: 'read-work-field',
-    description:
-      'Прочитать актуальное поле работы, ручное решение и кандидаты. Большие значения читать по nextOffset.',
-    inputSchema: z.object({
-      field: fieldKeySchema,
-      offset: z.number().int().min(0).max(2_000_000).default(0),
-    }),
-    outputSchema: z.union([textPageSchema, readLimitSchema]),
-    execute: ({ field, offset }) =>
-      withHistory('read-work-field', { field, offset }, async () => {
-        const definition = input.fields.find(({ key }) => key === field);
-        if (!definition) throw new Error('FIELD_NOT_ALLOWED');
-        const facts = (await input.currentFacts?.()) ?? input.facts;
-        const { encodeValue } = input;
-        const candidatesForField = (candidates: typeof input.candidates) =>
-          candidates
-            .filter((candidate) => candidate.field === field)
-            .map((candidate) =>
-              encodeValue
-                ? {
-                    ...candidate,
-                    value: encodeValue(candidate.value, definition),
-                  }
-                : candidate,
-            );
-        const text = JSON.stringify({
-          definition,
-          value: encodeValue
-            ? encodeValue(facts.values[field] ?? null, definition)
-            : facts.values[field],
-          manual: facts.manual.includes(field),
-          confirmed: facts.confirmed.includes(field),
-          ...(field === 'employmentIncome' &&
-            hasEmploymentFields(input.fields) && {
-              employment: assessEmployment(
-                facts.values,
-                undefined,
-                facts.needsReview,
-              ),
-            }),
-          candidates: candidatesForField(input.candidates),
-          savedCandidates: candidatesForField(facts.candidates),
-        });
-        const end = Math.min(text.length, offset + input.pageCharacters);
-        return {
-          text: text.slice(offset, end),
-          nextOffset: end < text.length ? end : null,
-        };
-      }),
-  });
   const readSource = createTool({
     id: 'read-work-source',
     description:
@@ -133,17 +90,21 @@ export function createWorkReadTools(
       offset: z.number().int().min(0).max(2_000_000).default(0),
     }),
     outputSchema: z.union([textPageSchema, readLimitSchema]),
-    execute: ({ documentId, imagePath, offset }) =>
+    execute: ({ documentId, imagePath, offset }, context) =>
       withHistory(
         'read-work-source',
         { documentId, imagePath, offset },
         async () => {
           const source = await input.readSource(documentId, imagePath);
           const end = Math.min(source.length, offset + input.pageCharacters);
-          return {
-            text: source.slice(offset, end),
-            nextOffset: end < source.length ? end : null,
-          };
+          const text = source.slice(offset, end);
+          input.onSourcePage?.(
+            documentId,
+            text,
+            imagePath,
+            context.agent?.toolCallId,
+          );
+          return { text, nextOffset: end < source.length ? end : null };
         },
       ),
   });
@@ -185,15 +146,91 @@ export function createWorkReadTools(
       ),
   });
   return {
+    withHistory,
     readLimitReached,
     readLimitExceeded: () => denied,
     tools: {
-      readField,
       readSource,
       ...((input.listSourceMetadata ||
         input.documents.some(({ images }) => images?.length)) && {
         listImages,
       }),
     },
+  };
+}
+
+export function createWorkReadTools(
+  input: WorkReadContext &
+    SourceInput & {
+      encodeValue?: typeof encodeModelFieldValue;
+      onFieldPage?(
+        field: string,
+        offset: number,
+        nextOffset: number | null,
+        toolCallId?: string,
+      ): void;
+    },
+) {
+  const { withHistory, tools, readLimitReached, readLimitExceeded } =
+    createWorkSourceTools(input);
+  const readField = createTool({
+    id: 'read-work-field',
+    description:
+      'Прочитать актуальное поле работы, ручное решение и кандидаты. Большие значения читать по nextOffset.',
+    inputSchema: z.object({
+      field: fieldKeySchema,
+      offset: z.number().int().min(0).max(2_000_000).default(0),
+    }),
+    outputSchema: z.union([textPageSchema, readLimitSchema]),
+    execute: ({ field, offset }, context) =>
+      withHistory('read-work-field', { field, offset }, async () => {
+        const definition = input.fields.find(({ key }) => key === field);
+        if (!definition) throw new Error('FIELD_NOT_ALLOWED');
+        const facts = (await input.currentFacts?.()) ?? input.facts;
+        const { encodeValue } = input;
+        const candidatesForField = (candidates: typeof input.candidates) =>
+          candidates
+            .filter((candidate) => candidate.field === field)
+            .map((candidate) =>
+              encodeValue
+                ? {
+                    ...candidate,
+                    value: encodeValue(candidate.value, definition),
+                  }
+                : candidate,
+            );
+        const text = JSON.stringify({
+          definition,
+          value: encodeValue
+            ? encodeValue(facts.values[field] ?? null, definition)
+            : facts.values[field],
+          manual: facts.manual.includes(field),
+          confirmed: facts.confirmed.includes(field),
+          ...(field === 'employmentIncome' &&
+            hasEmploymentFields(input.fields) && {
+              employment: assessEmployment(
+                facts.values,
+                undefined,
+                facts.needsReview,
+              ),
+            }),
+          candidates: candidatesForField(input.candidates),
+          savedCandidates: candidatesForField(facts.candidates),
+        });
+        const end = Math.min(text.length, offset + input.pageCharacters);
+        const nextOffset = end < text.length ? end : null;
+        input.onFieldPage?.(
+          field,
+          offset,
+          nextOffset,
+          context.agent?.toolCallId,
+        );
+        return { text: text.slice(offset, end), nextOffset };
+      }),
+  });
+  return {
+    tools: { readField, ...tools },
+    readLimitReached,
+    readLimitExceeded,
   };
 }

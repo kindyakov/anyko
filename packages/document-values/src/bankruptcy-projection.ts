@@ -187,6 +187,7 @@ export function statementDefaultValue(values: Values, key: string) {
 export function employmentStatement(
   values: Values,
   employment: ReturnType<typeof assessEmployment>,
+  monthlyIncome?: boolean,
 ): string | null {
   if (employment.status !== 'active') return employment.statement;
   const { last, first, middle } = statementNameParts(values);
@@ -194,9 +195,12 @@ export function employmentStatement(
   const opening = `В настоящее время я${full ? `, ${full},` : ''} осуществляю трудовую деятельность в ${employment.employer}.`;
   if (employment.average === null) return opening;
   const words = filingMoneyWords(employment.average);
+  const amount = formatBankruptcyMoney(employment.average);
   return (
     opening +
-    ` Мой доход составляет ${formatBankruptcyMoney(employment.average)} (${words}), после налогообложения.`
+    (monthlyIncome
+      ? ` Мой средний ежемесячный доход составляет ${amount} (${words}) после налогообложения.`
+      : ` Мой доход составляет ${amount} (${words}), после налогообложения.`)
   );
 }
 

@@ -142,12 +142,13 @@ test('a compatible publication appears after restart and a rejected edit leaves 
   await registerDebtClaim(db);
   const baseline = await loadPublishedProcessingProfiles(db, false);
   expect(baseline.available().map(({ version }) => version)).toEqual([
-    'bfl-bankruptcy-v14',
+    'bfl-bankruptcy-v15',
   ]);
   expect(baseline.has('test-debt-claim-v1')).toBe(false);
   expect(baseline.has('technical-document-v1')).toBe(true);
   expect(baseline.has('bfl-bankruptcy-v12')).toBe(true);
   expect(baseline.has('bfl-bankruptcy-v13')).toBe(true);
+  expect(baseline.has('bfl-bankruptcy-v14')).toBe(true);
 
   const original = baseline.publications.find(
     ({ package: pack }) => pack.version === 'bfl-bankruptcy-v12',
@@ -209,7 +210,7 @@ test('a compatible publication appears after restart and a rejected edit leaves 
     await api.ready();
     expect(
       (await api.workHttp.views.packages()).map((pack) => pack.version),
-    ).toEqual(['bfl-bankruptcy-v14', version]);
+    ).toEqual(['bfl-bankruptcy-v15', version]);
     await db.anykoWorkspace.create({
       data: { id: workspaceId, name: 'Publication fixture' },
     });

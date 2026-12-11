@@ -18,7 +18,6 @@ import {
 type Command = Exclude<keyof typeof workCommandPolicy, 'chat' | 'edit'>;
 type UnavailableReason =
   | WorkInputBlock['reason']
-  | 'FACTS_NEED_REVIEW'
   | 'CLEANUP_PENDING'
   | 'CONNECTION_REVOKED'
   | 'FORBIDDEN'
@@ -33,7 +32,6 @@ export async function workAvailability(
   scope: WorkspaceScope,
   workId: WorkId,
   sources: WorkSources,
-  factsNeedReview: boolean,
   uploadPending: boolean,
 ): Promise<Record<Command, Availability>> {
   let active: Promise<boolean> | undefined;
@@ -65,8 +63,6 @@ export async function workAvailability(
         active ??= deps.processing.queries.isActive(scope, workId);
         requireIdleWork(await active);
       }
-      if (command === 'generate' && factsNeedReview)
-        return { available: false, reason: 'FACTS_NEED_REVIEW' };
       return { available: true };
     } catch (error) {
       if (error instanceof WorkInputBlock)

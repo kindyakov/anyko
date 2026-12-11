@@ -6,7 +6,10 @@ import {
   technicalBytes,
   technicalDescription,
 } from '../modules/templates';
-import { bflPackageDescriptions } from '../profiles/bfl/package-descriptions';
+import {
+  bflPackageDescriptions,
+  bflTemplateAssetVersion,
+} from '../profiles/bfl/package-descriptions';
 import manifest from '../profiles/bfl/template-previews.json';
 
 const technicalPackage = technicalDescription.package;
@@ -30,7 +33,8 @@ export function templateBytes(version: string): Uint8Array {
 }
 
 export function bflTemplateBytes(version: string): Uint8Array {
-  const template = manifest.find((item) => item.version === version);
+  const assetVersion = bflTemplateAssetVersion(version);
+  const template = manifest.find((item) => item.version === assetVersion);
   if (!template)
     throw new DiagnosticError({
       code: 'TEMPLATE_NOT_FOUND',
