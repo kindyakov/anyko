@@ -13,7 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
-    'application': ('Anyko.exe', 'launcher.py', 'complete.json', 'README.txt',
+    'application': ('Anyko.exe', 'launcher.py', 'updates.py', 'complete.json', 'README.txt',
                     'components', 'migrator', 'web', 'licenses'),
     'infrastructure': ('infrastructure',),
     'recognition': ('mineru',),

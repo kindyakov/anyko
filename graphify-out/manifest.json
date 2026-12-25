@@ -1326,9 +1326,9 @@
     "semantic_hash": ""
   },
   "infra/windows/launcher.py": {
-    "mtime": 1796927961.565459,
-    "seen": 1796941736.7374291,
-    "ast_hash": "14e4e3225d30897ed8e9b3fd6364e763",
+    "mtime": 1798196737.0211403,
+    "seen": 1798196782.2380962,
+    "ast_hash": "b2fa5a47580229fdbb3392cd7c26d726",
     "semantic_hash": ""
   },
   "infra/windows/serve_processor.py": {
@@ -1416,9 +1416,9 @@
     "semantic_hash": ""
   },
   "scripts/stage-windows-release.mjs": {
-    "mtime": 1796927760.6421509,
-    "seen": 1796941736.7381513,
-    "ast_hash": "b23a91f19747d0be49b1694111a61fec",
+    "mtime": 1798196737.0221455,
+    "seen": 1798196782.2394316,
+    "ast_hash": "146a0ae84ec764f9ae8cd2e7cc35c4fa",
     "semantic_hash": ""
   },
   "scripts/stage-windows-web.mjs": {
@@ -1446,9 +1446,9 @@
     "semantic_hash": ""
   },
   "infra/windows/README.txt": {
-    "mtime": 1796884369.0772586,
-    "seen": 1796941736.7384262,
-    "ast_hash": "959df576e28cec022683d6a98f3b0897",
+    "mtime": 1798196737.0201406,
+    "seen": 1798196782.2399387,
+    "ast_hash": "f29151ae1b4a29e569a719427d3668f4",
     "semantic_hash": ""
   },
   "infra/windows/licenses/README.txt": {
@@ -6426,9 +6426,9 @@
     "semantic_hash": ""
   },
   "scripts/build-windows-installer.py": {
-    "mtime": 1796882047.2777295,
-    "seen": 1796941736.7381163,
-    "ast_hash": "df4cfe440e80eb97e7a8d308b79d7ad5",
+    "mtime": 1798196737.0221455,
+    "seen": 1798196782.2393696,
+    "ast_hash": "5289376dab508d869a2a49cb216bb143",
     "semantic_hash": ""
   },
   "scripts/test-bfl-local.ts": {
@@ -6663,6 +6663,18 @@
     "mtime": 1798195299.7649553,
     "seen": 1798195469.3360267,
     "ast_hash": "b99790e59602cb948821699eefb0958e",
+    "semantic_hash": ""
+  },
+  "infra/windows/updates.py": {
+    "mtime": 1798196737.0211403,
+    "seen": 1798196782.2381015,
+    "ast_hash": "f309352ccf512bdeab91c83dee42534f",
+    "semantic_hash": ""
+  },
+  "tests/diagnostics/test_windows_updates.py": {
+    "mtime": 1798196737.023145,
+    "seen": 1798196782.2394686,
+    "ast_hash": "aee42b0b5aa2e1a76b7e30435c884b00",
     "semantic_hash": ""
   }
 }

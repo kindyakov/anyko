@@ -73,7 +73,7 @@ end;
 procedure InitializeWizard;
 begin
   AddPackage('application', '{#applicationFile}', '{#applicationHash}', ['Anyko.exe',
-    'launcher.py', 'complete.json', 'README.txt', 'components', 'migrator', 'web', 'licenses']);
+    'launcher.py', 'updates.py', 'complete.json', 'README.txt', 'components', 'migrator', 'web', 'licenses']);
   AddPackage('infrastructure', '{#infrastructureFile}', '{#infrastructureHash}', ['infrastructure']);
   AddPackage('recognition', '{#recognitionFile}', '{#recognitionHash}', ['mineru']);
   DownloadPage := CreateDownloadPage('Загрузка Anyko', 'Загружаются выбранные компоненты', nil);

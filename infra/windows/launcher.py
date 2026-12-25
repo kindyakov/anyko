@@ -17,6 +17,8 @@ import time
 import urllib.request
 import webbrowser
 
+from updates import start_update_check
+
 ORIGINAL_ROOT = Path(__file__).resolve().parent
 
 
@@ -345,6 +347,7 @@ def run():
     pg = INFRA/'postgresql/pgsql/bin'
     database = None
     env = None
+    finished = threading.Event()
     try:
         config = settings()
         kernel, job = create_job()
@@ -467,16 +470,18 @@ def run():
         elif (DATA/'login.txt').is_file():
             print(f'Existing login details: {DATA / "login.txt"}', flush=True)
         print('Press Enter to stop.', flush=True)
-        if os.environ.get('ANYKO_NO_BROWSER') != '1':
+        interactive = os.environ.get('ANYKO_NO_BROWSER') != '1'
+        if interactive:
             webbrowser.open(origin)
-        finished = threading.Event()
         threading.Thread(target=lambda: (sys.stdin.readline(), finished.set()), daemon=True).start()
+        start_update_check(ROOT, finished, interactive)
         watched = [(database, pgport), (redis, redisport), (s3, s3port), (ocr, ocrport),
                    (api, apiport), (worker, workerport), (web, webport)]
         while not finished.wait(1):
             if any(not listener_owned(process, port) for process, port in watched):
                 raise RuntimeError('A local service stopped unexpectedly')
     finally:
+        finished.set()
         # Stop accepting new work before draining the worker and processor.
         order = ('web', 'api', 'worker', 'ocr', 'storage', 'redis', 'postgres')
         for name, proc in sorted(CHILDREN, key=lambda child: order.index(child[0])):
