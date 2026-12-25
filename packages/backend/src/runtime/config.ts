@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { deletionJournalConfig } from './deletion-journal';
+
 const postgresUrl = z
   .url()
   .refine((value) => /^postgres(ql)?:\/\//.test(value));
@@ -24,6 +26,7 @@ const backendConfigSchema = z
         secretAccessKey: z.string().min(1),
       })
       .strict(),
+    deletionJournal: deletionJournalConfig.optional(),
     works: z
       .object({ encryptionKey, chatRedisUrl: redisUrl.optional() })
       .strict(),
@@ -67,9 +70,17 @@ const backendConfigSchema = z
       .strict()
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ storage, deletionJournal }) =>
+      !deletionJournal ||
+      deletionJournal.bucket !== storage.bucket ||
+      URL.parse(deletionJournal.endpoint)?.origin !==
+        URL.parse(storage.endpoint)?.origin,
+    { path: ['deletionJournal', 'bucket'] },
+  );
 
-export type BackendConfig = z.infer<typeof backendConfigSchema>;
+export type BackendConfig = z.input<typeof backendConfigSchema>;
 
 export type BackendConfigErrorCode =
   'CONFIG_MODE_MISMATCH' | 'BACKEND_CONFIG_INVALID' | 'BACKEND_CONFIG_MISSING';
@@ -97,7 +108,7 @@ export function resolveBackendMode(flags: {
   return flags.documentsEnabled ? 'full' : 'empty';
 }
 
-export function validateBackendConfig(input: unknown): BackendConfig {
+export function validateBackendConfig(input: unknown) {
   const result = backendConfigSchema.safeParse(input);
   if (!result.success)
     throw new BackendConfigError(

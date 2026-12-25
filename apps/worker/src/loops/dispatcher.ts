@@ -11,6 +11,7 @@ export async function dispatchOutbox(
   ) => Promise<void>,
 ) {
   const port = runtime.delivery;
+  let dispatched = 0;
   for (let i = 0; i < 20; i++) {
     const item = await port.reserve();
     if (!item) break;
@@ -35,6 +36,7 @@ export async function dispatchOutbox(
         `${item.id}-${item.token}`,
       );
       await port.delivered(item.id, item.token);
+      dispatched++;
       runtime.logger.info({
         event: 'job_dispatched',
         correlationId: run.correlationId,
@@ -46,4 +48,5 @@ export async function dispatchOutbox(
       throw error;
     }
   }
+  return dispatched;
 }

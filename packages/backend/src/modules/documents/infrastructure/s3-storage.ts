@@ -62,6 +62,23 @@ export function createS3Storage(config: {
       } finally {
         admin.destroy();
       }
+      const key = `_anyko-readiness/${crypto.randomUUID()}`;
+      const marker = crypto.randomUUID();
+      try {
+        const written = await request(
+          key,
+          'PUT',
+          new TextEncoder().encode(marker),
+          'text/plain',
+        );
+        await written.body?.cancel();
+        const read = await request(key, 'GET');
+        if ((await read.text()) !== marker)
+          throw new Error('STORAGE_READINESS_MISMATCH');
+      } finally {
+        const deleted = await request(key, 'DELETE');
+        await deleted.body?.cancel();
+      }
     },
     async exists(key) {
       const response = await fetch(

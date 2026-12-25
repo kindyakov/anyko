@@ -6,6 +6,7 @@ import { createDocumentReadModel } from '../../modules/documents/infrastructure/
 import { createProcessingCommands } from '../../modules/processing/infrastructure/commands';
 import { eraseWorkAgentThreads } from '../../modules/processing/infrastructure/work-store';
 import { createCatalogWorkLinks } from '../../modules/works/infrastructure/catalog-sources';
+import type { RecordDeletion } from '../../platform/deletion-record';
 import type { ResolveWorkPackage } from '../../workflows/work-package';
 
 import {
@@ -17,6 +18,7 @@ import {
 export function createDocumentUnitOfWork(
   db: Database,
   resolvePackage: ResolveWorkPackage,
+  recordDeletion?: RecordDeletion,
 ): DocumentStore {
   const reads = createDocumentReadModel(db);
   const documents = createDocumentCommands(db);
@@ -31,8 +33,8 @@ export function createDocumentUnitOfWork(
     stageSource: (key, workspaceId) => documents.stageSource(key, workspaceId),
     deletionImpact: (workspaceId, documentId) =>
       readCatalogDeletionImpact(db, workspaceId, documentId),
-    remove: (workspaceId, documentId, actorId, confirmation) =>
-      db.$transaction((tx) =>
+    async remove(workspaceId, documentId, actorId, confirmation) {
+      const accepted = await db.$transaction((tx) =>
         requestCatalogDeletion(
           tx,
           resolvePackage,
@@ -41,7 +43,10 @@ export function createDocumentUnitOfWork(
           actorId,
           confirmation,
         ),
-      ),
+      );
+      if (accepted) await recordDeletion?.('document', workspaceId, documentId);
+      return accepted;
+    },
     async register(input) {
       let documentId = input.id;
       try {

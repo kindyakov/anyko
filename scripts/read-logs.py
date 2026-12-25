@@ -10,13 +10,43 @@ import subprocess
 import sys
 import tempfile
 
-SERVICES = frozenset(("api", "worker", "web", "redis"))
+SERVICES = frozenset(("api", "worker", "web", "redis", "mineru", "release"))
 ENVIRONMENTS = frozenset(("production", "staging"))
 SCAN_LIMIT = 5000
 BYTE_LIMIT = 8 * 1024 * 1024
 LINE_LIMIT = 64 * 1024
 OUTPUT_LIMIT = 2 * 1024 * 1024
-FILTERS = ("requestId", "correlationId", "jobId", "errorDigest", "release", "event")
+FILTERS = ("requestId", "correlationId", "jobId", "errorDigest", "release", "event",
+           "releaseAttempt", "phase")
+EVENT_FIELDS = (*FILTERS, "schemaVersion", "time", "level", "service", "environment",
+                "jobType", "attempt", "method", "route", "statusCode", "durationMs",
+                "errorCode", "state", "port", "inputTokens", "outputTokens",
+                "rejectedCount", "outcome", "exitCode", "processorAttempt", "format")
+
+
+def project_fields(payload, keys):
+    return {key: value for key in keys if
+            (type(value := payload.get(key)) is int or
+             isinstance(value, str) and len(value) <= 512)}
+
+
+def project_failure(payload):
+    fields = project_fields(payload, ("code", "message", "operation", "causeCode"))
+    for key in ("source", "operations"):
+        if isinstance(values := payload.get(key), list):
+            fields[key] = [value for value in values[:8]
+                           if isinstance(value, str) and len(value) <= 512]
+    return fields
+
+
+def project_event(payload):
+    fields = project_fields(payload, EVENT_FIELDS)
+    if isinstance(failure := payload.get("failure"), dict):
+        fields["failure"] = project_failure(failure)
+        if isinstance(chain := failure.get("chain"), list):
+            fields["failure"]["chain"] = [project_failure(item) for item in chain[:8]
+                                           if isinstance(item, dict)]
+    return fields
 
 
 class InvalidQuery(ValueError):
@@ -74,6 +104,7 @@ def journal_command(query):
         "--lines=" + str(SCAN_LIMIT + 1),
         "--since=" + query["since"].strftime("%Y-%m-%d %H:%M:%S UTC"),
         "--until=" + query["until"].strftime("%Y-%m-%d %H:%M:%S UTC"),
+        "_UID=0",
         "SYSLOG_IDENTIFIER=anyko-" + query["environment"] + "-" + query["service"],
     ]
 
@@ -93,33 +124,36 @@ def select_events(raw, query):
             continue
         try:
             record = json.loads(line)
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             truncated = True
             continue
         if not isinstance(record, dict):
             continue
-        # Recheck scope even though journalctl already applies the trusted tag.
+        # Only the rootful Docker daemon and root executor can publish these tags.
         expected = "anyko-" + query["environment"] + "-" + query["service"]
-        if record.get("SYSLOG_IDENTIFIER") != expected:
+        if record.get("_UID") != "0" or record.get("SYSLOG_IDENTIFIER") != expected:
             continue
         message = record.get("MESSAGE", "")
         if not isinstance(message, str):
             message = "[non-text journal message]"
         try:
             payload = json.loads(message)
-        except ValueError:
+        except (ValueError, RecursionError):
             payload = None
         structured = isinstance(payload, dict)
+        fields = project_event(payload) if structured else {}
         if query["filters"] and (not structured or any(
-            payload.get(key) != value for key, value in query["filters"].items()
+            fields.get(key) != value for key, value in query["filters"].items()
         )):
             continue
+        timestamp = record.get("__REALTIME_TIMESTAMP")
         event = {
             "type": "event", "service": query["service"],
             "environment": query["environment"],
-            "journalTime": record.get("__REALTIME_TIMESTAMP"),
+            "journalTime": timestamp if isinstance(timestamp, str) and timestamp.isascii()
+            and timestamp.isdecimal() and len(timestamp) <= 20 else None,
             "parseStatus": "json" if structured else "text",
-            "data": payload if structured else {"message": message},
+            "data": fields,
         }
         encoded_size = len(json.dumps(event, ensure_ascii=True).encode("utf-8"))
         if len(events) >= query["limit"] or output_bytes + encoded_size > OUTPUT_LIMIT:
@@ -172,7 +206,7 @@ def main():
             print(json.dumps(event, ensure_ascii=True))
         print(json.dumps(summary))
         return 0
-    except (InvalidQuery, ValueError, UnicodeDecodeError):
+    except (InvalidQuery, ValueError, UnicodeDecodeError, RecursionError, OverflowError):
         print(json.dumps({"type": "error", "code": "INVALID_QUERY"}))
         return 2
     except (OSError, RuntimeError, subprocess.TimeoutExpired):

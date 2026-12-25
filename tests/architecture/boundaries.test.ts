@@ -317,10 +317,12 @@ test('composition root may bind module adapters while application internals stay
   }
 });
 
-test('runtime imports are restricted to named process composition and diagnostic CLI', async () => {
+test('runtime imports are restricted to named process composition and operator entrypoints', async () => {
   for (const [file, forbidden] of [
     ['api/src/bootstrap/start-api.ts', false],
     ['worker/src/bootstrap/start-worker.ts', false],
+    ['worker/src/bootstrap/recover.ts', false],
+    ['worker/src/bootstrap/recover-helper.ts', true],
     ['worker/src/cli/diagnostic.ts', false],
     ['api/src/bootstrap/config.ts', true],
     ['api/src/http/routes/documents.ts', true],

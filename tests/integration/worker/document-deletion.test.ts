@@ -75,6 +75,122 @@ async function rejected(operation: Promise<unknown>, code: string) {
   expect(String(caught)).toContain(code);
 }
 
+test('deletion remains hidden after archive failure and a repeat confirms the same intent', async () => {
+  const pool = createDatabasePool(databaseUrl);
+  const db = createDatabase(pool);
+  const workspaceId = crypto.randomUUID();
+  const where = { workspaceId };
+  const scope = memberScope(workspaceId, 'fixture');
+  const files = new Map<string, Uint8Array>();
+  const storage: SourceStorage = {
+    put(key, bytes) {
+      files.set(key, bytes);
+      return Promise.resolve();
+    },
+    get(key) {
+      const bytes = files.get(key);
+      if (!bytes) throw new Error('FIXTURE_OBJECT_MISSING');
+      return Promise.resolve(bytes);
+    },
+    delete(key) {
+      files.delete(key);
+      return Promise.resolve();
+    },
+    exists: (key) => Promise.resolve(files.has(key)),
+  };
+  const journal = { schema: 1, installation: 'fixture', records: [] };
+  let archived = JSON.stringify(journal);
+  let acknowledge = false;
+  let conflicts = 0;
+  let writes = 0;
+  const archive = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      if (new URL(request.url).searchParams.has('versioning'))
+        return new Response(
+          '<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>',
+        );
+      const headers = { etag: '"fixture"', 'x-amz-version-id': 'version-1' };
+      if (request.method === 'PUT') {
+        writes++;
+        if (!acknowledge)
+          return new Response('<Error><Code>AccessDenied</Code></Error>', {
+            status: 403,
+          });
+        if (conflicts > 0) {
+          conflicts--;
+          return new Response(
+            '<Error><Code>PreconditionFailed</Code></Error>',
+            { status: 412 },
+          );
+        }
+        archived = await request.text();
+        return new Response(null, { headers });
+      }
+      return new Response(archived, { headers });
+    },
+  });
+  const api = createBackend(
+    {
+      ...testConfig,
+      deletionJournal: {
+        installation: journal.installation,
+        endpoint: archive.url.origin,
+        bucket: 'archive',
+        accessKeyId: 'fixture',
+        secretAccessKey: 'fixture',
+        casAttempts: 3,
+      },
+    },
+    { logger, role: 'api', dependencies: { storage } },
+  );
+  const { commands, queries } = api.documentHttp.documents;
+  try {
+    await db.anykoWorkspace.create({
+      data: { id: workspaceId, name: 'Archive retry' },
+    });
+    const document = await commands.upload(scope, {
+      filename: 'fixture.pdf',
+      bytes: new TextEncoder().encode('%PDF-1.7 fixture'),
+      requestKey: crypto.randomUUID(),
+      correlationId: crypto.randomUUID(),
+    });
+    const id = brandDocumentId(document.id);
+    await rejected(
+      commands.remove(memberScope(crypto.randomUUID()), id),
+      'NOT_FOUND',
+    );
+    expect(writes).toBe(0);
+    await rejected(commands.remove(scope, id), 'AccessDenied');
+    await rejected(queries.get(scope, id), 'NOT_FOUND');
+    expect(JSON.parse(archived)).toEqual(journal);
+    acknowledge = true;
+    conflicts = 3;
+    await rejected(commands.remove(scope, id), 'DELETION_JOURNAL_CONTENTION');
+    expect(writes).toBe(4);
+    conflicts = 1;
+    await commands.remove(scope, id);
+    await commands.remove(scope, id);
+    expect(writes).toBe(6);
+    expect(JSON.parse(archived)).toEqual({
+      ...journal,
+      records: [[1, 'document', workspaceId, document.id]],
+    });
+  } finally {
+    await api.stop();
+    await archive.stop();
+    await db.run.deleteMany({ where });
+    await db.documentArtifact.deleteMany({ where });
+    await db.documentDeletion.deleteMany({ where });
+    await db.sourceDocument.deleteMany({ where });
+    await db.auditEvent.deleteMany({ where });
+    await db.anykoWorkspace.deleteMany({ where: { id: workspaceId } });
+    await db.$disconnect();
+    await pool.end();
+  }
+});
+
 test('catalog deletion and claiming a replacement OCR run share the same lock order', async () => {
   const pool = createDatabasePool(databaseUrl);
   const db = createDatabase(pool);

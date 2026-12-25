@@ -71,7 +71,7 @@ export function requestCatalogDeletion(
   resolvePackage: ResolveWorkPackage,
   workspaceId: string,
   documentId: string,
-  actorId: string,
+  actorId: string | null,
   confirmation?: DocumentDeletionConfirmation,
 ) {
   const documents = createDocumentCommands(tx);
@@ -117,7 +117,7 @@ export function requestCatalogDeletion(
     recordDeletion: (
       workspaceId: string,
       documentId: string,
-      actorId: string,
+      actorId: string | null,
     ) =>
       record(tx, {
         workspaceId,

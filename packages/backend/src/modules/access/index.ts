@@ -1,4 +1,8 @@
-export { createAccess, provisionLocalAccess } from './infrastructure/auth';
+export {
+  createAccess,
+  provisionLocalAccess,
+  provisionProductionAccess,
+} from './infrastructure/auth';
 export {
   createWorkspaceActorScope,
   type WorkspaceActorScope,

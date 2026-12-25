@@ -5,7 +5,10 @@ import {
   type ResourceLocks,
   type SourceStorage,
 } from '../../modules/documents';
+import type { RecordDeletion } from '../../platform/deletion-record';
+
 export function createDocumentDeletionWorkflow(options: {
+  recordOffHost?: RecordDeletion;
   pending: () => Promise<
     {
       id: string;
@@ -41,6 +44,11 @@ export function createDocumentDeletionWorkflow(options: {
   return async () => {
     for (const document of await options.pending()) {
       try {
+        await options.recordOffHost?.(
+          'document',
+          document.workspaceId,
+          document.id,
+        );
         for (const id of await options.attemptIds(
           document.workspaceId,
           document.id,

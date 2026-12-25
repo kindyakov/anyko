@@ -1,6 +1,7 @@
 import type { Database } from '@anyko/database';
 
 import { uuidV7 } from '../../../platform/ids';
+import { restoreOutcomeUncertain } from '../domain/recovery-hold';
 import { nextRunRevision } from '../domain/retry';
 type Connection = Pick<Database, 'run' | 'runAttempt' | 'resultUpload'>;
 interface Start {
@@ -60,6 +61,7 @@ export function createProcessingCommands(db: Connection) {
         where: { workspaceId: input.workspaceId, documentId: input.documentId },
         orderBy: { revision: 'desc' },
       });
+      if (previous?.errorCode === restoreOutcomeUncertain) return false;
       const revision = nextRunRevision(
         previous?.revision === null
           ? null

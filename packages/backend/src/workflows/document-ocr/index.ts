@@ -70,6 +70,7 @@ export function createDocumentOcrWorkflow(options: {
     const attempt = await options.claimAttempt(input.workspaceId, input.runId);
     if (!attempt) return;
     const { attemptId, run } = attempt;
+    const trace = { correlationId: run.correlationId, jobId: run.id };
     const prefix = `results/${run.workspaceId}/${run.id}/${attemptId}`;
     const resultKey = `${prefix}/result.json`;
     const written: string[] = [];
@@ -91,6 +92,7 @@ export function createDocumentOcrWorkflow(options: {
           format,
           attemptId,
           'visual-inputs',
+          trace,
         );
         const frames = inputs.images ?? [];
         const pages = [];
@@ -149,7 +151,13 @@ export function createDocumentOcrWorkflow(options: {
           images: frames,
         };
       } else {
-        parsed = await options.parser.parseDocument(source, format, attemptId);
+        parsed = await options.parser.parseDocument(
+          source,
+          format,
+          attemptId,
+          undefined,
+          trace,
+        );
       }
       signal.throwIfAborted();
       const images = [];

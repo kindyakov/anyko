@@ -105,6 +105,7 @@ import {
   validateBackendConfig,
 } from './config';
 import { createDatabaseEvents } from './database-events';
+import { createDeletionJournal } from './deletion-journal';
 import {
   createDocumentUnitOfWork,
   finishDocumentDeletion,
@@ -115,6 +116,7 @@ import {
   type ProcessingProfile,
 } from './processing-profiles';
 import { loadPublishedProcessingProfiles } from './publish-packages';
+import { createOfflineRecovery } from './recover-offline';
 import { createUnitOfWork } from './transactions';
 import {
   createResourceAwareIdempotencyStore,
@@ -178,6 +180,7 @@ export interface WorkerBackend {
   readonly role: 'worker';
   ready(): Promise<void>;
   readonly jobs: JobRuntime;
+  recoverOffline: ReturnType<typeof createOfflineRecovery>;
   stop(): Promise<void>;
 }
 
@@ -251,8 +254,11 @@ export function createBackend(
   };
   const storage = dependencies.storage ?? createS3Storage(validated.storage);
   const io = createProcessingIo(db, uuidV7);
+  const journal =
+    validated.deletionJournal &&
+    createDeletionJournal(validated.deletionJournal);
   const documents = createDocumentsModule({
-    store: createDocumentUnitOfWork(db, profiles.resolve),
+    store: createDocumentUnitOfWork(db, profiles.resolve, journal?.record),
     storage,
     artifacts: createArtifactRegistry(db),
     locks,
@@ -356,6 +362,7 @@ export function createBackend(
   let stopping: Promise<void> | undefined;
   const ready = async () => {
     await storage.ready?.();
+    await journal?.ready();
     await db.$queryRaw`SELECT 1`;
     catalog ??= await loadPublishedProcessingProfiles(
       db,
@@ -379,6 +386,7 @@ export function createBackend(
       };
       for (const handle of [...started].reverse())
         await attempt(() => handle.stop());
+      journal?.stop();
       if (chatProgress) chatProgress.close();
       if (databaseEvents) await attempt(() => databaseEvents.stop());
       if (listenPool) await attempt(() => listenPool.end());
@@ -388,6 +396,17 @@ export function createBackend(
       await attempt(() => pool.end());
       if (failures.length > 0) throw new Error('BACKEND_STOP_FAILED');
     })());
+
+  const workDeletion = createWorkDeletionApi({
+    works,
+    processing: processingFacade,
+    locks,
+    uow,
+    clock: systemClock,
+    audit,
+    ...(journal && { recordOffHost: journal.record }),
+    redactResponses: redactDeletedWorkResponses,
+  });
 
   if (auth && databaseEvents) {
     const access = createAccess({
@@ -436,15 +455,7 @@ export function createBackend(
           lockDocumentRevisions,
           redactWorkUploadResponses,
         }),
-        deletion: createWorkDeletionApi({
-          works,
-          processing: processingFacade,
-          locks,
-          uow,
-          clock: systemClock,
-          audit,
-          redactResponses: redactDeletedWorkResponses,
-        }),
+        deletion: workDeletion,
         review: createWorkReview({
           ...workflows,
           postalCodeLookup: createPostalCodeLookup(validated.postalCode),
@@ -489,24 +500,34 @@ export function createBackend(
       );
   };
   const processing = createDocumentProcessingStore(db, notifyWork);
-  const deleteDocuments = createDocumentDeletionWorkflow({
+  const documentErasure = {
     ...documentDeletions,
     resultKeys: processing.resultKeys,
     attemptIds: processing.attemptIds,
     eraseAttempt: parser.eraseAttempt.bind(parser),
-    eraseThread: (id) => work.agents.model.eraseThread(id),
-    finish: (workspaceId, documentId, keys, threadIds) =>
-      finishDocumentDeletion(db, workspaceId, documentId, keys, threadIds),
+    eraseThread: (id: string) => work.agents.model.eraseThread(id),
+    finish: (
+      workspaceId: string,
+      documentId: string,
+      keys: string[],
+      threadIds: string[],
+    ) => finishDocumentDeletion(db, workspaceId, documentId, keys, threadIds),
     locks,
     storage,
     logger,
+  };
+  const offHost = journal ? { recordOffHost: journal.record } : {};
+  const deleteDocuments = createDocumentDeletionWorkflow({
+    ...documentErasure,
+    ...offHost,
   });
   const ocrTimeoutMs = worker.mineru.timeoutMs + 60000;
   const jobProcessing = createJobProcessing(createJobRunReader(db));
-  const cleanupWorks = createWorkCleanup(work, {
+  const workErasure = {
     clock: systemClock,
     sourcesDeleted: documentDeletions.completed,
-  });
+  };
+  const cleanupWorks = createWorkCleanup(work, { ...workErasure, ...offHost });
   const cleanupRetiredCatalog = createRetiredCatalogCleanup(db);
   const advanceUploads = advanceUploadGroups(work);
   const registry = createJobRegistry({
@@ -555,6 +576,14 @@ export function createBackend(
     role: 'worker',
     ready,
     stop,
+    recoverOffline: createOfflineRecovery(db, {
+      workDeletion,
+      processing: processingFacade,
+      resolvePackage: profiles.resolve,
+      // Replay and derived erasures consume the already verified journal.
+      cleanupWorks: createWorkCleanup(work, workErasure),
+      deleteDocuments: createDocumentDeletionWorkflow(documentErasure),
+    }),
     jobs: {
       registry,
       delivery: {

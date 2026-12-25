@@ -71,7 +71,48 @@ export function createAccess(options: AccessOptions) {
 export async function provisionLocalAccess(
   options: AccessOptions & { email: string; password: string },
 ) {
+  await provisionWorkspaceAccess(options, {
+    id: 'local',
+    name: 'Локальная команда',
+    ownerName: 'Разработчик Anyko',
+  });
+}
+
+export async function provisionProductionAccess(
+  options: AccessOptions & { email: string; password: string },
+) {
+  await provisionWorkspaceAccess(
+    { ...options, email: options.email.toLowerCase() },
+    {
+      id: 'production',
+      name: 'Рабочая область Anyko',
+      ownerName: 'Владелец Anyko',
+      initialOwnerOnly: true,
+    },
+  );
+}
+
+async function provisionWorkspaceAccess(
+  options: AccessOptions & { email: string; password: string },
+  workspace: {
+    id: string;
+    name: string;
+    ownerName: string;
+    initialOwnerOnly?: boolean;
+  },
+) {
   const { db } = options;
+  const existingOwner = workspace.initialOwnerOnly
+    ? await db.membership.findFirst({
+        where: { workspaceId: workspace.id, role: 'owner' },
+        include: { user: true },
+      })
+    : null;
+  if (existingOwner) {
+    if (existingOwner.user.email !== options.email)
+      throw new Error('INITIAL_OWNER_ALREADY_PROVISIONED');
+    return;
+  }
   const auth = buildAuth(options, true);
   let user = await db.user.findUnique({ where: { email: options.email } });
   if (!user) {
@@ -79,7 +120,7 @@ export async function provisionLocalAccess(
       body: {
         email: options.email,
         password: options.password,
-        name: 'Разработчик Anyko',
+        name: workspace.ownerName,
       },
     });
     user = await db.user.findUniqueOrThrow({
@@ -87,12 +128,12 @@ export async function provisionLocalAccess(
     });
   }
   await db.anykoWorkspace.upsert({
-    where: { id: 'local' },
-    create: { id: 'local', name: 'Локальная команда' },
+    where: { id: workspace.id },
+    create: { id: workspace.id, name: workspace.name },
     update: {},
   });
   await grantMembership(db, {
-    workspaceId: 'local',
+    workspaceId: workspace.id,
     userId: user.id,
     role: 'owner',
   });

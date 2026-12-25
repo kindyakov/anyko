@@ -1,4 +1,5 @@
 import type { Clock } from '../../platform/clock';
+import type { RecordDeletion } from '../../platform/deletion-record';
 import type { WorkDependencies } from '../work-dependencies';
 import { workLockKey } from '../work-guards';
 
@@ -13,6 +14,7 @@ export function createWorkCleanup(
   deps: WorkDependencies,
   options: {
     clock: Clock;
+    recordOffHost?: RecordDeletion;
     sourcesDeleted(workspaceId: string, ids: string[]): Promise<boolean>;
   },
 ) {
@@ -71,6 +73,7 @@ export function createWorkCleanup(
               workId,
             );
             if (!deletion || deletion.completedAt) return;
+            await options.recordOffHost?.('work', workspaceId, workId);
             if (!deletion.preparedAt)
               await eraseDerived({ workspaceId, workId }, signal, true);
             if (

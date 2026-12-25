@@ -95,7 +95,7 @@ module.exports = {
       from: {
         path: '^apps/(api|worker)/',
         pathNot:
-          '^apps/(?:api/src/bootstrap/start-api|worker/src/bootstrap/start-worker|worker/src/cli/diagnostic)\\.ts$',
+          '^apps/(?:api/src/bootstrap/start-api|worker/src/bootstrap/(?:start-worker|recover)|worker/src/cli/diagnostic)\\.ts$',
       },
       to: { path: '^packages/backend/src/runtime/' },
     },

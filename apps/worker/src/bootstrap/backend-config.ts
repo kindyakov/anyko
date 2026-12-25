@@ -13,50 +13,89 @@ export const minModelContextSchema = z.coerce
   .positive()
   .default(defaultMinModelContextTokens);
 
-const schema = z.object({
-  DATABASE_URL: z.url().refine((value) => /^postgres(ql)?:\/\//.test(value)),
-  S3_ENDPOINT: z.url(),
-  S3_BUCKET: z.string().min(1),
-  S3_ACCESS_KEY: z.string().min(1),
-  S3_SECRET_KEY: z.string().min(1),
-  LLM_CONFIG_ENCRYPTION_KEY: z.string().regex(/^[a-f\d]{64}$/i),
-  ANYKO_ANALYSIS_STEPWISE: analysisStepwiseSchema,
-  ANYKO_MIN_MODEL_CONTEXT_TOKENS: minModelContextSchema,
-  ANYKO_CHAT_MAX_MODEL_CALLS: z.coerce.number().int().min(1).max(64).optional(),
-  ANYKO_RECONCILE_MAX_MODEL_CALLS: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(64)
-    .optional(),
-  ANYKO_RECONCILE_MAX_READS: z.coerce.number().int().min(1).max(256).optional(),
-  ANYKO_VISION_MAX_OUTPUT_TOKENS: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(16384)
-    .optional(),
-  ANYKO_ANALYSIS_MAX_READS: z.coerce.number().int().min(1).max(256).optional(),
-  ANYKO_ANALYSIS_REVIEW_MAX_READS: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(256)
-    .optional(),
-  ANYKO_ANALYSIS_MAX_MODEL_CALLS: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(64)
-    .optional(),
-  MINERU_BASE_URL: z.url().refine((value) => /^https?:\/\//.test(value)),
-  MINERU_TIMEOUT_MS: z.coerce
-    .number()
-    .int()
-    .min(1000)
-    .max(600000)
-    .default(240000),
-});
+const schema = z
+  .object({
+    ANYKO_RECOVERY_REQUIRED: z.enum(['true', 'false']).optional(),
+    RECOVERY_INSTALLATION: z.string().optional(),
+    RECOVERY_JOURNAL_CAS_ATTEMPTS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(10)
+      .default(5),
+    RECOVERY_JOURNAL_DEADLINE_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(10000)
+      .default(3000),
+    RECOVERY_S3_ENDPOINT: z.string().optional(),
+    RECOVERY_S3_BUCKET: z.string().optional(),
+    RECOVERY_S3_ACCESS_KEY: z.string().optional(),
+    RECOVERY_S3_SECRET_KEY: z.string().optional(),
+    DATABASE_URL: z.url().refine((value) => /^postgres(ql)?:\/\//.test(value)),
+    S3_ENDPOINT: z.url(),
+    S3_BUCKET: z.string().min(1),
+    S3_ACCESS_KEY: z.string().min(1),
+    S3_SECRET_KEY: z.string().min(1),
+    LLM_CONFIG_ENCRYPTION_KEY: z.string().regex(/^[a-f\d]{64}$/i),
+    ANYKO_ANALYSIS_STEPWISE: analysisStepwiseSchema,
+    ANYKO_MIN_MODEL_CONTEXT_TOKENS: minModelContextSchema,
+    ANYKO_CHAT_MAX_MODEL_CALLS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(64)
+      .optional(),
+    ANYKO_RECONCILE_MAX_MODEL_CALLS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(64)
+      .optional(),
+    ANYKO_RECONCILE_MAX_READS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(256)
+      .optional(),
+    ANYKO_VISION_MAX_OUTPUT_TOKENS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(16384)
+      .optional(),
+    ANYKO_ANALYSIS_MAX_READS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(256)
+      .optional(),
+    ANYKO_ANALYSIS_REVIEW_MAX_READS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(256)
+      .optional(),
+    ANYKO_ANALYSIS_MAX_MODEL_CALLS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(64)
+      .optional(),
+    MINERU_BASE_URL: z.url().refine((value) => /^https?:\/\//.test(value)),
+    MINERU_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1000)
+      .max(600000)
+      .default(240000),
+  })
+  .refine(
+    (value) =>
+      value.ANYKO_RECOVERY_REQUIRED !== 'true' || !!value.RECOVERY_INSTALLATION,
+    { path: ['RECOVERY_INSTALLATION'] },
+  );
 
 /**
  * Maps full-mode environment to the `BackendConfig` sections. Values stay in the
@@ -84,6 +123,17 @@ export function parseBackendEnv(
       accessKeyId: value.S3_ACCESS_KEY,
       secretAccessKey: value.S3_SECRET_KEY,
     },
+    ...(value.RECOVERY_INSTALLATION && {
+      deletionJournal: {
+        installation: value.RECOVERY_INSTALLATION,
+        casAttempts: value.RECOVERY_JOURNAL_CAS_ATTEMPTS,
+        deadlineMs: value.RECOVERY_JOURNAL_DEADLINE_MS,
+        endpoint: value.RECOVERY_S3_ENDPOINT ?? '',
+        bucket: value.RECOVERY_S3_BUCKET ?? '',
+        accessKeyId: value.RECOVERY_S3_ACCESS_KEY ?? '',
+        secretAccessKey: value.RECOVERY_S3_SECRET_KEY ?? '',
+      },
+    }),
     works: {
       encryptionKey: value.LLM_CONFIG_ENCRYPTION_KEY,
       chatRedisUrl: worker.redisUrl,

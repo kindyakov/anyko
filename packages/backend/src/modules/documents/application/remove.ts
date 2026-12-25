@@ -4,7 +4,7 @@ import { DocumentError } from '../errors';
 
 import type { DocumentDeletionConfirmation, DocumentDeps } from './ports';
 
-// Удаление документа: tombstone, отмена запусков и запись журнала — в одной транзакции хранилища.
+// Подтверждение следует за фиксацией tombstone и, если настроено, записью во внешний журнал.
 export const removeDocument = (deps: Pick<DocumentDeps, 'store'>) => {
   const internal = async (input: {
     workspaceId: string;
