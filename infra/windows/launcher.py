@@ -375,6 +375,9 @@ def run():
                     'MINERU_BASE_URL': f'http://127.0.0.1:{ocrport}', 'NODE_ENV': 'production'}
         api_env = {**work_env, 'AUTH_SECRET': config['auth'], 'AUTH_BASE_URL': origin,
                    'APP_ORIGIN': origin, 'API_PORT': str(apiport)}
+        for name in ('POCHTA_API_TOKEN', 'POCHTA_USER_KEY', 'POCHTA_TIMEOUT_MS'):
+            if os.environ.get(name):
+                api_env[name] = os.environ[name]
         worker_env = {**work_env, 'WORKER_PORT': str(workerport), 'SHUTDOWN_TIMEOUT_MS': '300000'}
         for name in ('HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy'):
             if os.environ.get(name):

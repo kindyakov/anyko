@@ -457,6 +457,78 @@ test('chooses one registry entry for an existing obligation and keeps the entere
   expect(within(review).queryByText(/720\.50.*9703026898/u)).toBeNull();
 });
 
+test('chooses a second creditor even when neither candidate has bank contract columns', async () => {
+  const rows = [
+    { name: 'Первый кредитор', basis: 'Решение суда', amount: '100.00' },
+    { name: 'Второй кредитор', basis: 'Расписка', amount: '200.00' },
+  ];
+  const initial = viewWith({});
+  const creditorPackage = documentPackageSchema.parse({
+    ...pack,
+    fields: [
+      {
+        key: 'debts',
+        label: 'Кредиторы',
+        kind: 'rows',
+        multiline: false,
+        limits: {},
+        columns: [
+          { key: 'name', label: 'Название', maxLength: 100 },
+          { key: 'basis', label: 'Основание', maxLength: 100 },
+          { key: 'amount', label: 'Сумма', maxLength: 100 },
+        ],
+      },
+    ],
+  });
+  installEventSource();
+  serveApi(() =>
+    json(200, {
+      ...initial,
+      package: creditorPackage,
+      facts: {
+        ...initial.facts,
+        discrepancyFields: ['debts'],
+        candidates: rows.map((row) => ({
+          field: 'debts',
+          selected: false,
+          value: [row],
+          evidence: [
+            {
+              documentId: crypto.randomUUID(),
+              imagePath: null,
+              quote: row.name,
+            },
+          ],
+        })),
+      },
+    }),
+  );
+  renderFacts();
+  const review = await screen.findByRole('article', { name: /Кредиторы/u });
+  const options = within(review).getByRole('region', {
+    name: 'Варианты модели',
+  });
+  const user = userEvent.setup();
+  for (const expected of [2, 1]) {
+    const choices = within(options).getAllByRole('button', {
+      name: 'Подставить это значение',
+    });
+    expect(choices).toHaveLength(expected);
+    const [choice] = choices;
+    if (!choice) throw new Error('EXPECTED_CREDITOR_CHOICE');
+    await user.click(choice);
+  }
+  expect(
+    within(options).queryByRole('button', { name: 'Подставить это значение' }),
+  ).toBeNull();
+  for (const row of rows)
+    expect(
+      within(review).getAllByText(
+        new RegExp(`${row.name} · ${row.basis}`, 'u'),
+      ),
+    ).toHaveLength(2);
+});
+
 test('an internal link asks before discarding edits, and staying preserves the draft', async () => {
   window.location.href = 'http://localhost/w/workspace-1/works/current';
   serveWork(viewWith({ personName: 'Иван' }));

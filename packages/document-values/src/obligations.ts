@@ -101,6 +101,72 @@ export function sameObligation(a: DebtRow, b: DebtRow) {
   return !!basis && basis === normalized(b.basis);
 }
 
+/** A missing date can be filled during review if this identifies exactly one row. */
+export function matchesObligationForReview(a: DebtRow, b: DebtRow): boolean {
+  if (sameObligation(a, b)) return true;
+  const number = contractNumber(a);
+  return (
+    !!number &&
+    number === contractNumber(b) &&
+    sameCreditor(a, b) &&
+    (!a.contractDate?.trim() || !b.contractDate?.trim())
+  );
+}
+
+function sameRecordedObligation(a: DebtRow, b: DebtRow): boolean {
+  if (!sameCreditor(a, b)) return false;
+  const number = contractNumber(a);
+  const date = canonicalCalendarDate(a.contractDate ?? '');
+  const datedContract =
+    !!number &&
+    number === contractNumber(b) &&
+    date !== undefined &&
+    date === canonicalCalendarDate(b.contractDate ?? '');
+  if (!number && !normalized(a.basis) && !normalized(a.proof)) return false;
+  const columns = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...columns].every((key) => {
+    if (key === 'name' || registryKeys.includes(key)) return true;
+    if (key === 'contractNumber')
+      return contractNumber(a) === contractNumber(b);
+    if (datedContract && (key === 'basis' || key === 'proof')) return true;
+    if (key === 'contractDate' || key === 'amountDate') {
+      const left = canonicalCalendarDate(a[key] ?? '');
+      const right = canonicalCalendarDate(b[key] ?? '');
+      if (left !== undefined && right !== undefined) return left === right;
+    }
+    if (key === 'amount') {
+      const left = canonicalMoneyAmount(a.amount ?? '');
+      const right = canonicalMoneyAmount(b.amount ?? '');
+      if (left !== undefined && right !== undefined) return left === right;
+    }
+    if (datedContract && key === 'debtStatus') {
+      const active = normalized(obligationStatuses.active);
+      return (normalized(a[key]) || active) === (normalized(b[key]) || active);
+    }
+    if (datedContract && key === 'interest') {
+      const left = canonicalMoneyAmount(a[key]?.trim() || '0');
+      const right = canonicalMoneyAmount(b[key]?.trim() || '0');
+      if (left !== undefined && right !== undefined) return left === right;
+    }
+    return normalized(a[key]) === normalized(b[key]);
+  });
+}
+
+/** Registry details belong to the creditor even when only one contract carries them. */
+export function creditorRegistryDetails(rows: readonly DebtRow[]): DebtRow {
+  return Object.fromEntries(
+    registryKeys.map((key) => {
+      const values = new Set(
+        rows.flatMap((row) => (row[key]?.trim() ? [row[key].trim()] : [])),
+      );
+      return [
+        key,
+        values.size === 1 ? (values.values().next().value ?? null) : null,
+      ];
+    }),
+  );
+}
+
 export function hasOverlappingObligations(rows: readonly DebtRow[]): boolean {
   return rows.some((row, index) =>
     rows.slice(index + 1).some((other) => {
@@ -130,9 +196,15 @@ export function applyCreditorRegistryCandidate(
   saved: DebtValue,
   proposed: DebtRow[],
 ) {
-  if (!Array.isArray(saved)) return saved;
+  if (
+    !Array.isArray(saved) ||
+    !canApplyCreditorRegistryCandidate(saved, proposed)
+  )
+    return saved;
   return saved.map((current) => {
-    const match = proposed.find((row) => sameObligation(current, row));
+    const match = proposed.find((row) =>
+      matchesObligationForReview(current, row),
+    );
     return match
       ? {
           ...current,
@@ -157,7 +229,7 @@ export function containsCreditorRegistryCandidate(
     proposed.every((row) =>
       saved.some(
         (current) =>
-          sameObligation(current, row) &&
+          matchesObligationForReview(current, row) &&
           registryKeys.every((key) => !row[key] || row[key] === current[key]),
       ),
     )
@@ -171,9 +243,11 @@ export function canApplyCreditorRegistryCandidate(
   return (
     Array.isArray(saved) &&
     Array.isArray(proposed) &&
+    proposed.length > 0 &&
     proposed.every(
       (row) =>
-        saved.filter((current) => sameObligation(current, row)).length === 1,
+        saved.filter((current) => matchesObligationForReview(current, row))
+          .length === 1,
     )
   );
 }
@@ -185,17 +259,24 @@ export function applyObligationCandidate(
   const rows = Array.isArray(saved) ? [...saved] : [];
   for (const row of proposed) {
     const matches = rows.flatMap((current, index) =>
-      sameObligation(current, row) ? [index] : [],
+      sameObligation(current, row) || sameRecordedObligation(current, row)
+        ? [index]
+        : [],
     );
-    const index = matches.length === 1 ? matches[0] : undefined;
-    if (index === undefined) rows.push(row);
-    else {
-      const previous = rows[index];
+    if (matches.length > 1) continue;
+    const index = matches[0];
+    const previous = index === undefined ? undefined : rows[index];
+    if (index === undefined || !previous) {
+      if (!rows.some((current) => matchesObligationForReview(current, row)))
+        rows.push(row);
+    } else {
       rows[index] = {
         ...row,
+        ...(previous.contractDate &&
+          !row.contractDate && { contractDate: previous.contractDate }),
         ...Object.fromEntries(
           registryKeys.flatMap((key) =>
-            !row[key] && previous?.[key] ? [[key, previous[key]]] : [],
+            !row[key] && previous[key] ? [[key, previous[key]]] : [],
           ),
         ),
       };
@@ -218,9 +299,26 @@ export function obligationAmounts(
   );
   const activeRows = (input: DebtValue) => {
     if (!Array.isArray(input)) return null;
-    const rows = omitBlankRows
+    const candidates = omitBlankRows
       ? input.filter((row) => Object.values(row).some((cell) => cell?.trim()))
       : input;
+    const groups: DebtRow[][] = [];
+    for (const row of candidates) {
+      const group = groups.find((entries) =>
+        entries.every((previous) => sameRecordedObligation(previous, row)),
+      );
+      if (group) group.push(row);
+      else groups.push([row]);
+    }
+    const rows = groups.map((group) =>
+      group.length > 1
+        ? {
+            ...group[0],
+            ...creditorRegistryDetails(group),
+            proof: group.find((row) => row.proof?.trim())?.proof ?? null,
+          }
+        : (group[0] ?? {}),
+    );
     if (omitBlankRows && input.length && !rows.length) return null;
     return rows.flatMap((row) => {
       const status = normalized(row.debtStatus);
@@ -271,20 +369,13 @@ export function obligationAmounts(
       ...row,
       name: row.creditorLegalName || row.name || null,
     })) ?? null;
-  const headers = groupCreditorObligations(entries).map((rows) => {
-    const header = { ...rows[0] };
-    for (const key of registryKeys) {
-      const values = new Set(
-        rows.flatMap((row) => (row[key] ? [row[key]] : [])),
-      );
-      header[key] =
-        values.size === 1 ? (values.values().next().value ?? null) : null;
-    }
-    return header;
-  });
+  const headers = groupCreditorObligations(entries).map((rows) => ({
+    ...rows[0],
+    ...creditorRegistryDetails(rows),
+  }));
   return {
-    debts: withOfficialNames(personal),
-    businessDebts: withOfficialNames(business),
+    debts: personal,
+    businessDebts: business,
     creditorHeaders: withOfficialNames(headers) ?? [],
     total: total === null ? null : formatMoneyAmount(total, 'RUB_DECIMAL'),
     totalWords: total === null ? null : formatMoneyAmount(total, 'RUB_WORDS'),

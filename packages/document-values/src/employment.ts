@@ -1,3 +1,4 @@
+import { formatCreditorText } from './bankruptcy-format';
 import { canonicalCalendarDate, formatCalendarDate } from './calendar-date';
 import { canonicalMoneyAmount, formatMoneyAmount } from './money';
 
@@ -35,7 +36,16 @@ const employerKey = (name: string) =>
     .trim();
 
 function readEmploymentRecord(row: Row) {
-  const employer = row.employer?.trim();
+  const employer = row.employer
+    ?.replace(
+      /^\d{2}\.\d{2}\.\d{4}[\s·,;—-]+(?:при[её]м|увольнение)[\s·,;—-]+/iu,
+      '',
+    )
+    .replace(
+      /[\s·,;—-]+(?:при[её]м|увольнение)\s+(?:от\s+)?\d{2}\.\d{2}\.\d{4}(?:\s*г\.?)?\s*$/iu,
+      '',
+    )
+    .trim();
   const date = row.date && canonicalCalendarDate(row.date);
   const event = row.event;
   if (
@@ -45,7 +55,7 @@ function readEmploymentRecord(row: Row) {
   )
     return;
   return {
-    employer,
+    employer: formatCreditorText(employer),
     key: employerKey(employer),
     date: formatCalendarDate(date, 'YYYY-MM-DD'),
     event,

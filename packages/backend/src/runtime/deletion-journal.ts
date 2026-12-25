@@ -17,7 +17,6 @@ const kind = z.enum(['document', 'work']);
 export const deletionRecords = z.array(
   z.tuple([z.number().int().positive(), kind, id, id]),
 );
-export type DeletionRecord = z.infer<typeof deletionRecords>[number];
 
 export const deletionJournalConfig = z.object({
   installation: id.refine((value) => value !== '.' && value !== '..'),

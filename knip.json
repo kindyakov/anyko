@@ -1,7 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignoreBinaries": ["dev"],
-  "ignore": ["work/**"],
+  "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
       "entry": [
@@ -18,18 +16,16 @@
       "entry": [
         "tests/integration/*.test.ts",
         "tests/portable-template-probe.ts",
-        "tests/templates.test.ts",
         "src/modules/**/*.test.ts",
         "src/platform/**/*.test.ts",
         "src/workflows/**/*.test.ts"
       ]
     },
     "packages/database": {
-      "ignore": ["generated/**"],
       "ignoreDependencies": ["@prisma/client", "@prisma/client-runtime-utils"]
     },
     "apps/worker": {
-      "entry": ["src/bootstrap/recover.ts"]
+      "entry": ["src/index.ts", "src/bootstrap/recover.ts"]
     },
     "apps/web": {
       "entry": ["src/**/*.test.{ts,tsx}"],

@@ -12,6 +12,7 @@ import { CandidateValue } from '../work-fields';
  */
 export function CurrentCandidateValue({
   value,
+  label = 'В документ подставится',
   defaultText,
   changed,
   evidenceLost,
@@ -21,6 +22,7 @@ export function CurrentCandidateValue({
   children,
 }: {
   value: FieldValue | undefined;
+  label?: string;
   defaultText: string | undefined;
   changed: boolean;
   evidenceLost: boolean;
@@ -33,7 +35,7 @@ export function CurrentCandidateValue({
   return (
     <div className="mt-4">
       <div className="mb-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <p className="text-muted text-xs font-medium">В документ подставится</p>
+        <p className="text-muted text-xs font-medium">{label}</p>
         {defaultText && value == null && (
           <StatusPill tone="neutral">Текст по умолчанию</StatusPill>
         )}

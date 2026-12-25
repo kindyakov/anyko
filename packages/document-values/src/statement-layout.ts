@@ -6,8 +6,13 @@ import {
 } from './bankruptcy-statement';
 import { formatCalendarDate } from './calendar-date';
 import { canonicalMoneyAmount, formatMoneyAmount } from './money';
-import { groupCreditorObligations, obligationAmounts } from './obligations';
+import {
+  creditorRegistryDetails,
+  groupCreditorObligations,
+  obligationAmounts,
+} from './obligations';
 import { missingTemplateValue } from './template-value';
+import { isRussianCitizenship } from './text-value';
 
 type Row = Record<string, string | null>;
 type Values = Partial<Record<string, string | Row[] | null>>;
@@ -89,7 +94,7 @@ export function statementLayout(version: string | undefined, values: Values) {
   if (!bankruptcyStatement(version)) return {};
   const feminine = statementDebtorGender(values) === 'female';
   const citizenship = text(values, 'citizenship');
-  const russian = /^(?:российская федерация|россии|рф)$/iu.test(citizenship);
+  const russian = isRussianCitizenship(citizenship);
   const [creditors, debtCertificates, pensionAccount] =
     statementAttachmentClauses(values);
   const postalCode = text(values, 'postalCode');
@@ -158,11 +163,11 @@ export function contractNarrative(
   const contract =
     kind === 'заём' || kind === 'заем'
       ? 'по договору займа'
-      : kind === 'кредитная карта'
-        ? 'по договору кредитной карты'
-        : kind === 'кредит' || kind === 'кредитный договор'
-          ? 'по кредитному договору'
-          : 'по договору';
+      : kind === 'кредит' ||
+          kind === 'кредитный договор' ||
+          kind === 'кредитная карта'
+        ? 'по кредитному договору'
+        : 'по договору';
   const date =
     row.contractDate && formatCalendarDate(row.contractDate, 'DD.MM.YYYY г.');
   const amount = canonicalMoneyAmount(row.amount ?? '');
@@ -209,13 +214,15 @@ export function statementDebtNarratives(
     ...(debts ?? []),
     ...(businessDebts ?? []),
   ]);
-  return groups.flatMap(([first, ...other]) =>
-    first
-      ? [
-          {
-            description: `Неспособность удовлетворить требования кредитора ${formatCreditorText(first.creditorShortName || first.name || missingTemplateValue)} ${[first, ...other].map((row) => contractNarrative(row)).join('; ')};`,
-          },
-        ]
-      : [],
-  );
+  return groups.map((group) => {
+    const details = creditorRegistryDetails(group);
+    const name =
+      details.creditorShortName ||
+      details.creditorLegalName ||
+      group[0]?.name ||
+      missingTemplateValue;
+    return {
+      description: `Неспособность удовлетворить требования кредитора ${formatCreditorText(name)} ${group.map((row) => contractNarrative(row)).join('; ')};`,
+    };
+  });
 }

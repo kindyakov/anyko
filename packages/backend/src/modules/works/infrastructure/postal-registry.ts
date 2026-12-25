@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { diagnoseFailure, type Logger } from '@anyko/logger';
+
 import type { PostalCodeLookup } from '..';
 
 const normalizedAddresses = z.array(
@@ -20,8 +22,28 @@ export function createPostalCodeLookup(
       }
     | undefined,
   request: (url: string, init?: RequestInit) => Promise<Response> = fetch,
+  logger?: Pick<Logger, 'warn'>,
 ): PostalCodeLookup {
-  return async (address) => {
+  const unavailable = (
+    errorCode: string,
+    correlationId?: string,
+    statusCode?: number,
+  ) => {
+    logger?.warn({
+      event: 'postal_lookup_unavailable',
+      provider: 'pochta',
+      errorCode,
+      correlationId,
+      failure: diagnoseFailure(undefined, {
+        code: errorCode,
+        message: 'Не удалось получить индекс от Почты России.',
+        operation: 'works.lookupPostalCode',
+      }),
+      ...(statusCode !== undefined && { statusCode }),
+    });
+    return { status: 'unavailable' } as const;
+  };
+  return async (address, correlationId) => {
     if (!config) return { status: 'unconfigured' };
     try {
       const response = await request(
@@ -40,9 +62,11 @@ export function createPostalCodeLookup(
           ]),
         },
       );
-      if (!response.ok) return { status: 'unavailable' };
+      if (!response.ok)
+        return unavailable('POCHTA_HTTP_ERROR', correlationId, response.status);
       const result = normalizedAddresses.safeParse(await response.json());
-      if (!result.success) return { status: 'unavailable' };
+      if (!result.success)
+        return unavailable('POCHTA_INVALID_RESPONSE', correlationId);
       const [match] = result.data;
       if (
         result.data.length !== 1 ||
@@ -54,8 +78,15 @@ export function createPostalCodeLookup(
       )
         return { status: 'notFound' };
       return { status: 'found', postalCode: match.index };
-    } catch {
-      return { status: 'unavailable' };
+    } catch (error) {
+      return unavailable(
+        error instanceof SyntaxError
+          ? 'POCHTA_INVALID_RESPONSE'
+          : error instanceof Error && error.name === 'TimeoutError'
+            ? 'POCHTA_TIMEOUT'
+            : 'POCHTA_REQUEST_FAILED',
+        correlationId,
+      );
     }
   };
 }

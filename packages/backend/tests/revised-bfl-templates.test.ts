@@ -10,12 +10,116 @@ import {
   familyStatementNeedsReview,
   projectBankruptcyCollections,
 } from '@anyko/document-values/bankruptcy-projection';
+import { assessEmployment } from '@anyko/document-values/employment';
+import {
+  applyCreditorRegistryCandidate,
+  applyObligationCandidate,
+  canApplyCreditorRegistryCandidate,
+} from '@anyko/document-values/obligations';
+import { statementLayout } from '@anyko/document-values/statement-layout';
 
 import { generateDocument } from '../src/modules/generation';
 import { emptyFieldValues } from '../src/profiles/bfl/fields';
 import { requirePackage, templateBytes } from '../src/runtime/template-assets';
 
 import { templateData } from './helpers/template-data';
+
+test('stored Russian citizenship variants are inflected in both parts of the statement', () => {
+  for (const citizenship of ['Россия', '643', 'РФ', 'РОССИЙСКАЯ ФЕДЕРАЦИЯ']) {
+    expect(statementLayout('statement', { citizenship })).toMatchObject({
+      debtorCitizenship: 'гражданин Российской Федерации',
+      requestCitizenship: 'гражданина Российской Федерации',
+    });
+  }
+});
+
+test('employment uses the employer name even when a stored name includes the record header', () => {
+  const history = {
+    employmentHistory: [
+      {
+        employer:
+          '02.02.2026 · Приём · ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ "ЛИНИЯ ЗАЩИТЫ"',
+        event: 'Приём',
+        date: '02.02.2026',
+      },
+    ],
+  };
+  expect(assessEmployment(history, '2026-03-01')).toMatchObject({
+    status: 'active',
+    employer: 'Общество с ограниченной ответственностью «Линия Защиты»',
+  });
+});
+
+test('creditor list includes identifiers confirmed on a later contract of the same creditor', () => {
+  const first = {
+    name: 'АО Тестбанк',
+    contractNumber: 'A-1',
+    amount: '100.00',
+  };
+  const second = { ...first, contractNumber: 'A-2' };
+  const confirmed = {
+    ...second,
+    creditorLegalName: 'Акционерное общество «Тестбанк»',
+    inn: '7701000001',
+    ogrn: '1027701000001',
+  };
+  expect(canApplyCreditorRegistryCandidate([first, second], [confirmed])).toBe(
+    true,
+  );
+  const debts = applyCreditorRegistryCandidate([first, second], [confirmed]);
+  expect(
+    projectBankruptcyCollections('creditors', { debts, businessDebts: [] })
+      ?.debts,
+  ).toMatchObject([
+    {
+      name: confirmed.creditorLegalName,
+      inn: confirmed.inn,
+      ogrn: confirmed.ogrn,
+      amount: '200,00',
+    },
+  ]);
+
+  const ambiguous = [second, { ...second, contractDate: '2025-01-01' }];
+  expect(canApplyCreditorRegistryCandidate(ambiguous, [confirmed])).toBe(false);
+  expect(applyCreditorRegistryCandidate(ambiguous, [confirmed])).toEqual(
+    ambiguous,
+  );
+});
+
+test('reapplying a previously saved card does not multiply it and legacy duplicates print once', () => {
+  const card = {
+    name: 'АО Тестбанк',
+    type: 'Кредитная карта',
+    contractNumber: 'A-1',
+    contractDate: '2025-01-01',
+    amount: '100.00',
+  };
+  const debts = [
+    card,
+    {
+      ...card,
+      contractDate: '01.01.2025',
+      amount: '100,00',
+      debtStatus: 'Действует',
+      interest: '0.00',
+      proof: 'Выписка',
+    },
+  ];
+  expect(applyObligationCandidate(debts, [card])).toHaveLength(2);
+  expect(applyObligationCandidate([card], [card])).toEqual([card]);
+  const output = renderedText('bfl-statement-v12', {
+    ...emptyFieldValues(),
+    debts,
+    businessDebts: [],
+  });
+  expect(output.match(/по кредитному договору № A-1/gu)).toHaveLength(1);
+  expect(output).toContain('исходя из выписки');
+  expect(output).not.toContain('по договору кредитной карты');
+  expect(
+    projectBankruptcyCollections('statement', { debts, businessDebts: [] })
+      ?.total,
+  ).toBe('100,00');
+});
 
 test('keeps unknown debt visible while showing a dash for confirmed absence', () => {
   const values = {

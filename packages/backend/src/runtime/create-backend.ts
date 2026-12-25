@@ -458,7 +458,11 @@ export function createBackend(
         deletion: workDeletion,
         review: createWorkReview({
           ...workflows,
-          postalCodeLookup: createPostalCodeLookup(validated.postalCode),
+          postalCodeLookup: createPostalCodeLookup(
+            validated.postalCode,
+            fetch,
+            logger,
+          ),
         }),
         generation: createWorkGeneration({ ...workflows, clock: systemClock }),
         settings: { ...connections.queries, ...connections.commands },

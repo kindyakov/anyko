@@ -1,4 +1,6 @@
-import { expect, test } from 'bun:test';
+import { expect, mock, test } from 'bun:test';
+
+import type { LogEvent } from '@anyko/logger';
 
 import { createPostalCodeLookup } from './postal-registry';
 
@@ -54,5 +56,28 @@ test('ambiguous and unvalidated indices stay empty and provider failures are rec
   });
   expect(await createPostalCodeLookup(undefined, request)('г. Москва')).toEqual(
     { status: 'unconfigured' },
+  );
+});
+
+test('logs a failed provider response without address or credentials', async () => {
+  const warn = mock<(event: LogEvent) => void>(() => {});
+  const lookup = createPostalCodeLookup(
+    config,
+    () => Promise.resolve(new Response('provider detail', { status: 401 })),
+    { warn },
+  );
+  expect(await lookup('private address', 'lookup-1')).toEqual({
+    status: 'unavailable',
+  });
+  expect(warn.mock.calls[0]?.[0]).toMatchObject({
+    event: 'postal_lookup_unavailable',
+    provider: 'pochta',
+    errorCode: 'POCHTA_HTTP_ERROR',
+    correlationId: 'lookup-1',
+    statusCode: 401,
+    failure: { operation: 'works.lookupPostalCode' },
+  });
+  expect(JSON.stringify(warn.mock.calls)).not.toMatch(
+    /private address|provider detail|test-token|test-key/u,
   );
 });

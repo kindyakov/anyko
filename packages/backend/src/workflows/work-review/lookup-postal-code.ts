@@ -17,7 +17,12 @@ export const lookupPostalCode =
     postalCodeLookup: PostalCodeLookup;
     resolvePackage: ResolveWorkPackage;
   }) =>
-  async (scope: WorkspaceScope, workId: WorkId, revision: number) => {
+  async (
+    scope: WorkspaceScope,
+    workId: WorkId,
+    revision: number,
+    correlationId?: string,
+  ) => {
     scope.require('works.edit');
     const readWork = async () => {
       const work = await deps.works.queries.find(scope, workId);
@@ -32,6 +37,6 @@ export const lookupPostalCode =
     const address = postalLookupAddress(values);
     if (!address) return { status: 'missingAddress' as const };
     if ((await readWork()).revision !== revision) return changed;
-    const result = await deps.postalCodeLookup(address);
+    const result = await deps.postalCodeLookup(address, correlationId);
     return (await readWork()).revision === revision ? result : changed;
   };

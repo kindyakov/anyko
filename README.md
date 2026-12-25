@@ -20,6 +20,8 @@ Workflow [Windows portable build](.github/workflows/windows-components.yml) со
 
 ### Установщик Windows
 
+Для поиска индекса в установленном Anyko задайте пользовательские переменные среды Windows `POCHTA_API_TOKEN` и `POCHTA_USER_KEY`, затем перезапустите Anyko. Лаунчер передаёт их процессу API. Таймаут задаётся через `POCHTA_TIMEOUT_MS` в миллисекундах, по умолчанию 5000.
+
 Установщик собирается из готовой папки `Anyko` внутри `work/windows-builds/build-…/release/build-…`. Для этой стадии нужны Python 3.12+ и Inno Setup 7.1.1. Укажите путь к `ISCC.exe`, если компилятор отсутствует в `PATH`.
 
 ```powershell

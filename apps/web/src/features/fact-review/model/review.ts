@@ -10,15 +10,18 @@ import {
   statementDefaultValue,
 } from '@anyko/document-values/bankruptcy-projection';
 import { canonicalCalendarDate } from '@anyko/document-values/calendar-date';
+import { assessEmployment } from '@anyko/document-values/employment';
 import { canonicalMoneyAmount } from '@anyko/document-values/money';
 import {
   applyCreditorRegistryCandidate,
   applyObligationCandidate,
-  isBankObligation,
   obligationFields,
 } from '@anyko/document-values/obligations';
 import { postalLookupAddress } from '@anyko/document-values/statement-layout';
-import { comparableText } from '@anyko/document-values/text-value';
+import {
+  comparableText,
+  isRussianCitizenship,
+} from '@anyko/document-values/text-value';
 
 import { sameFieldValue } from './field-value';
 
@@ -59,8 +62,19 @@ export function candidateSelection(
   saved: FieldValue | undefined,
 ) {
   const unchanged = sameFieldValue(value, saved);
-  return (candidate: ReviewField['candidates'][number]) =>
-    unchanged ? candidate.selected : sameReviewValue(value, candidate.value);
+  return (candidate: ReviewField['candidates'][number]) => {
+    if (unchanged) return candidate.selected;
+    if (
+      obligationFields.some((field) => field === candidate.field) &&
+      Array.isArray(value) &&
+      Array.isArray(candidate.value) &&
+      candidate.value.length
+    )
+      return candidate.value.every((row) =>
+        value.some((current) => sameReviewValue([current], [row])),
+      );
+    return sameReviewValue(value, candidate.value);
+  };
 }
 
 export function sameReviewValue(
@@ -80,10 +94,30 @@ export function reviewCandidateValue(
 ) {
   if (!Array.isArray(value)) return value;
   if (registry) return applyCreditorRegistryCandidate(current, value) ?? null;
-  return obligationFields.some((field) => field === key) &&
-    value.some(isBankObligation)
+  return value.length && obligationFields.some((field) => field === key)
     ? applyObligationCandidate(current, value)
     : value;
+}
+
+export function reviewValuePresentation(
+  key: FieldKey,
+  values: FieldValues,
+  needsReview: readonly FieldKey[] | undefined,
+) {
+  const value = values[key];
+  if (key === 'employmentHistory') {
+    const employment = assessEmployment(values, undefined, needsReview);
+    return employment.status === 'active'
+      ? { value: employment.employer, label: 'Работодатель в заявлении' }
+      : { value, label: 'Кадровые записи для проверки' };
+  }
+  if (
+    key === 'citizenship' &&
+    typeof value === 'string' &&
+    isRussianCitizenship(value)
+  )
+    return { value: 'гражданин Российской Федерации' };
+  return { value };
 }
 
 export const familyConfirmations = [

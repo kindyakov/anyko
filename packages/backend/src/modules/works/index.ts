@@ -233,6 +233,7 @@ export interface WorksCommands {
 // Для остальных запросов право проверяет вызывающий сценарий.
 export type PostalCodeLookup = (
   address: string,
+  correlationId?: string,
 ) => Promise<
   | { status: 'found'; postalCode: string }
   | { status: 'notFound' | 'unavailable' | 'unconfigured' }

@@ -1,7 +1,7 @@
 import { createTool } from '@mastra/core/tools';
 import type { z } from 'zod';
 
-import { sameObligation } from '@anyko/document-values/obligations';
+import { matchesObligationForReview } from '@anyko/document-values/obligations';
 
 import type { WorkReadContext } from '..';
 import type { CreditorEvidence } from '../../../profiles/agent-policy';
@@ -254,7 +254,7 @@ export async function reviewCreditorCandidates(
     for (const row of ground.value) {
       const saved = input.facts.values[ground.field];
       const matching = Array.isArray(saved)
-        ? saved.filter((prior) => sameObligation(prior, row))
+        ? saved.filter((prior) => matchesObligationForReview(prior, row))
         : [];
       if (
         matching.length > 1 ||

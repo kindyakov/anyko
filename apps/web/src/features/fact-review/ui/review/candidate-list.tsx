@@ -21,6 +21,7 @@ import {
   normalizedReviewValue,
   reviewCandidateValue,
   type ReviewField,
+  reviewValuePresentation,
   sameReviewValue,
 } from '@/features/fact-review/model/review';
 
@@ -174,7 +175,11 @@ export function CandidateList({
                   }}
                 />
                 <CurrentCandidateValue
-                  value={current}
+                  {...reviewValuePresentation(
+                    field.key,
+                    values,
+                    view.facts.needsReview,
+                  )}
                   defaultText={defaultText}
                   changed={changed}
                   evidenceLost={evidenceLost}

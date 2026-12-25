@@ -7,6 +7,7 @@ import {
 import type { assessEmployment } from './employment';
 import { canonicalMoneyAmount } from './money';
 import {
+  creditorRegistryDetails,
   groupCreditorObligations,
   hasOverlappingObligations,
   obligationAmounts,
@@ -61,7 +62,9 @@ export function projectBankruptcyCollections(version: string, values: Values) {
       projected?.map((row) => ({
         ...formatCreditor(row),
         name: displayCreditorName(
-          isCreditorList ? row.name : row.creditorShortName || row.name,
+          isCreditorList
+            ? row.name
+            : row.creditorShortName || row.creditorLegalName || row.name,
         ),
         ...(isCreditorList && { arrears: '-', penalties: '-' }),
       })) ?? []
@@ -107,10 +110,11 @@ function groupDebtRows(rows: Row[], other: readonly Row[]): Row[] {
       if (amount === undefined) amountKnown = false;
       else cents += BigInt(amount.replace('.', ''));
     }
+    const details = creditorRegistryDetails(group);
     return {
       ...first,
-      name: agreed('creditorLegalName') ?? agreed('name'),
-      address: agreed('address'),
+      ...details,
+      name: details.creditorLegalName ?? agreed('name'),
       type: types.size ? [...types.values()].join('; ') : null,
       basis: group.map((row) => contractNarrative(row, 'creditors')).join('; '),
       amount: amountKnown
