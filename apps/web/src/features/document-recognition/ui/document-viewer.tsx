@@ -16,7 +16,7 @@ import { endpointUrl } from '@/lib/api/call';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
 import { documentKind, DocumentOriginal } from './document-original';
-import { DocumentReading } from './document-reading';
+import { DocumentReading } from './preview/document-reading';
 import { findFragment, type SourceSelection } from './preview/find-fragment';
 import { type ScrollSource, synchronizeScrolling } from './preview/scroll-sync';
 import { ScrollSyncSwitch } from './preview/scroll-sync-switch';
