@@ -230,6 +230,7 @@ export function createWorkReadTools(
   });
   return {
     tools: { readField, ...tools },
+    withHistory,
     readLimitReached,
     readLimitExceeded,
   };

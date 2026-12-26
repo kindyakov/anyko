@@ -9,9 +9,10 @@ import { Button, Notice, Skeleton } from '@anyko/ui';
 
 import { ApiError } from '@/lib/api/errors';
 
-import { FragmentsPanel } from './preview/fragments-panel';
-import { ResultPreview } from './result-preview';
-import { DocumentRetryButton } from './retry-button';
+import { ResultPreview } from '../result-preview';
+import { DocumentRetryButton } from '../retry-button';
+
+import { FragmentsPanel } from './fragments-panel';
 
 function PaperSkeleton() {
   return (

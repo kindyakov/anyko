@@ -150,7 +150,7 @@ export interface WorkRunCommandKey {
   key: string;
 }
 
-export interface WorkRunCommandReceipt extends WorkRunCommandKey {
+interface WorkRunCommandReceipt extends WorkRunCommandKey {
   workId: string;
   fingerprint: string;
   runId: string;

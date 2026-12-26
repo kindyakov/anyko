@@ -145,7 +145,7 @@ function describe(
         reconciliation: bflAgentPolicy.reconciliation?.(fields, false) ?? '',
         reconciliationWithChecklist:
           bflAgentPolicy.reconciliation?.(fields, true) ?? '',
-        chat: bflAgentPolicy.chat?.(fields) ?? '',
+        chat: bflAgentPolicy.chat?.(fields, 'edit') ?? '',
         ...(review && {
           filledFieldReview: filledFieldReviewInstructions,
           checklist: checklistInstructions,

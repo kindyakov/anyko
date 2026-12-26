@@ -62,10 +62,19 @@ const parser: DocumentParser = {
     if (document.filename === '04-bank-vtb-current.docx')
       return pilotDocxFragments(bytes);
     const revision = attempt.run?.revision;
-    const withFragments = document.filename === 'e2e-ocr-update.pdf';
-    const markdown = withFragments
-      ? `Текст ревизии ${String(revision)}.`
-      : 'Имя: Анна. Номер: 42.';
+    const questionSource = (
+      {
+        'chat-current.pdf': 'Текущая сумма 156506.72 рубля.',
+        'chat-earlier.pdf': 'Прежняя сумма 151000.00 рубля.',
+      } as Record<string, string>
+    )[document.filename];
+    const withFragments =
+      document.filename === 'e2e-ocr-update.pdf' || Boolean(questionSource);
+    const markdown =
+      questionSource ??
+      (withFragments
+        ? `Текст ревизии ${String(revision)}.`
+        : 'Имя: Анна. Номер: 42.');
     return {
       markdown,
       processorVersion: 'e2e-fixture',

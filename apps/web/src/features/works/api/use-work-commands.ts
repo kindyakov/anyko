@@ -12,6 +12,7 @@ import {
   workCommandReasons,
 } from '../model/command-errors';
 
+import { isUnsettledAnalysis } from './analysis-outcome';
 import { useGenerateWork } from './generation-command';
 import { invalidateWork, useAnalyzeWork, useConfirmWork } from './mutations';
 import {
@@ -47,7 +48,7 @@ export function useWorkCommands(
     deletion.isPending;
   const busy = pending || batch.uploading;
   const availability = view.availability;
-  const unconfirmedAnalysis = isUnsettledOutcome(analysis.error)
+  const unconfirmedAnalysis = isUnsettledAnalysis(analysis.error)
     ? analysis.variables
     : undefined;
   const disabled = {
@@ -65,10 +66,17 @@ export function useWorkCommands(
   );
 
   function fail(failure: unknown) {
+    failWithPolicy(failure, isUnsettledOutcome);
+  }
+
+  function failWithPolicy(
+    failure: unknown,
+    unsettled: (error: unknown) => boolean,
+  ) {
     if (isUnauthorized(failure)) return;
     setError(describeWorkCommandError(failure));
     if (
-      isUnsettledOutcome(failure) ||
+      unsettled(failure) ||
       (failure instanceof ApiError &&
         Object.hasOwn(workCommandReasons, failure.code))
     )
@@ -86,7 +94,9 @@ export function useWorkCommands(
         if (command.fromUpload) batch.markFillAccepted(command.documentIds);
         onSuccess(runId);
       },
-      onError: fail,
+      onError: (failure) => {
+        failWithPolicy(failure, isUnsettledAnalysis);
+      },
     });
   }
   function analyzeUploaded(documentIds: string[], onSuccess: () => void) {

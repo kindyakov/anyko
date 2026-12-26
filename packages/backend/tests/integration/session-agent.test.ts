@@ -813,6 +813,7 @@ test.each([131072, null])(
           assertCurrent: () => Promise.resolve(),
           previousContext: null,
           messages: [],
+          mode: 'question',
           userText: 'Проверь сведения',
           appliedFields: [],
           writeField: () => Promise.resolve({ errorCode: 'UNEXPECTED_WRITE' }),
@@ -1766,7 +1767,6 @@ test('official creditor details stay a proposal until selecting them for the lin
                               { source: 'cbr', inn: '7707083893' },
                               {
                                 source: 'cbr',
-                                name: 'ПАО ВТБ',
                                 inn: '7702070139',
                               },
                             ].map((args, index) => ({
@@ -1922,6 +1922,7 @@ test('official creditor details stay a proposal until selecting them for the lin
           filename: 'certificate.pdf',
         })),
         messages: [],
+        mode: 'question',
         userText: 'Проверь реквизиты кредитора.',
         appliedFields: [],
         listSourceImages: () => Promise.resolve([]),

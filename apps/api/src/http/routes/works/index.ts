@@ -179,13 +179,15 @@ export function worksRoutes(
   route(
     app,
     createWorkChatMessage,
-    async ({ scope, params, body, correlationId }) => {
+    async ({ scope, params, body, correlationId, headers }) => {
       const workId = brandWorkId(params.workId);
       return {
         body: await chat.send(scope, {
           workId,
-          ...body,
+          userText: body.userText,
+          ...(body.mode && { mode: body.mode }),
           correlationId,
+          requestKey: headers['idempotency-key'],
         }),
         resource: { kind: 'work' as const, id: workId, documentIds: [] },
       };

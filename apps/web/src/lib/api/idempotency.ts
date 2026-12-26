@@ -20,7 +20,9 @@ const unsettledOutcomeCodes = new Set([
   'IDEMPOTENCY_IN_PROGRESS',
 ]);
 
-export function createIdempotencyKey(): IdempotencyKey {
+export function createIdempotencyKey(
+  unsettled: (error: unknown) => boolean = isUnsettledOutcome,
+): IdempotencyKey {
   let current: string | undefined;
   return {
     take() {
@@ -28,7 +30,7 @@ export function createIdempotencyKey(): IdempotencyKey {
       return current;
     },
     settle(error?: unknown) {
-      if (isUnsettledOutcome(error)) return;
+      if (unsettled(error)) return;
       current = undefined;
     },
   };
@@ -56,9 +58,5 @@ export async function withIdempotencyKey<T>(
 
 export function isUnsettledOutcome(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
-  return (
-    error.status === undefined ||
-    error.status >= 500 ||
-    unsettledOutcomeCodes.has(error.code)
-  );
+  return error.status === undefined || unsettledOutcomeCodes.has(error.code);
 }

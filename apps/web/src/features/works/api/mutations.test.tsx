@@ -47,6 +47,10 @@ function renderCommands(client: QueryClient) {
 test.each([
   ['NETWORK_ERROR', networkError],
   [
+    'INTERNAL_ERROR',
+    json(500, { error: { code: 'INTERNAL_ERROR', requestId: 'r1' } }),
+  ],
+  [
     'IDEMPOTENCY_IN_PROGRESS',
     json(409, {
       error: { code: 'IDEMPOTENCY_IN_PROGRESS', requestId: 'request-1' },

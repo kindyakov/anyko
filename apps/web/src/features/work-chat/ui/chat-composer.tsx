@@ -1,6 +1,7 @@
+import { Checkbox } from '@base-ui/react/checkbox';
 import { Field } from '@base-ui/react/field';
-import { ArrowUp } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { ArrowUp, Check } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { Button, Notice } from '@anyko/ui';
 import { InputGroup, InputGroupTextarea } from '@anyko/ui/chat';
@@ -16,6 +17,7 @@ export function ChatComposer({
   workspaceId,
   workId,
   canSend,
+  canEdit,
   unavailableText,
 }: {
   /** Текст подсказки, выбранной в пустом чате; новый текст передаётся с новым `key`. */
@@ -23,16 +25,20 @@ export function ChatComposer({
   workspaceId: string;
   workId: string;
   canSend: boolean;
+  canEdit: boolean;
   unavailableText: string | undefined;
 }) {
   const send = useSendChatMessage(workspaceId, workId);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [allowEdit, setAllowEdit] = useState(false);
+  const allowEditId = useId();
   // Выбранную подсказку можно сразу дополнить и отправить.
   useEffect(() => {
     if (initialText !== undefined) input.current?.focus();
   }, [initialText]);
   const attempt = useRef<{
     text: string;
+    mode: 'question' | 'edit';
     key: ReturnType<typeof createIdempotencyKey>;
   }>(null);
   const form = useAppForm({
@@ -40,16 +46,18 @@ export function ChatComposer({
     async onSubmit({ value, formApi }) {
       const userText = value.message.trim();
       if (!canSend || send.isPending || !userText) return;
-      if (attempt.current?.text !== userText) {
-        attempt.current = { text: userText, key: createIdempotencyKey() };
+      const mode = canEdit && allowEdit ? 'edit' : 'question';
+      if (attempt.current?.text !== userText || attempt.current.mode !== mode) {
+        attempt.current = { text: userText, mode, key: createIdempotencyKey() };
       }
       try {
-        await send.mutateAsync({ userText, key: attempt.current.key });
+        await send.mutateAsync({ userText, mode, key: attempt.current.key });
       } catch {
         return;
       }
       attempt.current = null;
       formApi.reset();
+      setAllowEdit(false);
     },
   });
   const submitting = useFormSelector(form.store, (state) => state.isSubmitting);
@@ -117,6 +125,25 @@ export function ChatComposer({
           </Button>
         </InputGroup>
       </FormRoot>
+      {canEdit && (
+        <label
+          htmlFor={allowEditId}
+          className="text-muted mt-2 inline-flex items-center gap-2 text-xs"
+        >
+          <Checkbox.Root
+            id={allowEditId}
+            checked={allowEdit}
+            onCheckedChange={setAllowEdit}
+            disabled={submitting}
+            className="border-line focus-visible:outline-brand-hot grid size-4 shrink-0 place-items-center rounded border focus-visible:outline-2"
+          >
+            <Checkbox.Indicator>
+              <Check size={12} aria-hidden />
+            </Checkbox.Indicator>
+          </Checkbox.Root>
+          Разрешить правки в этом поручении
+        </label>
+      )}
       <p
         role="status"
         className="mt-1.5 min-h-4 px-1 text-[11px] text-zinc-500"

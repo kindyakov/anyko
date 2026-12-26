@@ -492,7 +492,9 @@ model WorkChatTurn {
  session WorkAgentSession @relation(fields:[workspaceId,workId,sessionId],references:[workspaceId,workId,id],onDelete:Cascade,map:"WorkChatTurn_session_fkey")
  run Run @relation(fields:[workspaceId,runId],references:[workspaceId,id],onDelete:Cascade,map:"WorkChatTurn_run_fkey")
  userText String
+ mode String @default("edit")
  answer String?
+ citations Json?
  answerReasoning String?
  draft Json?
  @@unique([workspaceId,runId])
