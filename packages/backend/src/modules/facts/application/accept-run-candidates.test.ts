@@ -57,6 +57,7 @@ function runFacts(
   packageFields: readonly FieldDefinition[] = fieldDefinitions,
 ) {
   let saved = initial;
+  let newId = 100;
   const tx = openTransaction({});
   const store: FactsStore = {
     get(workspaceId, workId) {
@@ -72,6 +73,7 @@ function runFacts(
   };
   const facts = createFactsModule({
     store,
+    newId: () => `01900000-0000-7000-8000-${String(++newId).padStart(12, '0')}`,
     storeFor(boundTx) {
       expect(boundTx).toBe(tx);
       return store;
@@ -1570,6 +1572,80 @@ test('fills a cited breakdown for the recorded date without replacing a lawyer�
     await facts.accept(input);
     expect((await facts.saved()).values.debts).toEqual(initial.values.debts);
   }
+  for (const [name, contractDate, inn] of [
+    ['АО Другой Банк', '23.05.2024', undefined],
+    [contract.name, '24.05.2024', '7702070139'],
+  ] as const) {
+    const changed = prepared(1);
+    const changedText = quote
+      .replace(contract.name, name)
+      .replace(contract.contractDate, contractDate)
+      .concat(inn ? '\nИНН ' + inn : '');
+    const distinctCandidate: Candidate = {
+      field: 'debts',
+      value: [
+        {
+          ...contract,
+          name,
+          contractDate,
+          ...(inn && { inn }),
+          type: 'Кредит',
+          amount: '145006.47',
+          interest: '506.47',
+        },
+      ],
+      evidence: [{ documentId, imagePath: null, quote: changedText }],
+    };
+    changed.sourceTexts[0] = { documentId, revision: 1, text: changedText };
+    const separate = runFacts(
+      {
+        ...initial,
+        values: {
+          ...initial.values,
+          debts: [
+            {
+              ...contract,
+              ...(inn && { inn }),
+              amount: '145000.00',
+              interest: null,
+            },
+          ],
+        },
+        obligations: {
+          debts: {
+            rows: [
+              {
+                id,
+                manual: ['amount'],
+                balanceEvidence: proof,
+                balanceQuote: 'Справка о размере задолженности',
+              },
+            ],
+            history: [],
+          },
+        },
+      },
+      fields,
+    );
+    await separate.accept({
+      ...changed,
+      candidates: [distinctCandidate, ...changed.candidates.slice(1)],
+    });
+    const debts = (await separate.saved()).values.debts;
+    expect(Array.isArray(debts) && debts[0]).toMatchObject({
+      name: contract.name,
+      contractDate: contract.contractDate,
+      interest: null,
+    });
+    expect(Array.isArray(debts) && debts[0]).not.toHaveProperty('type');
+    expect(Array.isArray(debts) && debts[1]).toMatchObject({
+      name,
+      contractDate,
+      type: 'Кредит',
+      interest: '506.47',
+    });
+  }
+
   const facts = runFacts(initial, fields);
   await facts.accept(prepared(1));
   expect((await facts.saved()).values.debts).toMatchObject([
@@ -1581,4 +1657,37 @@ test('fills a cited breakdown for the recorded date without replacing a lawyer�
     },
   ]);
   expect((await facts.saved()).obligations?.debts?.history).toHaveLength(1);
+
+  const additionalId = '01900000-0000-7000-8000-000000000006';
+  const additionalText = unrelated.replaceAll('QA-VT-53', 'QA-VT-52');
+  const input = prepared(1);
+  input.candidates.push({
+    field: 'debts',
+    value: [{ ...contract, contractNumber: 'QA-VT-52', amount: '2000.00' }],
+    evidence: [
+      { documentId: additionalId, imagePath: null, quote: additionalText },
+    ],
+  });
+  input.sourceTexts.push({
+    documentId: additionalId,
+    revision: 1,
+    text: additionalText,
+  });
+  await facts.accept(input);
+  const expanded = await facts.saved();
+  expect(expanded.values.debts).toMatchObject([
+    { contractNumber: 'QA-VT-51', amount: '145000.00', interest: '506.47' },
+    { contractNumber: 'QA-VT-52', amount: '2000.00' },
+  ]);
+  const rows = expanded.obligations?.debts?.rows;
+  expect(rows).toMatchObject([
+    { id, manual: ['amount'], balanceEvidence: proof },
+    { manual: [], balanceEvidence: null },
+  ]);
+  expect(rows?.[1]?.id).toBeString();
+  expect(rows?.[1]?.id).not.toBe(id);
+  await facts.accept(input);
+  const repeated = await facts.saved();
+  expect(repeated.values.debts).toEqual(expanded.values.debts);
+  expect(repeated.obligations?.debts).toEqual(expanded.obligations?.debts);
 });

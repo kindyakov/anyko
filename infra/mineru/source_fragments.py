@@ -43,6 +43,14 @@ class Fragments:
         self.size += size
         return identity
 
+    def attach_image(self, items, path):
+        extra = len(f',"imagePath":"{path}"'.encode())
+        for item in items:
+            if self.size + extra > MAX_FRAGMENT_BYTES - 128:
+                break
+            item['imagePath'] = path
+            self.size += extra
+
     def save(self, writer):
         writer.write_string(SOURCE_FRAGMENTS, json.dumps({
             'version': 1, 'fragments': self.items, 'truncated': self.truncated,

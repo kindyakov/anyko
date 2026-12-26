@@ -2,6 +2,7 @@
 from contextlib import closing
 from functools import lru_cache, wraps
 import hashlib
+import io
 from importlib import import_module
 from inspect import Parameter, signature
 import json
@@ -211,13 +212,26 @@ def match_scan_blocks(boxes, pixels, covered_blocks):
     return sorted(matched)
 
 
-def read_lines(page, path, covered_blocks=()):
+def jpeg_original(image):
+    try:
+        preview = image.copy()
+        preview.thumbnail((1800, 1800))
+        encoded = io.BytesIO()
+        preview.save(encoded, format='JPEG', quality=82)
+        return encoded.getvalue()
+    except (OSError, ValueError):
+        return None
+
+
+def read_lines(page, path, covered_blocks=(), capture=None):
     import numpy as np
 
     width, height = page.get_size()
     scale = min(200 / 72, 2600 / max(width, height))
     with closing(page.render(scale=scale)) as bitmap:
         image = bitmap.to_pil().convert('RGB')
+    if capture is not None:
+        capture(image)
     pixels = np.ascontiguousarray(np.asarray(image)[:, :, ::-1])
     if covered_blocks:
         boxes = detect_image_boxes(pixels)
@@ -475,6 +489,8 @@ def save_pdf(path, middle_json, writer, model):
     fragments = PdfFragments()
     continued = continued_table_pages(middle.pages)
     readable = False
+    originals = []
+    original_budget = 2 * 1024 * 1024
     with pdfium.PdfDocument(path) as pdf:
         if len(pdf) != len(middle.pages):
             raise ValueError('PDF_OCR_PAGE_COUNT_MISMATCH')
@@ -494,8 +510,12 @@ def save_pdf(path, middle_json, writer, model):
                             if len(text) <= 2000 and re.search(r'[^\W\d_]{2,}', text):
                                 primary.append((block.bbox, text))
                 ocr_failed = False
+                raster = []
                 try:
-                    lines, matched = read_lines(page, model, [bbox for bbox, _ in primary])
+                    lines, matched = read_lines(
+                        page, model, [bbox for bbox, _ in primary],
+                        capture=raster.append if original_budget else None,
+                    )
                 except (RuntimeError, ValueError) as error:
                     logger.warning('pdf_page_ocr_unavailable page=%s error_type=%s',
                                    number, type(error).__name__)
@@ -551,10 +571,20 @@ def save_pdf(path, middle_json, writer, model):
                     line.strip() for line in embedded_lines
                     if normalized(line) and normalized(line) not in rendered_text
                 )
+                start = len(fragments.fragments.items)
                 fragments.page(
                     parsed_page, number, render_block, assets, table_origins, scanned,
                     selected, needs_text, unrecognized, ocr_failed, bool(page.get_rotation()), embedded,
                 )
+                unlinked = [
+                    item for item in fragments.fragments.items[start:]
+                    if item['origin'] != 'native' and 'imagePath' not in item
+                ]
+                if raster and unlinked:
+                    payload = jpeg_original(raster[0])
+                    if payload and len(payload) <= original_budget:
+                        originals.append((f'images/anyko-pdf-page-{number}.jpg', payload, unlinked))
+                        original_budget -= len(payload)
             readable |= bool(normalized(markdown_text(markdown)))
             if len(pdf) > 1 or selected:
                 markdown = f'## Страница {number}\n\n{markdown}'
@@ -569,4 +599,7 @@ def save_pdf(path, middle_json, writer, model):
         writer.write(name, payload)
     if table_origins:
         writer.write_string('pdf-table-images.json', json.dumps(list(table_origins.values())))
+    for name, payload, items in originals:
+        if writer.write_optional_original(name, payload):
+            fragments.fragments.attach_image(items, name)
     fragments.fragments.save(writer)

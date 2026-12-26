@@ -4,6 +4,7 @@ import type { DocumentsModule, ResourceLocks } from '../../modules/documents';
 import {
   emptyFacts,
   type FactsModule,
+  filterObligationEvidence,
   findFactDiscrepancies,
   markSelectedCandidates,
 } from '../../modules/facts';
@@ -64,6 +65,8 @@ export const getWork =
       const facts = cleanupPending
         ? emptyFacts(pack.fields)
         : await deps.facts.queries.get(scope, workId, pack.fields);
+      const { obligations, ...factValues } = facts;
+      const availableDocuments = new Set(documents.map(({ id }) => id));
       const availability = await workAvailability(deps, scope, workId, sources);
       return {
         work,
@@ -73,7 +76,12 @@ export const getWork =
         package: pack,
         documents,
         facts: {
-          ...facts,
+          ...factValues,
+          ...(obligations && {
+            obligations: filterObligationEvidence(obligations, (id) =>
+              availableDocuments.has(id),
+            ),
+          }),
           candidates: markSelectedCandidates(facts, pack.fields, factPolicy),
         },
         discrepancyFields: findFactDiscrepancies(

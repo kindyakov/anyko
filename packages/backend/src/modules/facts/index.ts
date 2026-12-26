@@ -8,9 +8,9 @@ import type {
   FieldValues,
 } from '../../profiles/fields';
 
+import type { EditValuesInput } from './application/edit-values';
 import type { RunProposals } from './application/project-run-facts';
 import type { FactEvidence } from './domain/values';
-import type { ObligationEdits } from './obligation-schema';
 import type { WorkFacts } from './schemas';
 
 export {
@@ -27,8 +27,8 @@ export {
 export { projectRunFacts } from './application/project-run-facts';
 export type { WorkFacts } from './schemas';
 export {
+  filterObligationEvidence,
   obligationError,
-  trackedObligationFields,
 } from './domain/obligation-draft';
 export {
   balanceEvidenceKey,
@@ -66,16 +66,7 @@ interface FactsCommands {
   ): Promise<AcceptedRunCandidates>;
   edit(
     scope: WorkspaceScope,
-    input: {
-      workId: WorkId;
-      values: Partial<FieldValues>;
-      fields: readonly FieldDefinition[];
-      obligations?: {
-        edits: ObligationEdits;
-        revision: number;
-        quotes: ReadonlyMap<string, string>;
-      };
-    },
+    input: EditValuesInput,
   ): Promise<{ before: FieldValues; after: FieldValues }>;
   confirm(
     scope: WorkspaceScope,
@@ -112,6 +103,13 @@ export interface FactsPorts {
       workId: string,
       date: string,
     ): Promise<void>;
+    removeDocumentEvidence(
+      workspaceId: string,
+      workId: string,
+      documentId: string,
+      fields: readonly FieldDefinition[],
+      factPolicy?: FactPolicy,
+    ): Promise<WorkFacts>;
     refreshEvidence(
       workspaceId: string,
       workId: string,

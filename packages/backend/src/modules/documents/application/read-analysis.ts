@@ -15,7 +15,11 @@ type SavedResult = Awaited<
 const sourceDigest = (result: SavedResult) =>
   checksum(new TextEncoder().encode(JSON.stringify(result)));
 const analysisImages = (result: SavedResult) =>
-  result.processorVersion === cloudImageOcrVersion ? [] : result.images;
+  result.processorVersion === cloudImageOcrVersion
+    ? []
+    : result.images.filter(
+        ({ path }) => !/^images\/anyko-pdf-page-[1-9]\d*\.jpg$/u.test(path),
+      );
 
 export const readAnalysisSource = (
   deps: Pick<DocumentDeps, 'store' | 'storage'>,

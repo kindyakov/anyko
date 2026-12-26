@@ -129,12 +129,35 @@ class PdfRecoveryReview(unittest.TestCase):
             pdf_ocr.save_pdf(source.getvalue(), middle, writer, Path('unused-model.onnx'))
             recognize.assert_not_called()
         self.assertIn(label, writer.files['markdown.md'].decode())
+        with zipfile.ZipFile(io.BytesIO(writer.archive())) as archive:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(archive.read('images/anyko-pdf-page-1.jpg'))) as original:
+                self.assertEqual(original.format, 'JPEG')
+                self.assertEqual(original.width, original.height * 2)
+            catalog = json.loads(archive.read('source-fragments.json'))
+            self.assertTrue(any(fragment.get('text') == label and
+                                fragment['origin'] == 'ocr' and fragment['position']['page'] == 1 and
+                                fragment.get('imagePath') == 'images/anyko-pdf-page-1.jpg'
+                                for fragment in catalog['fragments']))
         self.assertEqual(json.loads(writer.files['pdf-ocr.json']), {
             'version': 1,
             'pages': [{'page': 1, 'omittedLines': 0, 'lines': [
                 {'text': label, 'bbox': bbox, 'source': 'primary-ocr'},
             ]}],
         })
+
+        constrained = module.ZipWriter()
+        with (patch.object(pdf_ocr, 'detect_image_boxes', side_effect=detect),
+              patch.object(pdf_ocr, 'read_image_lines'),
+              patch.object(module, 'MAX_ARCHIVE_BYTES', 600 * 1024)):
+            pdf_ocr.save_pdf(source.getvalue(), middle, constrained, Path('unused-model.onnx'))
+            with zipfile.ZipFile(io.BytesIO(constrained.archive())) as archive:
+                self.assertIn(label, archive.read('markdown.md').decode())
+                self.assertNotIn('images/anyko-pdf-page-1.jpg', archive.namelist())
+                catalog = json.loads(archive.read('source-fragments.json'))
+                self.assertTrue(any(fragment.get('text') == label and 'imagePath' not in fragment
+                                    for fragment in catalog['fragments']))
 
     def test_recovery_does_not_change_the_decimal_place_of_an_amount(self):
         amount = 'Сумма 1 234,50 руб.'

@@ -9,6 +9,7 @@ import type {
   FieldValues,
 } from '../../../profiles/fields';
 import {
+  type BalanceEvidence,
   balanceEvidenceKey,
   type ObligationEdit,
   type ObligationEdits,
@@ -55,6 +56,40 @@ export function withObligationRows(
     };
   }
   return { ...facts, obligations };
+}
+
+export function filterObligationEvidence(
+  state: ObligationState,
+  allows: (documentId: string) => boolean,
+  { includeQuotes = false } = {},
+): ObligationState {
+  const available = (evidence: BalanceEvidence | null) =>
+    evidence && allows(evidence.documentId) ? evidence : null;
+  const result: ObligationState = {};
+  for (const key of obligationFields) {
+    const collection = state[key];
+    if (!collection) continue;
+    result[key] = {
+      rows: collection.rows.map(
+        ({ balanceQuote, balanceEvidence, ...decision }) => {
+          const evidence = available(balanceEvidence);
+          return {
+            ...decision,
+            balanceEvidence: evidence,
+            ...(includeQuotes &&
+              evidence &&
+              balanceQuote !== undefined && { balanceQuote }),
+          };
+        },
+      ),
+      history: collection.history.map((change) => ({
+        ...change,
+        beforeEvidence: available(change.beforeEvidence),
+        afterEvidence: available(change.afterEvidence),
+      })),
+    };
+  }
+  return result;
 }
 
 export function obligationError(

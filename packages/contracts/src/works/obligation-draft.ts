@@ -29,7 +29,6 @@ export const obligationEditsSchema = z.strictObject({
 const rowDecision = z.strictObject({
   id: obligationId,
   manual: z.array(z.string()),
-  balanceQuote: z.string().max(4000).optional(),
   balanceEvidence: balanceEvidence.nullable(),
 });
 const change = z.strictObject({

@@ -28,7 +28,7 @@ const mainColumns = new Set([
   'interest',
 ]);
 
-export function obligationLabel(cells: FieldRow) {
+function obligationLabel(cells: FieldRow) {
   return [cells.name ?? cells.creditorLegalName, cells.contractNumber]
     .filter(Boolean)
     .join(' · ');

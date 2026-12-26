@@ -9,6 +9,16 @@ import { completionStream } from '../../../../packages/backend/tests/support/com
 export const lateBankEvidenceText = 'ПОЗДНИЙ МАТЕРИАЛ МАЯК-208';
 const originalImage =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG1sAAAAASUVORK5CYII=';
+export const pdfOriginal = {
+  path: 'images/anyko-pdf-page-1.jpg',
+  contentType: 'image/jpeg' as const,
+  bytes: Uint8Array.from(
+    Buffer.from(
+      '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z',
+      'base64',
+    ),
+  ),
+};
 const imagePath = 'images/bank-proof.png';
 const position = { type: 'pdf' as const, page: 1 };
 
@@ -33,6 +43,14 @@ export const parseBflQuestionMaterial: DocumentParser['parseDocument'] = async (
           ],
         },
         {
+          id: 'p1.b1',
+          kind: 'text' as const,
+          origin: 'unverified' as const,
+          position,
+          text: 'Надпись и штамп в справке.',
+          imagePath: pdfOriginal.path,
+        },
+        {
           id: 'p1.i1',
           kind: 'image' as const,
           origin: 'unverified' as const,
@@ -55,6 +73,7 @@ export const parseBflQuestionMaterial: DocumentParser['parseDocument'] = async (
     processorVersion: 'fixture',
     images: current
       ? [
+          pdfOriginal,
           {
             path: imagePath,
             bytes: Uint8Array.from(Buffer.from(originalImage, 'base64')),
@@ -107,9 +126,11 @@ export function createBflQuestionProvider({
         expect(prompt).not.toContain(lateBankEvidenceText);
         const tools = body.messages.filter(({ role }) => role === 'tool');
         let message;
-        if (prompt.includes('data:image/png;base64,')) {
+        if (prompt.includes('data:image/jpeg;base64,')) {
           visualCalls++;
-          expect(prompt).toContain(originalImage);
+          expect(prompt).toContain(
+            Buffer.from(pdfOriginal.bytes).toString('base64'),
+          );
           expect(prompt).toContain('Есть ли печать?');
           message = {
             role: 'assistant',
@@ -157,7 +178,7 @@ export function createBflQuestionProvider({
                 }),
                 tool('original', 'readOriginal', {
                   documentId: currentId,
-                  fragmentId: 'p1.i1',
+                  fragmentId: 'p1.b1',
                   question: 'Есть ли печать?',
                 }),
               ],

@@ -20,6 +20,7 @@ from source_fragments import MAX_FRAGMENT_BYTES, SOURCE_FRAGMENTS
 CONTAINER_IMAGES = {'avif': 'AVIF', 'heif': 'HEIF'}
 RASTER_FORMATS = {'jpg', 'png', 'webp', 'tiff', *CONTAINER_IMAGES}
 MAX_IMAGES = 256
+MAX_ARCHIVE_BYTES = 10 * 1024 * 1024
 PDF_TABLE_IMAGES = 'pdf-table-images.json'
 REPORTED_ERRORS = {
     'TOO_MANY_EXPORTED_IMAGES',
@@ -174,6 +175,14 @@ class ZipWriter:
             self.image_count += 1
         self.files[path] = data
 
+    def write_optional_original(self, path, data):
+        # The catalog and ZIP headers still have to fit after the required exports.
+        room = MAX_ARCHIVE_BYTES - MAX_FRAGMENT_BYTES - 256 * 1024
+        if path in self.files or self.image_count >= MAX_IMAGES or self.size + len(data) > room:
+            return False
+        self.write(path, data)
+        return True
+
     def write_string(self, path, data):
         self.write(path, data.encode('utf-8'))
 
@@ -187,7 +196,7 @@ class ZipWriter:
             for path, data in self.files.items():
                 archive.writestr(path, data)
         data = stream.getvalue()
-        if len(data) > 10 * 1024 * 1024:
+        if len(data) > MAX_ARCHIVE_BYTES:
             for name in (SOURCE_FRAGMENTS, PDF_TABLE_IMAGES):
                 optional = self.files.pop(name, None)
                 if optional is not None:
@@ -423,7 +432,7 @@ async def parse_source(identity: uuid.UUID, request: Request, format: str, visua
         if visual_only:
             processor_version += '+visual-inputs.1'
         elif format == 'pdf':
-            processor_version += '+cyrillic-pdf.2'
+            processor_version += '+cyrillic-pdf.3'
         elif format in RASTER_FORMATS:
             processor_version += '+cyrillic-image.1'
         log_parse(request, identity, 'succeeded')

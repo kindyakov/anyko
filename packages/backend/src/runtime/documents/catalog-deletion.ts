@@ -100,6 +100,7 @@ export function requestCatalogDeletion(
     facts: createFactsModule({
       store: createFactsStore(tx),
       storeFor: factsStoreFor,
+      newId: uuidV7,
     }).internal,
     works: createWorkStore(tx),
     eraseSession: (workspaceId, workId) => sessions.erase(workspaceId, workId),

@@ -11,22 +11,21 @@ import {
 import { editFacts } from '../domain/values';
 import type { ObligationEdits } from '../obligation-schema';
 
+export interface EditValuesInput {
+  workId: WorkId;
+  values: Partial<FieldValues>;
+  fields: readonly FieldDefinition[];
+  obligations?: {
+    edits: ObligationEdits;
+    revision: number;
+    quotes: ReadonlyMap<string, string>;
+  };
+}
+
 // Ручная правка значений: поля, изменённые юристом, помечаются как ручные (правила в editFacts).
 export const editValues =
   (deps: { store: FactsStore }) =>
-  async (
-    scope: WorkspaceScope,
-    input: {
-      workId: WorkId;
-      values: Partial<FieldValues>;
-      fields: readonly FieldDefinition[];
-      obligations?: {
-        edits: ObligationEdits;
-        revision: number;
-        quotes: ReadonlyMap<string, string>;
-      };
-    },
-  ) => {
+  async (scope: WorkspaceScope, input: EditValuesInput) => {
     scope.require('works.edit');
     const current = await deps.store.get(scope.workspaceId, input.workId);
     const tracked = trackedObligationFields(input.fields);

@@ -42,6 +42,7 @@ import {
   createBflQuestionProvider,
   lateBankEvidenceText,
   parseBflQuestionMaterial,
+  pdfOriginal,
 } from './support/bfl-question';
 import { integrationConfig } from './support/composition';
 import {
@@ -4355,8 +4356,8 @@ test('rotation followed by revocation stops a run pinned to the old revision bef
   }
 });
 
-test.each([1, 2])(
-  'vision respects verified native tables with PDF processor revision %i',
+test.each([1, 2, 3])(
+  'automatic vision skips verified tables and explicit PDF originals for revision %i',
   async (revision) => {
     const input = await create();
     const native = 'images/page_0_table_1.png';
@@ -4366,12 +4367,15 @@ test.each([1, 2])(
         markdown: 'Имя: Анна. Номер: 42.',
         processorVersion: `mineru-4.2.3+cyrillic-pdf.${String(revision)}`,
         pdfOcr: { version: 1, pages: [] },
-        images: [native, unknown].map((path) => ({
-          path,
-          contentType: 'image/png',
-          bytes: fixtureImage,
-        })),
-        ...(revision === 2 && {
+        images: [
+          ...[native, unknown].map((path) => ({
+            path,
+            contentType: 'image/png' as const,
+            bytes: fixtureImage,
+          })),
+          ...(revision === 3 ? [pdfOriginal] : []),
+        ],
+        ...(revision >= 2 && {
           tableImages: [
             { imagePath: native, origin: 'native', page: 1 },
             { imagePath: unknown, origin: 'unknown', page: 1 },
@@ -6672,4 +6676,67 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
     before: second.cells,
     after: corrected.cells,
   });
+  expect(savedRows?.rows[1]).not.toHaveProperty('balanceQuote');
+  expect(
+    savedRows?.history.find(
+      ({ id, revision }) => id === first.id && revision === after.work.revision,
+    ),
+  ).toMatchObject({ beforeEvidence: attached, afterEvidence: attached });
+
+  const scope = memberScope(input.workspaceId, user);
+  const documentId = brandDocumentId(attached.documentId);
+  const { intake, review, views } = apiBackend.workHttp;
+  await intake.attachDocuments(scope, {
+    workId: other.workId,
+    documentIds: [documentId],
+  });
+  const linked = await views.get(scope, other.workId);
+  await review.editValues(scope, {
+    workId: other.workId,
+    revision: linked.work.revision,
+    values: {},
+    obligations: { debts: [{ ...first, balanceEvidence: attached }] },
+  });
+  await intake.removeDocument(scope, { workId: other.workId, documentId });
+  const detached = await views.get(scope, other.workId);
+  expect(detached.documents).not.toContainEqual(
+    expect.objectContaining({ id: documentId }),
+  );
+  expect(detached.facts.obligations?.debts).toBeUndefined();
+  await until(other, ({ cleanupPending }) => !cleanupPending);
+  expect(
+    (await read()).facts.obligations?.debts?.rows[1]?.balanceEvidence,
+  ).toEqual(attached);
+
+  const catalog = apiBackend.documentHttp.documents;
+  const impact = await catalog.queries.deletionImpact(scope, documentId);
+  await catalog.commands.remove(scope, documentId, impact.token);
+  const updated = await read();
+  expect(updated.facts.values.debts).toMatchObject([
+    corrected.cells,
+    first.cells,
+  ]);
+  const redacted = updated.facts.obligations?.debts;
+  expect(redacted?.rows[1]).toMatchObject({
+    id: first.id,
+    balanceEvidence: null,
+  });
+  const history = redacted?.history.filter(({ id }) => id === first.id);
+  expect(
+    history?.map(({ beforeEvidence, afterEvidence }) => [
+      beforeEvidence,
+      afterEvidence,
+    ]),
+  ).toEqual([
+    [null, null],
+    [null, null],
+  ]);
+  expect(history?.map(({ actorId }) => actorId)).toEqual([user, user]);
+  const savedFacts = await db.workFacts.findUniqueOrThrow({
+    where: { workId: input.workId },
+  });
+  expect(JSON.stringify(savedFacts.payload)).not.toContain(
+    'Полная задолженность',
+  );
+  expect(JSON.stringify(savedFacts.payload)).not.toContain(documentId);
 });

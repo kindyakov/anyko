@@ -39,6 +39,7 @@ export function projectRunFacts(
     passportIds,
     sourceTexts,
   }: RunProposals,
+  newObligationId?: () => string,
 ) {
   const allowed = packageFields.filter(({ key }) => !excludedFields?.has(key));
   candidates = selectPackageCandidates(candidates, allowed);
@@ -95,12 +96,13 @@ export function projectRunFacts(
         next.values[field] = saved;
     }
   }
-  for (const key of trackedObligationFields(packageFields))
+  for (const key of trackedObligationFields(allowed))
     followObligationDecisions(existing, next, key, {
       candidates: selected,
       definition: packageFields.find(({ key: field }) => field === key),
       policy: factPolicy,
       sources: sourceTexts,
+      newObligationId,
     });
   return {
     next,

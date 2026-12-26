@@ -1,9 +1,13 @@
 import { canonicalCalendarDate } from '@anyko/document-values/calendar-date';
+import {
+  matchesObligationForReview,
+  sameObligation,
+} from '@anyko/document-values/obligations';
 
 import { literalSourceQuote } from '../../../platform/source-quote';
 import type { FactSourceText } from '../../../profiles/agent-policy';
 import type { FactPolicy } from '../../../profiles/fact-policy';
-import type { FieldDefinition, FieldRow } from '../../../profiles/fields';
+import type { FieldDefinition } from '../../../profiles/fields';
 import { typedEvidence } from '../../../profiles/value-types';
 import type { BalanceEvidence, ObligationField } from '../obligation-schema';
 import type { WorkFacts } from '../schemas';
@@ -24,21 +28,6 @@ const breakdown = [
   { column: 'penalties', label: /неустойк|пени|штраф/iu },
 ];
 const moneyEvidence = typedEvidence({ valueType: 'money' });
-
-function sameContract(saved: FieldRow, proposal: FieldRow) {
-  return Boolean(
-    saved.contractNumber &&
-    saved.contractNumber === proposal.contractNumber &&
-    !(saved.inn && proposal.inn && saved.inn !== proposal.inn) &&
-    !(saved.ogrn && proposal.ogrn && saved.ogrn !== proposal.ogrn),
-  );
-}
-
-function sameCreditor(saved: FieldRow, proposal: FieldRow) {
-  return ['creditorRef', 'inn', 'ogrn'].some(
-    (key) => saved[key] && saved[key] === proposal[key],
-  );
-}
 
 function matchingProof(
   evidence: Candidate['evidence'],
@@ -62,11 +51,13 @@ export function followObligationDecisions(
     definition: FieldDefinition | undefined;
     policy: FactPolicy | undefined;
     sources: readonly FactSourceText[] | undefined;
+    newObligationId: (() => string) | undefined;
   },
 ) {
   const saved = before.values[field] ?? null;
   const decisions = before.obligations?.[field];
   if (!decisions) return;
+  const accepted = projected.values[field];
   projected.values[field] = saved;
   if (!Array.isArray(saved)) return;
   const proposals = inputs.candidates.flatMap((candidate) => {
@@ -80,7 +71,7 @@ export function followObligationDecisions(
       ? validated.map((cells) => ({ cells, evidence: candidate.evidence }))
       : [];
   });
-  projected.values[field] = saved.map((row, index) => {
+  const rows = saved.map((row, index) => {
     const decision = decisions.rows[index];
     if (!decision) return row;
     const { balanceEvidence, balanceQuote, manual } = decision;
@@ -92,13 +83,7 @@ export function followObligationDecisions(
           documentId === balanceEvidence.documentId &&
           revision === balanceEvidence.revision,
       );
-    const matches = proposals.filter(
-      ({ cells, evidence }) =>
-        sameContract(row, cells) &&
-        (sameCreditor(row, cells) ||
-          (pinnedProof &&
-            matchingProof(evidence, balanceEvidence, balanceQuote))),
-    );
+    const matches = proposals.filter(({ cells }) => sameObligation(row, cells));
     const next = { ...row };
     for (const column of new Set(
       matches.flatMap(({ cells }) => Object.keys(cells)),
@@ -147,4 +132,36 @@ export function followObligationDecisions(
     }
     return next;
   });
+  const known = [
+    ...saved,
+    ...decisions.history.flatMap(({ before, after }) => [before, after]),
+  ].filter((row) => row !== null);
+  const added = [];
+  if (Array.isArray(accepted)) {
+    for (const row of accepted) {
+      if (rows.length >= 100) break;
+      // Без реквизитов договора нельзя отличить новую строку от уже известной.
+      if (
+        !row.contractNumber ||
+        !canonicalCalendarDate(row.contractDate ?? '') ||
+        known.some((prior) => matchesObligationForReview(prior, row))
+      )
+        continue;
+      known.push(row);
+      rows.push(row);
+      // Предпросмотр передаёт значения, а идентификаторы выдаются при записи.
+      if (inputs.newObligationId)
+        added.push({
+          id: inputs.newObligationId(),
+          manual: [],
+          balanceEvidence: null,
+        });
+    }
+  }
+  projected.values[field] = rows;
+  if (added.length)
+    projected.obligations = {
+      ...projected.obligations,
+      [field]: { ...decisions, rows: [...decisions.rows, ...added] },
+    };
 }
