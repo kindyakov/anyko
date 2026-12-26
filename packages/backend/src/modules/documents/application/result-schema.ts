@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import { documentImageLimit } from '../../../platform/document-output';
 
+import { fragmentCatalogSchema } from './fragment-schema';
+
 const coordinate = z.number().min(0).max(1);
 const box = z
   .tuple([coordinate, coordinate, coordinate, coordinate])
@@ -68,6 +70,7 @@ export const documentResultSchema = z
     processorVersion: z.string().min(1).max(128),
     pdfOcr: pdfOcrSchema.optional(),
     tableImages: pdfTableImagesSchema.optional(),
+    fragmentCatalog: fragmentCatalogSchema.optional(),
     images: z
       .array(
         z.object({
@@ -91,4 +94,14 @@ export const documentResultSchema = z
       return tableImages.every(({ imagePath }) => paths.has(imagePath));
     },
     { path: ['tableImages'] },
+  )
+  .refine(
+    ({ fragmentCatalog, images }) => {
+      if (!fragmentCatalog) return true;
+      const paths = new Set(images.map(({ path }) => path));
+      return fragmentCatalog.fragments.every(
+        ({ imagePath }) => !imagePath || paths.has(imagePath),
+      );
+    },
+    { path: ['fragmentCatalog'] },
   );

@@ -1,10 +1,13 @@
 import { FileWarning } from 'lucide-react';
 
+import type { DocumentFragment } from '@anyko/contracts/documents';
+
 import type { documentSourceQueryOptions } from '../api/queries';
 
 import { DocxOriginal } from './docx-original';
 import { PdfOriginal } from './preview/pdf-original';
 import type { ScrollSource } from './preview/scroll-sync';
+import { SourceOutline } from './preview/source-outline';
 
 export function documentKind(filename: string) {
   const extension = /\.([a-z0-9]+)$/i.exec(filename)?.[1]?.toLowerCase();
@@ -23,6 +26,8 @@ export function DocumentOriginal({
   resultImages,
   imageUrl,
   page,
+  fragment,
+  orderedBlocks,
   split,
   onScrollSource,
   sourceQuery,
@@ -32,6 +37,8 @@ export function DocumentOriginal({
   resultImages: readonly { path: string }[] | undefined;
   imageUrl: (index: number) => string;
   page: number;
+  fragment?: DocumentFragment | undefined;
+  orderedBlocks?: boolean | undefined;
   split: boolean;
   onScrollSource: (source: ScrollSource | null) => void;
   sourceQuery: ReturnType<typeof documentSourceQueryOptions>;
@@ -43,35 +50,54 @@ export function DocumentOriginal({
         filename={filename}
         query={sourceQuery}
         onScrollSource={onScrollSource}
+        fragment={fragment}
+        orderedBlocks={orderedBlocks}
       />
     );
+  const raster =
+    fragment?.position.type === 'raster' ? fragment.position : undefined;
   const previewIndex =
-    kind === 'heif' || kind === 'tiff'
+    raster || kind === 'heif' || kind === 'tiff'
       ? resultImages?.findIndex(
-          ({ path }) => path === 'images/anyko-source-000.jpg',
+          ({ path }) =>
+            path === (fragment?.imagePath ?? 'images/anyko-source-000.jpg'),
         )
       : undefined;
   const image =
-    kind === 'image'
-      ? source
-      : previewIndex !== undefined && previewIndex >= 0
-        ? imageUrl(previewIndex)
+    previewIndex !== undefined && previewIndex >= 0
+      ? imageUrl(previewIndex)
+      : kind === 'image'
+        ? source
         : undefined;
   if (image)
     return (
       <div className="grid min-h-full place-items-center p-4">
-        <img
-          src={image}
-          alt={`Оригинал: ${filename}`}
-          className="animate-fade max-h-full max-w-full rounded-lg object-contain shadow-[0_20px_60px_-20px_#000]"
-        />
+        <div className="relative max-w-full">
+          <img
+            src={image}
+            alt={
+              raster
+                ? `Оригинал: ${filename}, кадр ${String(raster.frame)}`
+                : `Оригинал: ${filename}`
+            }
+            className="animate-fade block max-w-full rounded-lg shadow-[0_20px_60px_-20px_#000]"
+          />
+          {raster?.bbox && previewIndex !== undefined && previewIndex >= 0 && (
+            <SourceOutline bounds={raster.bbox} />
+          )}
+        </div>
       </div>
     );
   if (kind === 'pdf') {
-    if (split)
+    if (split || fragment?.position.type === 'pdf')
       return (
         <PdfOriginal
           initialPage={page}
+          bounds={
+            fragment?.position.type === 'pdf'
+              ? fragment.position.bbox
+              : undefined
+          }
           query={sourceQuery}
           onScrollSource={onScrollSource}
         />

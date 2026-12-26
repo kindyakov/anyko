@@ -3,11 +3,14 @@ import { FileSearch } from 'lucide-react';
 import type { WorkView } from '@anyko/contracts/works';
 import { Button, Disclosure } from '@anyko/ui';
 
+import type { SourceSelection } from '@/features/document-recognition';
+
 export type Evidence =
   WorkView['facts']['candidates'][number]['evidence'][number];
 export type OpenSource = (
   document: WorkView['documents'][number],
   page?: number,
+  selection?: SourceSelection,
 ) => void;
 
 export function SourceFragments({
@@ -83,9 +86,11 @@ function SourceQuote({
   file: WorkView['documents'][number] | undefined;
   onOpen: OpenSource;
 }) {
-  const action = source.page
-    ? `Открыть стр. ${String(source.page)}`
-    : 'Открыть файл';
+  const action = source.fragment
+    ? 'Открыть фрагмент'
+    : source.page
+      ? `Открыть стр. ${String(source.page)}`
+      : 'Открыть файл';
   return (
     <figure className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
       <blockquote className="min-w-0 flex-[1_1_12rem] border-l-2 border-rose-200/25 pl-2.5 text-sm leading-5 wrap-anywhere text-zinc-300">
@@ -98,7 +103,14 @@ function SourceQuote({
           className="text-rose-200"
           aria-label={`${action} — ${file.filename}`}
           onClick={() => {
-            onOpen(file, source.page);
+            onOpen(file, source.page, {
+              quote: source.quote,
+              ...(source.imagePath && { imagePath: source.imagePath }),
+              ...(source.fragment && {
+                revision: source.fragment.revision,
+                fragmentId: source.fragment.id,
+              }),
+            });
           }}
         >
           {action}

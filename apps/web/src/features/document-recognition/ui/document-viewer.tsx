@@ -1,39 +1,25 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Check, Copy, ExternalLink, RotateCw } from 'lucide-react';
+import { Check, Copy, ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import {
-  getDocumentImage,
-  getDocumentSource,
-} from '@anyko/contracts/documents';
-import {
-  getWorkDocumentImage,
-  getWorkDocumentSource,
-} from '@anyko/contracts/works';
-import {
-  Button,
-  buttonStyles,
-  Modal,
-  Notice,
-  SegmentedControl,
-  Skeleton,
-} from '@anyko/ui';
+import { getDocumentSource } from '@anyko/contracts/documents';
+import { getWorkDocumentSource } from '@anyko/contracts/works';
+import { Button, buttonStyles, Modal, SegmentedControl } from '@anyko/ui';
 
 import {
   type DocumentOwner,
   documentResultQueryOptions,
   documentSourceQueryOptions,
 } from '@/features/document-recognition/api/queries';
-import { ResultPreview } from '@/features/document-recognition/ui/result-preview';
 import { endpointUrl } from '@/lib/api/call';
-import { ApiError } from '@/lib/api/errors';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
 import { documentKind, DocumentOriginal } from './document-original';
+import { DocumentReading } from './document-reading';
+import { findFragment, type SourceSelection } from './preview/find-fragment';
 import { type ScrollSource, synchronizeScrolling } from './preview/scroll-sync';
 import { ScrollSyncSwitch } from './preview/scroll-sync-switch';
-import { DocumentRetryButton } from './retry-button';
 
 type Mode = 'split' | 'text' | 'source' | 'markdown';
 
@@ -43,52 +29,21 @@ export type ViewedDocument = {
   filename: string;
   owner: DocumentOwner;
   page?: number;
+  selection?: SourceSelection;
 };
+export type { SourceSelection } from './preview/find-fragment';
 
-// Адреса исходника и изображений зависят от владельца документа, как и адрес результата.
-function documentLinks(workspaceId: string, document: ViewedDocument) {
+function originalUrl(workspaceId: string, document: ViewedDocument) {
   const documentId = document.id;
   if (document.owner.kind === 'work') {
     const workId = document.owner.workId;
-    return {
-      source: endpointUrl(getWorkDocumentSource, {
-        params: { workspaceId, workId, documentId },
-      }),
-      image: (index: number) =>
-        endpointUrl(getWorkDocumentImage, {
-          params: { workspaceId, workId, documentId, index: String(index) },
-          query: { revision: document.owner.revision },
-        }),
-    };
+    return endpointUrl(getWorkDocumentSource, {
+      params: { workspaceId, workId, documentId },
+    });
   }
-  const revision = document.owner.revision;
-  return {
-    source: endpointUrl(getDocumentSource, {
-      params: { workspaceId, documentId },
-    }),
-    image: (index: number) =>
-      endpointUrl(getDocumentImage, {
-        params: { workspaceId, documentId, index: String(index) },
-        query: { revision },
-      }),
-  };
-}
-
-function PaperSkeleton() {
-  return (
-    <div
-      className="mx-auto w-full max-w-[860px] rounded-sm bg-white/[0.04] p-10"
-      aria-hidden
-    >
-      <Skeleton className="h-7 w-2/3" />
-      {[90, 100, 84, 96, 70, 100, 88, 60].map((width, index) => (
-        <Skeleton
-          key={index}
-          className={`mt-4 h-3.5 ${width === 100 ? 'w-full' : width > 85 ? 'w-11/12' : width > 65 ? 'w-3/4' : 'w-1/2'}`}
-        />
-      ))}
-    </div>
-  );
+  return endpointUrl(getDocumentSource, {
+    params: { workspaceId, documentId },
+  });
 }
 
 export function DocumentViewer({
@@ -111,15 +66,11 @@ export function DocumentViewer({
   const [recognizedPane, setRecognizedPane] = useState<HTMLElement | null>(
     null,
   );
+  const [picked, setPicked] = useState<{ key: string; id: string }>();
   const workspaceId = useWorkspaceId();
   const kind = document && documentKind(document.filename);
   const downloadOriginal =
     kind === 'docx' || kind === 'heif' || kind === 'tiff';
-  const canSync = mode === 'split' && (kind === 'docx' || kind === 'pdf');
-  const source = document
-    ? documentLinks(workspaceId, document).source +
-      (document.page ? '#page=' + String(document.page) : '')
-    : '';
   const result = useQuery({
     ...documentResultQueryOptions(
       workspaceId,
@@ -127,9 +78,41 @@ export function DocumentViewer({
       document?.owner ?? { kind: 'recognition' },
     ),
     enabled: !!document,
-    staleTime: 5 * 60_000,
+    staleTime: 0,
+    gcTime: 0,
   });
-  const recognized = result.data;
+  const recognized = result.isError ? undefined : result.data;
+  const catalog = recognized?.fragmentCatalog;
+  const key = document
+    ? [
+        document.id,
+        recognized?.revision ?? document.owner.revision,
+        document.page,
+        document.selection?.fragmentId,
+        document.selection?.imagePath,
+        document.selection?.quote,
+      ].join(':')
+    : '';
+  const fragment =
+    catalog &&
+    (picked?.key === key
+      ? catalog.fragments.find(({ id }) => id === picked.id)
+      : findFragment(catalog.fragments, document?.selection, document?.page));
+  const orderedBlocks =
+    fragment?.position.type === 'docx' &&
+    !catalog?.fragments.some(
+      ({ reason, position }) =>
+        reason === 'structure-unavailable' &&
+        position.type === 'docx' &&
+        position.block <=
+          (fragment.position.type === 'docx' ? fragment.position.block : 0),
+    );
+  const page =
+    fragment?.position.type === 'pdf' ? fragment.position.page : document?.page;
+  const sourceUrl = document ? originalUrl(workspaceId, document) : '';
+  const source = sourceUrl + (page ? '#page=' + String(page) : '');
+  const canSync =
+    !fragment && mode === 'split' && (kind === 'docx' || kind === 'pdf');
   useEffect(() => {
     if (
       !canSync ||
@@ -147,65 +130,15 @@ export function DocumentViewer({
     });
   }, [canSync, syncEnabled, scrollSource, recognized, recognizedPane]);
 
-  // Текст строится для того документа, который открыт; без документа запрос не выполняется.
-  const text = (viewed: ViewedDocument) =>
-    result.isPending ? (
-      <PaperSkeleton />
-    ) : recognitionFailure &&
-      result.error instanceof ApiError &&
-      result.error.status === 409 &&
-      result.error.code === 'NOT_READY' ? (
-      <Notice
-        tone="warning"
-        role="status"
-        title={recognitionFailure}
-        action={
-          <DocumentRetryButton
-            disabled={retryDisabled}
-            onRetry={() => {
-              onClose();
-              onRetry(viewed.id);
-            }}
-          />
-        }
-      />
-    ) : result.isError ? (
-      <Notice
-        tone="warning"
-        role="status"
-        title="Распознанный текст пока недоступен"
-        action={
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={result.isFetching}
-            onClick={() => {
-              void result.refetch();
-            }}
-          >
-            <RotateCw size={15} />
-            Повторить
-          </Button>
-        }
-      >
-        Если файл ещё обрабатывается, подождите завершения распознавания.
-      </Notice>
-    ) : mode === 'markdown' ? (
-      <pre className="mx-auto w-full max-w-[860px] overflow-x-auto rounded-2xl border border-white/[0.08] bg-black/50 p-6 font-mono text-[13px] leading-6 whitespace-pre-wrap text-zinc-300">
-        {result.data.markdown || 'В документе не найден текст.'}
-      </pre>
-    ) : (
-      <ResultPreview
-        markdown={result.data.markdown}
-        images={result.data.images}
-        imageUrl={documentLinks(workspaceId, viewed).image}
-      />
-    );
   return (
     <Modal
       open={!!document}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) {
+          setPicked(undefined);
+          setMode('split');
+          onClose();
+        }
       }}
       size="wide"
       title={document?.filename ?? ''}
@@ -235,13 +168,13 @@ export function DocumentViewer({
                   disabled={!scrollSource || !recognized}
                 />
               )}
-              {mode === 'markdown' && result.data && (
+              {mode === 'markdown' && recognized && (
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={() => {
                     void navigator.clipboard
-                      .writeText(result.data.markdown)
+                      .writeText(recognized.markdown)
                       .then(() => {
                         setCopied(true);
                         setTimeout(() => {
@@ -277,12 +210,14 @@ export function DocumentViewer({
                 className="min-h-0 min-w-0 overflow-auto overscroll-contain rounded-2xl border border-white/[0.07] bg-[#050507]"
               >
                 <DocumentOriginal
-                  key={source}
+                  key={sourceUrl}
                   filename={document.filename}
                   source={source}
                   resultImages={recognized?.images}
-                  imageUrl={documentLinks(workspaceId, document).image}
-                  page={document.page ?? 1}
+                  imageUrl={(index) => recognized?.images[index]?.url ?? ''}
+                  page={page ?? 1}
+                  fragment={fragment}
+                  orderedBlocks={orderedBlocks}
                   split={mode === 'split'}
                   onScrollSource={setScrollSource}
                   sourceQuery={documentSourceQueryOptions(
@@ -299,7 +234,23 @@ export function DocumentViewer({
                 aria-label="Распознанный текст"
                 className="min-h-0 min-w-0 overflow-auto overscroll-contain rounded-2xl bg-[#1b1b20] p-3 sm:p-6"
               >
-                {text(document)}
+                <DocumentReading
+                  key={key}
+                  result={result}
+                  failure={recognitionFailure}
+                  retryDisabled={retryDisabled}
+                  onRetry={() => {
+                    onClose();
+                    onRetry(document.id);
+                  }}
+                  exact={!!document.selection?.fragmentId}
+                  markdown={mode === 'markdown'}
+                  fragment={fragment}
+                  onSelect={(id) => {
+                    setPicked({ key, id });
+                    setMode('split');
+                  }}
+                />
               </section>
             )}
           </div>

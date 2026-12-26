@@ -14,7 +14,7 @@ import type { ResolveWorkPackage } from '../work-package';
 import { agentHistoryQueries } from './get-agent-history';
 import { getChecklist } from './get-checklist';
 import { getImage } from './get-image';
-import { getResult } from './get-result';
+import { getFragment, getResult } from './get-result';
 import { getSource } from './get-source';
 import { getWork } from './get-work';
 
@@ -42,6 +42,7 @@ export function createWorkView(deps: WorkViewDeps) {
     source: getSource(deps),
     image: getImage(deps),
     result: getResult(deps),
+    fragment: getFragment(deps),
   };
 }
 export type WorkViews = ReturnType<typeof createWorkView>;

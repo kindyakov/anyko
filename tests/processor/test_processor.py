@@ -285,6 +285,23 @@ class PdfRecoveryReview(unittest.TestCase):
         self.assertEqual(len(images), 1)
         self.assertIn(f']({images[0]})', first)
         self.assertIn('| Задание | Второе задание |', second)
+        import json
+
+        fragments = json.loads(writer.files['source-fragments.json'])['fragments']
+        tables = [item for item in fragments if item['kind'] == 'table']
+        self.assertEqual([item['position']['page'] for item in tables], [1, 2])
+        self.assertEqual(tables[1]['continuationOf'], tables[0]['id'])
+        self.assertEqual(
+            [cell['text'] for cell in tables[1]['rows'][0]],
+            ['Задание', 'Второе задание'],
+        )
+        scan = next(item for item in fragments if item['kind'] == 'image')
+        self.assertEqual(scan['position']['page'], 1)
+        self.assertEqual(scan['imagePath'], images[0])
+        self.assertTrue(any(
+            item['kind'] == 'gap' and item['position'].get('bbox')
+            for item in fragments
+        ))
 
     def test_two_matching_readings_preserve_number_and_a_conflict_is_excluded(self):
         class TextPage:

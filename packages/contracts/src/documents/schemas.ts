@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import { pageResponseSchema } from '../common';
 
+import { documentFragmentSchema } from './fragments';
+
 export const sourceFormatSchema = z.enum([
   'pdf',
   'docx',
@@ -47,6 +49,14 @@ export const documentsResponseSchema = pageResponseSchema(documentSchema, {
 export const documentResultSchema = z.object({
   markdown: z.string(),
   processorVersion: z.string(),
+  revision: z.number().int().positive().optional(),
+  fragmentCatalog: z
+    .object({
+      version: z.literal(1),
+      fragments: z.array(documentFragmentSchema),
+      truncated: z.boolean(),
+    })
+    .optional(),
   images: z.array(z.object({ path: z.string(), url: z.string() })).default([]),
 });
 // Файл исходного документа; общий предел для загрузки в работу и в документы.

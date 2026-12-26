@@ -10,6 +10,7 @@ import { EventHorizon } from '@anyko/ui/brand';
 import type { documentSourceQueryOptions } from '../../api/queries';
 
 import type { ScrollSource } from './scroll-sync';
+import { type SourceBounds, SourceOutline } from './source-outline';
 
 type TextLine = { text: string; top: number };
 
@@ -40,7 +41,13 @@ async function readLines(page: PDFPageProxy): Promise<TextLine[]> {
   return lines.sort((a, b) => a.top - b.top);
 }
 
-function PdfPage({ page }: { page: PDFPageProxy }) {
+function PdfPage({
+  page,
+  bounds,
+}: {
+  page: PDFPageProxy;
+  bounds?: SourceBounds | undefined;
+}) {
   const sheet = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [lines, setLines] = useState<TextLine[]>([]);
@@ -123,6 +130,7 @@ function PdfPage({ page }: { page: PDFPageProxy }) {
         aria-label={`Страница ${String(page.pageNumber)}`}
         className="absolute inset-0 size-full"
       />
+      {bounds && <SourceOutline bounds={bounds} />}
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <span
           data-scroll-anchor={`Страница ${String(page.pageNumber)}`}
@@ -148,10 +156,12 @@ function PdfPage({ page }: { page: PDFPageProxy }) {
 
 export function PdfOriginal({
   initialPage,
+  bounds,
   query,
   onScrollSource,
 }: {
   initialPage: number;
+  bounds?: SourceBounds | undefined;
   query: ReturnType<typeof documentSourceQueryOptions>;
   onScrollSource: (source: ScrollSource | null) => void;
 }) {
@@ -203,16 +213,17 @@ export function PdfOriginal({
     const viewport = paper?.parentElement;
     if (failed || isError || !pages.length || !paper || !viewport) return;
     const start = paper.children[initialPage - 1];
-    if (start && initialPage > 1) {
+    if (start) {
       viewport.scrollTop +=
         start.getBoundingClientRect().top -
-        viewport.getBoundingClientRect().top;
+        viewport.getBoundingClientRect().top +
+        (bounds ? bounds[1] * start.getBoundingClientRect().height - 24 : 0);
     }
     onScrollSource({ viewport, content: paper });
     return () => {
       onScrollSource(null);
     };
-  }, [failed, isError, pages, initialPage, onScrollSource]);
+  }, [bounds, failed, isError, pages, initialPage, onScrollSource]);
 
   if (failed || isError)
     return (
@@ -235,7 +246,11 @@ export function PdfOriginal({
   return (
     <div ref={content} className="space-y-3 p-3">
       {pages.map((page) => (
-        <PdfPage key={page.pageNumber} page={page} />
+        <PdfPage
+          key={page.pageNumber}
+          page={page}
+          bounds={page.pageNumber === initialPage ? bounds : undefined}
+        />
       ))}
     </div>
   );

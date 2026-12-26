@@ -12,5 +12,6 @@ export { DocumentRetryButton } from './ui/retry-button';
 export { DocumentWorkspace } from '@/features/document-recognition/ui/document-workspace';
 export {
   DocumentViewer,
+  type SourceSelection,
   type ViewedDocument,
 } from '@/features/document-recognition/ui/document-viewer';

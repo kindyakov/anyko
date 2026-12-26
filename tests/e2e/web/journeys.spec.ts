@@ -838,12 +838,22 @@ test('the source stays on its original OCR until the user confirms the update', 
     sources.getByText('Версия распознавания 1', { exact: true }),
   ).toBeVisible();
   const address = page.url();
-  const openSource = () =>
-    sources.getByRole('button', { name: `Просмотреть ${name}` }).click();
+  const sourceButton = sources.getByRole('button', {
+    name: `Просмотреть ${name}`,
+  });
+  const openSource = () => sourceButton.click();
   const viewer = page.getByRole('dialog', { name });
   await openSource();
-  await expect(viewer.getByText('Текст ревизии 1.')).toBeVisible();
+  await expect(viewer.getByRole('blockquote')).toHaveText('Текст ревизии 1.');
+  await viewer.getByRole('button', { name: 'Страница 1 · Пропуск' }).click();
+  await expect(
+    viewer.getByText('В этой области нет доступного распознанного текста.'),
+  ).toBeVisible();
+  await expect(
+    viewer.getByRole('img', { name: 'Область фрагмента' }),
+  ).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(sourceButton).toBeFocused();
   await page.getByRole('link', { name: /Распознавание/ }).click();
   await page
     .getByRole('searchbox', { name: 'Поиск файлов по имени' })
@@ -872,7 +882,7 @@ test('the source stays on its original OCR until the user confirms the update', 
   ).toBeVisible();
   await expect(update).toHaveCount(0);
   await openSource();
-  await expect(viewer.getByText('Текст ревизии 2.')).toBeVisible();
+  await expect(viewer.getByRole('blockquote')).toHaveText('Текст ревизии 2.');
 });
 
 test('owner switches areas without seeing the other area works; a member cannot open a foreign area', async ({

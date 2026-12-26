@@ -1953,8 +1953,24 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
   const stableText = 'Дата: 01.06.2020.';
   const original = `Имя: Анна. Номер: 100\n${stableText}`;
   const revised = `Номер: 1000\nНомер: -100\n${stableText}`;
-  parseFixture = () =>
-    Promise.resolve({ markdown: original, processorVersion: 'fixture' });
+  const parsed = (markdown: string) => ({
+    markdown,
+    processorVersion: 'fixture',
+    fragmentCatalog: {
+      version: 1 as const,
+      truncated: false,
+      fragments: [
+        {
+          id: 'p1.b1',
+          kind: 'text' as const,
+          origin: 'native' as const,
+          position: { type: 'pdf' as const, page: 1 },
+          text: markdown,
+        },
+      ],
+    },
+  });
+  parseFixture = () => Promise.resolve(parsed(original));
   try {
     extractFixture = ({ document }) =>
       Promise.resolve({
@@ -2001,8 +2017,7 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
       workId: input.workId,
       revision: analyzed.work.revision,
     });
-    parseFixture = () =>
-      Promise.resolve({ markdown: revised, processorVersion: 'fixture' });
+    parseFixture = () => Promise.resolve(parsed(revised));
     await catalog.commands.retry(scope, documentId, crypto.randomUUID());
     const deadline = Date.now() + 10000;
     while (
@@ -2026,6 +2041,12 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
     expect((await views.result(scope, input.workId, documentId)).markdown).toBe(
       original,
     );
+    const savedAddress = { documentId, revision: 1, fragmentId: 'p1.b1' };
+    expect(
+      await views.fragment(scope, input.workId, savedAddress),
+    ).toMatchObject({
+      text: original,
+    });
     await intake.updateRecognition(scope, update);
     const changed = await views.get(scope, input.workId);
     expect((await views.result(scope, input.workId, documentId)).markdown).toBe(
@@ -2034,6 +2055,21 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
     expect((await views.result(scope, other, documentId)).markdown).toBe(
       original,
     );
+    await rejects(
+      views.fragment(scope, input.workId, savedAddress),
+      'NOT_READY',
+    );
+    expect(await views.fragment(scope, other, savedAddress)).toMatchObject({
+      text: original,
+    });
+    expect(
+      await views.fragment(scope, input.workId, {
+        ...savedAddress,
+        revision: 2,
+      }),
+    ).toMatchObject({
+      text: revised,
+    });
     await rejects(
       views.result(scope, input.workId, documentId, 1),
       'NOT_READY',
@@ -3629,6 +3665,25 @@ test('work document source, recognition result and image share the same access m
       bytes: fixtureImage,
     },
   ];
+  parseFixture = () =>
+    Promise.resolve({
+      markdown: 'Имя: Анна. Номер: 42.',
+      processorVersion: 'fixture',
+      images: imageFixture,
+      fragmentCatalog: {
+        version: 1,
+        truncated: false,
+        fragments: [
+          {
+            id: 'p1.b1',
+            kind: 'image',
+            origin: 'unverified',
+            position: { type: 'pdf', page: 1, bbox: [0.1, 0.2, 0.8, 0.9] },
+            imagePath: 'images/fixture.png',
+          },
+        ],
+      },
+    });
   try {
     const doc = await upload({ workspaceId, workId });
     const documentId = brandDocumentId(doc.id);
@@ -3649,6 +3704,21 @@ test('work document source, recognition result and image share the same access m
         value: {
           markdown: 'Имя: Анна. Номер: 42.',
           images: [{ path: 'images/fixture.png', index: 0 }],
+        },
+      },
+      {
+        read: (
+          requestScope: typeof scope,
+          work: typeof workId,
+          doc: typeof documentId,
+        ) =>
+          views.fragment(requestScope, work, {
+            documentId: doc,
+            revision: 1,
+            fragmentId: 'p1.b1',
+          }),
+        value: {
+          position: { type: 'pdf', page: 1, bbox: [0.1, 0.2, 0.8, 0.9] },
         },
       },
       {
@@ -3690,6 +3760,7 @@ test('work document source, recognition result and image share the same access m
       await rejects(read(scope, workId, documentId), 'NOT_FOUND');
   } finally {
     imageFixture = [];
+    parseFixture = undefined;
   }
 }, 45000);
 

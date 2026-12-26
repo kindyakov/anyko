@@ -7,6 +7,8 @@ export function presentDocumentResult(
   return {
     markdown: result.markdown,
     processorVersion: result.processorVersion,
+    revision: result.revision,
+    ...(result.fragmentCatalog && { fragmentCatalog: result.fragmentCatalog }),
     images: result.images.map(({ path, index }) => ({
       path,
       url: imageUrl(String(index)) + `?revision=${String(result.revision)}`,

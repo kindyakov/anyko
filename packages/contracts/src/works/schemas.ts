@@ -20,6 +20,12 @@ export const evidenceSchema = z
     imagePath: z.string().max(240).nullable(),
     quote: z.string().max(2000),
     page: z.number().int().positive().optional(),
+    fragment: z
+      .strictObject({
+        revision: z.number().int().positive(),
+        id: z.string().regex(/^[a-z][a-z0-9.]{0,63}$/u),
+      })
+      .optional(),
   })
   .strict();
 export const candidateSchema = z

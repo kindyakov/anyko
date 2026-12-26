@@ -14,6 +14,8 @@ import tempfile
 import uuid
 import zipfile
 
+from source_fragments import MAX_FRAGMENT_BYTES, SOURCE_FRAGMENTS
+
 
 CONTAINER_IMAGES = {'avif': 'AVIF', 'heif': 'HEIF'}
 RASTER_FORMATS = {'jpg', 'png', 'webp', 'tiff', *CONTAINER_IMAGES}
@@ -144,12 +146,14 @@ class ZipWriter:
         name = PurePosixPath(path)
         if name.is_absolute() or '..' in name.parts or '\\' in path:
             raise ValueError('INVALID_EXPORT_PATH')
-        if path not in {'markdown.md', 'pdf-ocr.json', PDF_TABLE_IMAGES} and not path.startswith('images/'):
+        if path not in {'markdown.md', 'pdf-ocr.json', PDF_TABLE_IMAGES, SOURCE_FRAGMENTS} and not path.startswith('images/'):
             return
         if path == PDF_TABLE_IMAGES and (len(data) > 128 * 1024 or self.size + len(data) > 13 * 1024 * 1024):
             return
         if path == 'pdf-ocr.json' and len(data) > 2 * 1024 * 1024:
             raise ValueError('EXPORT_TOO_LARGE')
+        if path == SOURCE_FRAGMENTS and (len(data) > MAX_FRAGMENT_BYTES or self.size + len(data) > 13 * 1024 * 1024):
+            return
         self.size += len(data)
         if self.size > 13 * 1024 * 1024 or path in self.files:
             raise ValueError('EXPORT_TOO_LARGE')
@@ -173,10 +177,11 @@ class ZipWriter:
                 archive.writestr(path, data)
         data = stream.getvalue()
         if len(data) > 10 * 1024 * 1024:
-            table_images = self.files.pop(PDF_TABLE_IMAGES, None)
-            if table_images is not None:
-                self.size -= len(table_images)
-                return self.archive()
+            for name in (SOURCE_FRAGMENTS, PDF_TABLE_IMAGES):
+                optional = self.files.pop(name, None)
+                if optional is not None:
+                    self.size -= len(optional)
+                    return self.archive()
             raise ValueError('EXPORT_TOO_LARGE')
         return data
 
@@ -254,6 +259,7 @@ class Processor:
                         from mineru.parser import parse_async
                         parse = parse_async
                     unplaced_visuals = 0
+                    original = data
                     if extension == 'docx':
                         from docx_media import prepare_docx
                         from mineru.utils.async_utils import run_sync
@@ -281,9 +287,12 @@ class Processor:
                         writer.replace_markdown(f'{markdown}\n\n> {SKIPPED_VISUAL} Количество: {unplaced_visuals}.')
                     if extension in RASTER_FORMATS and self.parse is None:
                         from mineru.utils.async_utils import run_sync
-                        await run_sync(save_raster_text, writer, data, extension, self.ocr_model)
+                        await run_sync(save_raster_text, writer, original, extension, self.ocr_model)
                     else:
                         visual_inputs(writer, data, extension)
+                    if extension == 'docx' and self.parse is None:
+                        from docx_fragments import save_docx_fragments
+                        await run_sync(save_docx_fragments, original, writer)
                     return writer.archive()
                 finally:
                     tempfile.tempdir = previous_tempdir
@@ -357,12 +366,14 @@ app = FastAPI(lifespan=lifespan)
 def save_raster_text(writer, data, extension, model):
     import numpy as np
     from pdf_ocr import read_image_lines, recover_image_markdown
+    from source_fragments import save_raster_fragments
 
     def recognize(image):
         bgr = np.ascontiguousarray(np.asarray(image)[:, :, ::-1])
         return read_image_lines(bgr, model)
 
     frames = visual_inputs(writer, data, extension, recognize=recognize)
+    save_raster_fragments(writer, frames)
     markdown = recover_image_markdown(writer.files['markdown.md'].decode('utf-8'), frames)
     if markdown is not None:
         writer.replace_markdown(markdown)

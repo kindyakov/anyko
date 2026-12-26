@@ -113,9 +113,15 @@ export function createDocumentOcrWorkflow(options: {
         processorVersion: parsed.processorVersion,
         pdfOcr: parsed.pdfOcr,
         tableImages: parsed.tableImages,
+        fragmentCatalog: parsed.fragmentCatalog,
         images,
       });
-      const bytes = new TextEncoder().encode(JSON.stringify(result));
+      const encoder = new TextEncoder();
+      let bytes = encoder.encode(JSON.stringify(result));
+      if (bytes.length > 5 * 1024 * 1024 && result.fragmentCatalog) {
+        result.fragmentCatalog = { version: 1, fragments: [], truncated: true };
+        bytes = encoder.encode(JSON.stringify(result));
+      }
       if (bytes.length > 5 * 1024 * 1024)
         throw new Error('OCR_RESULT_TOO_LARGE');
       await options.artifacts.stage({

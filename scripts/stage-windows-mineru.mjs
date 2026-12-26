@@ -128,8 +128,16 @@ await command([
 await copyFile('infra/mineru/processor.py', resolve(stage, 'processor.py'));
 await copyFile('infra/mineru/pdf_ocr.py', resolve(stage, 'pdf_ocr.py'));
 await copyFile('infra/mineru/docx_media.py', resolve(stage, 'docx_media.py'));
+await copyFile(
+  'infra/mineru/docx_fragments.py',
+  resolve(stage, 'docx_fragments.py'),
+);
+await copyFile(
+  'infra/mineru/source_fragments.py',
+  resolve(stage, 'source_fragments.py'),
+);
 await writeFile(
   resolve(stage, 'complete.json'),
-  JSON.stringify({ format: 2, python: pyRelative }),
+  JSON.stringify({ format: 3, python: pyRelative }),
 );
 console.log(`MinerU ready: ${stage}`);

@@ -464,6 +464,7 @@ def save_pdf(path, middle_json, writer, model):
     import pypdfium2 as pdfium
     from docvortex.export import materialize_middle, validate_materialized_assets
     from docvortex.render.markdown import render_markdown
+    from source_fragments import PdfFragments
 
     middle, assets = materialize_middle(middle_json)
     validate_materialized_assets(middle, assets)
@@ -471,6 +472,7 @@ def save_pdf(path, middle_json, writer, model):
     confirmed = []
     sections = []
     table_origins = {}
+    fragments = PdfFragments()
     continued = continued_table_pages(middle.pages)
     readable = False
     with pdfium.PdfDocument(path) as pdf:
@@ -482,6 +484,7 @@ def save_pdf(path, middle_json, writer, model):
             with closing(pdf[number - 1]) as page:
                 with closing(page.get_textpage()) as native:
                     scanned = native.count_chars() == 0
+                    embedded_lines = [] if scanned else native.get_text_bounded(errors='replace').splitlines()
                 primary = []
                 plain = markdown_text(markdown)
                 if scanned and re.search(r'[^\W\d_]', plain):
@@ -490,7 +493,14 @@ def save_pdf(path, middle_json, writer, model):
                             text = ' '.join(span.content for span in block.content).strip()
                             if len(text) <= 2000 and re.search(r'[^\W\d_]{2,}', text):
                                 primary.append((block.bbox, text))
-                lines, matched = read_lines(page, model, [bbox for bbox, _ in primary])
+                ocr_failed = False
+                try:
+                    lines, matched = read_lines(page, model, [bbox for bbox, _ in primary])
+                except (RuntimeError, ValueError) as error:
+                    logger.warning('pdf_page_ocr_unavailable page=%s error_type=%s',
+                                   number, type(error).__name__)
+                    ocr_failed = True
+                    lines, matched = [], []
                 selected = []
                 needs_text = needs_recovery(markdown, lines)
                 if needs_text:
@@ -529,6 +539,22 @@ def save_pdf(path, middle_json, writer, model):
                     table_origins, single_page, page, markdown, assets,
                     parsed_page.page_idx in continued, render_markdown,
                 )
+                def render_block(block):
+                    view = parsed_page.model_copy(update={'blocks': [block]})
+                    return render_markdown(single_page.model_copy(update={'pages': [view]}))
+
+                rendered_text = normalized(markdown_text(markdown))
+                unrecognized = [
+                    line for line in lines if normalized(line['text']) not in rendered_text
+                ]
+                embedded = '\n'.join(
+                    line.strip() for line in embedded_lines
+                    if normalized(line) and normalized(line) not in rendered_text
+                )
+                fragments.page(
+                    parsed_page, number, render_block, assets, table_origins, scanned,
+                    selected, needs_text, unrecognized, ocr_failed, bool(page.get_rotation()), embedded,
+                )
             readable |= bool(normalized(markdown_text(markdown)))
             if len(pdf) > 1 or selected:
                 markdown = f'## Страница {number}\n\n{markdown}'
@@ -543,3 +569,4 @@ def save_pdf(path, middle_json, writer, model):
         writer.write(name, payload)
     if table_origins:
         writer.write_string('pdf-table-images.json', json.dumps(list(table_origins.values())))
+    fragments.fragments.save(writer)
