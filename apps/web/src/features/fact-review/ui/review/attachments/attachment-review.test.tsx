@@ -3,7 +3,7 @@ import { expect, mock, test } from 'bun:test';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import type { WorkView } from '@anyko/contracts/works';
+import type { WorkChecklistItem, WorkView } from '@anyko/contracts/works';
 
 import { AttachmentReview } from './attachment-review';
 
@@ -90,7 +90,7 @@ test('a visible stamp leaves the file unselected until the lawyer chooses the co
   expect(change).toHaveBeenLastCalledWith([]);
 });
 
-test('uses the linked checklist title and keeps it editable for a selected attachment', async () => {
+test('uses the filename for a selected attachment even with an unrelated checklist mark', async () => {
   const document = {
     id: 'certificate',
     filename: 'scan.pdf',
@@ -117,7 +117,7 @@ test('uses the linked checklist title and keeps it editable for a selected attac
           },
         ],
       },
-    ] satisfies WorkView['checklist'],
+    ] satisfies WorkChecklistItem[],
     disabled: false,
     onChange: change,
     onOpen: mock(),
@@ -125,6 +125,12 @@ test('uses the linked checklist title and keeps it editable for a selected attac
   const { rerender } = render(<AttachmentReview {...input} value={null} />);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /Приложения/u }));
+  expect(
+    screen.queryByRole('button', {
+      name: 'Сведения об отсутствии/наличии судимости',
+    }),
+  ).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Имя файла · Другое' }));
   await user.click(
     screen.getByRole('combobox', {
       name: 'Вид подаваемого экземпляра для scan.pdf',
@@ -133,7 +139,7 @@ test('uses the linked checklist title and keeps it editable for a selected attac
   await user.click(await screen.findByRole('option', { name: 'Копия' }));
   const selected = {
     documentId: document.id,
-    description: 'Сведения об отсутствии/наличии судимости',
+    description: 'scan.pdf',
     category: 'other',
     copyKind: 'copy',
   };

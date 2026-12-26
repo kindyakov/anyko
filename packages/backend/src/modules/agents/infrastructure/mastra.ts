@@ -16,7 +16,6 @@ import { documentExtractionPolicy } from './analysis-policy';
 import { createAnalysisStepAgent } from './analysis-step';
 import { findArbitrationCourt } from './arbitration-court';
 import { createChatAgent } from './chat';
-import { createChecklistAgent } from './checklist';
 import { createWorkContextBudget } from './context-budget';
 import { findCreditor } from './creditor-registry';
 import { createFilledFieldReviewAgent } from './filled-field-review';
@@ -91,13 +90,6 @@ export function createDocumentAgents(options: {
       maxModelCalls: options.analysisMaxModelCalls ?? 32,
       maxReads: options.analysisMaxReads,
       reviewMaxReads: options.analysisReviewMaxReads ?? 64,
-    }),
-    checkChecklist: createChecklistAgent({
-      mastra,
-      gateway,
-      streamIdleTimeoutMs,
-      maxModelCalls: options.reconcileMaxModelCalls ?? 12,
-      maxReads: options.reconcileMaxReads,
     }),
     reviewFilledFields: createFilledFieldReviewAgent({
       mastra,

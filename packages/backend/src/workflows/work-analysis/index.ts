@@ -132,7 +132,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
     );
     const candidates: WorkFacts['candidates'] = [];
     const sources: ContinuationSource[] = [];
-    const checklistSources: ContinuationSource[] = [];
     const sourceTexts: { documentId: string; text: string }[] = [];
     const unreadable = new Map<string, string>();
     const analyzed = new Set(run.documentIds);
@@ -256,7 +255,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
           ...(source.pdfOcr && { pdfOcr: source.pdfOcr }),
           visuals: output.visuals,
         };
-        if (policy.checklist) checklistSources.push(prepared);
         if (pilotPlan) {
           sources.push(prepared);
           completed++;
@@ -429,7 +427,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       packageFields: pack.description.fields,
       candidates,
       sources,
-      checklistSources,
       ...(unreadable.size && {
         unreadableSources: [...unreadable].map(([id, errorCode]) => ({
           filename:

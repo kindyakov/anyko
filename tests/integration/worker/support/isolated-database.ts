@@ -21,7 +21,11 @@ export function validateLocalTestDatabaseUrl(
 
 export async function withWorkerTestDatabase<T>(
   base: string | undefined,
-  suite: 'bfl_acceptance' | 'bfl_stepwise' | 'second_profile',
+  suite:
+    | 'bfl_acceptance'
+    | 'bfl_stepwise'
+    | 'checklist_isolation'
+    | 'second_profile',
   run: (url: string) => Promise<T>,
 ): Promise<T> {
   const url = new URL(validateLocalTestDatabaseUrl(base));

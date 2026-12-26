@@ -12,6 +12,7 @@ import type { WorksModule } from '../../modules/works';
 import type { ResolveWorkPackage } from '../work-package';
 
 import { agentHistoryQueries } from './get-agent-history';
+import { getChecklist } from './get-checklist';
 import { getImage } from './get-image';
 import { getResult } from './get-result';
 import { getSource } from './get-source';
@@ -36,6 +37,7 @@ export function createWorkView(deps: WorkViewDeps) {
   return {
     packages: () => Promise.resolve(deps.availablePackages()),
     get: getWork(deps),
+    checklist: getChecklist(deps),
     ...agentHistoryQueries(deps),
     source: getSource(deps),
     image: getImage(deps),

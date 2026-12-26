@@ -2,26 +2,28 @@
 
 import { ClipboardList } from 'lucide-react';
 
-import type { WorkView } from '@anyko/contracts/works';
+import type { WorkChecklistView, WorkView } from '@anyko/contracts/works';
 import { Modal } from '@anyko/ui';
 
 import { SourceChecklist } from './source-checklist';
 
 export function WorkChecklist({
   view,
+  indicator,
   docked,
   open,
   onOpenChange,
   onOpen,
 }: {
   view: WorkView;
+  indicator: WorkChecklistView | undefined;
   /** Колонка справа на широком экране; иначе — только окно по кнопке в шапке. */
   docked: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onOpen: (document: WorkView['documents'][number], page?: number) => void;
 }) {
-  if (!view.checklist?.length) return null;
+  if (!indicator?.checklist.length) return null;
 
   return (
     <>
@@ -41,7 +43,7 @@ export function WorkChecklist({
             />
             Чек-лист документов
           </h2>
-          <SourceChecklist view={view} onOpen={onOpen} />
+          <SourceChecklist view={view} indicator={indicator} onOpen={onOpen} />
         </aside>
       )}
       <Modal
@@ -52,6 +54,7 @@ export function WorkChecklist({
       >
         <SourceChecklist
           view={view}
+          indicator={indicator}
           onOpen={(document, page) => {
             onOpenChange(false);
             onOpen(document, page);

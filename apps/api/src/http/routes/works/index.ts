@@ -33,6 +33,7 @@ import {
   generateWork,
   getWork,
   getWorkAgentHistory,
+  getWorkChecklist,
   getWorkDeletion,
   getWorkDocumentImage,
   getWorkDocumentResult,
@@ -139,6 +140,9 @@ export function worksRoutes(
   });
   route(app, getWork, async ({ scope, params }) =>
     presentWork(await views.get(scope, brandWorkId(params.workId))),
+  );
+  route(app, getWorkChecklist, ({ scope, params }) =>
+    views.checklist(scope, brandWorkId(params.workId)),
   );
   route(app, listWorkAnalysisRuns, async ({ scope, params, query }) => {
     const page = await views.listAgentHistoryRuns(

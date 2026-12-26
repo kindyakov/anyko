@@ -26,6 +26,7 @@ import {
   editWorkSchema,
   queuedStatusSchema,
   revisionSchema,
+  workChecklistResponseSchema,
   workDeletionResponseSchema,
   workDocumentSelectionSchema,
   workListStatusSchema,
@@ -373,6 +374,17 @@ export const editWorkDocumentRecognition = endpoint({
   ],
   invalid: 'INVALID_WORK_INPUT',
   idempotency: 'natural',
+});
+
+export const getWorkChecklist = endpoint({
+  summary: 'Возвращает необязательные отметки о материалах работы',
+  method: 'GET',
+  path: '/workspaces/:workspaceId/works/:workId/checklist-items',
+  params: workParams,
+  response: json(workChecklistResponseSchema),
+  status: 200,
+  errors: ['FORBIDDEN', 'NOT_FOUND', 'INVALID_WORK_INPUT'],
+  invalid: 'INVALID_WORK_INPUT',
 });
 
 export const editWorkChecklistLink = endpoint({

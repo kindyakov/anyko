@@ -40,7 +40,7 @@ type SourceInput = Pick<
   ): void;
 };
 
-export function createWorkSourceTools(input: SourceInput) {
+function createWorkSourceTools(input: SourceInput) {
   const { signal } = input;
   const maxReads = input.maxReads ?? defaultMaxReads;
   let reads = 0;

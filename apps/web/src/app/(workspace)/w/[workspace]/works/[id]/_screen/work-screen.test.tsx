@@ -67,10 +67,11 @@ test('the Files step links a source and separates conditional checklist requirem
       confirmed = true;
       return json(200, { status: 'updated' });
     }
-    if (url !== workAddress) throw new Error(`Unexpected request ${url}`);
-    const view: WorkView = {
-      ...workView,
-      documents: [document],
+    if (url === workAddress)
+      return json(200, { ...workView, documents: [document] });
+    if (url !== `${workAddress}/checklist-items`)
+      throw new Error(`Unexpected request ${url}`);
+    const indicator = {
       canEditChecklist: true,
       checklist: [
         {
@@ -100,13 +101,13 @@ test('the Files step links a source and separates conditional checklist requirem
         },
       ],
     };
-    return json(200, view);
+    return json(200, indicator);
   });
   renderWork();
   const user = userEvent.setup();
   await user.click(await screen.findByRole('tab', { name: /^1\s*Файлы/ }));
   const openChecklist = async () => {
-    await user.click(screen.getByRole('button', { name: 'Чек-лист' }));
+    await user.click(await screen.findByRole('button', { name: 'Чек-лист' }));
     return screen.findByRole('dialog', { name: 'Чек-лист документов' });
   };
   const checklist = within(await openChecklist());
@@ -116,11 +117,13 @@ test('the Files step links a source and separates conditional checklist requirem
     checklist.getByRole('list', { name: 'По обстоятельствам' }),
   );
   expect(
-    usual.getByRole('button', { name: /Паспорт гражданина\s*Не найдено/ }),
+    usual.getByRole('button', {
+      name: /Паспорт гражданина\s*Пока не отмечено/,
+    }),
   ).toBeTruthy();
   expect(
     conditional.getByRole('button', {
-      name: /Свидетельство о браке\s*Уточнить/,
+      name: /Свидетельство о браке\s*Пока не отмечено/,
     }),
   ).toBeTruthy();
   await user.click(usual.getByText('Паспорт гражданина'));
@@ -482,7 +485,11 @@ test('a work source with an expired OCR result can be recognized again from its 
   await user.click(row.getByRole('button', { name: 'Повторить' }));
 
   expect(await row.findByText('Ожидает обработки')).toBeTruthy();
-  expect(requests.map(({ method, url }) => [method, url])).toEqual([
+  expect(
+    requests
+      .filter(({ url }) => url !== `${workAddress}/checklist-items`)
+      .map(({ method, url }) => [method, url]),
+  ).toEqual([
     ['GET', workAddress],
     ['POST', retryAddress],
     ['GET', workAddress],
