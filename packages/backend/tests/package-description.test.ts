@@ -187,19 +187,27 @@ test('a changed file is rejected before tag inspection', () => {
 test.each([
   [
     'missing slot',
+    'word/document.xml',
     (xml: string) => xml.replace('{registrationAddress}', 'Адрес'),
     'Missing DOCX location registrationAddress',
   ],
   [
     'foreign repeat column',
+    'word/document.xml',
     (xml: string) =>
       xml.replace('{pledge}{/land}', '{pledge}{claimTotal}{/land}'),
     'Invalid DOCX tag type land.claimTotal',
   ],
-  ['damaged archive', () => '', 'Invalid DOCX'],
+  ['damaged archive', 'word/document.xml', () => '', 'Invalid DOCX'],
+  [
+    'malformed styles XML',
+    'word/styles.xml',
+    () => '<w:styles',
+    'word/styles.xml',
+  ],
 ] as const)(
   'pilot publication rejects %s and identifies the broken form',
-  (name, change, error) => {
+  (name, part, change, error) => {
     const profiles = createProcessingProfiles(false);
     const pilot = profiles.publications.find(
       ({ package: pack }) => pack.version === 'bfl-bankruptcy-v16',
@@ -212,11 +220,11 @@ test.each([
     );
     if (!form) throw new Error('Missing pilot inventory');
     const zip = new PizZip(templateBytes(form.version));
-    const xml = zip.file('word/document.xml')?.asText();
-    if (!xml) throw new Error('Missing document.xml');
+    const xml = zip.file(part)?.asText();
+    if (!xml) throw new Error(`Missing ${part}`);
     const changed = change(xml);
     expect(changed).not.toBe(xml);
-    zip.file('word/document.xml', changed);
+    zip.file(part, changed);
     const bytes = changed
       ? zip.generate({ type: 'uint8array' })
       : new Uint8Array([0]);

@@ -1,7 +1,17 @@
+import { DOMParser, onErrorStopParsing } from '@xmldom/xmldom';
 import Docxtemplater from 'docxtemplater';
 import PizZip from 'pizzip';
 
 export function docxBindings(bytes: Uint8Array) {
+  const zip = new PizZip(bytes, { checkCRC32: true });
+  const parser = new DOMParser({ onError: onErrorStopParsing });
+  for (const part of zip.file(/\.(?:xml|rels)$/u)) {
+    try {
+      parser.parseFromString(part.asText(), 'application/xml');
+    } catch (error) {
+      throw new Error(`Malformed XML in ${part.name}`, { cause: error });
+    }
+  }
   const tags = new Map<string, 'scalar' | 'loop' | 'cell'>();
   const add = (tag: string, kind: 'scalar' | 'loop' | 'cell') => {
     if (tags.has(tag) && tags.get(tag) !== kind)
@@ -55,7 +65,7 @@ export function docxBindings(bytes: Uint8Array) {
       return parts;
     },
   };
-  new Docxtemplater(new PizZip(bytes, { checkCRC32: true }), {
+  new Docxtemplater(zip, {
     paragraphLoop: true,
     errorLogging: false,
     modules: [inspect],
