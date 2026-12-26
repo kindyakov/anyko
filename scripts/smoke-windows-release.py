@@ -297,7 +297,7 @@ try:
         document = next((doc for doc in uploaded['documents'] if doc['id'] == model_state['document']), None)
         if document and document['status'] == 'failed':
             raise RuntimeError('Work source OCR failed')
-        if document and document['status'] == 'succeeded' and not uploaded['pendingUploadCount']:
+        if document and document['status'] == 'succeeded' and not uploaded.get('pendingUploadCount', 0):
             break
         time.sleep(.5)
     else:
