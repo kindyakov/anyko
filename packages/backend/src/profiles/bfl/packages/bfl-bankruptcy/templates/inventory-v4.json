@@ -1,0 +1,4156 @@
+{
+  "id": "inventory",
+  "version": "bfl-inventory-v4",
+  "title": "Опись имущества гражданина",
+  "filename": "inventory.docx",
+  "checksum": "ecd1bac5a6e096ed99b82306008734ddf90b9442d2c03d6578ab0df5a001643d",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "Опись имущества гражданина",
+        "align": "center",
+        "bold": true,
+        "fontSize": 14,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [4325, 1699, 4008],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "Информация о гражданине",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "фамилия",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{lastName}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "имя",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{firstName}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "отчество",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "при наличии",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{middleName}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "в случае изменения фамилии, имени, отчества указать прежние фамилии, имена, отчества",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{previousNames}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "дата рождения",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{birthDate}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "место рождения",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{birthPlace}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "СНИЛС",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{snils}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "ИНН",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "при наличии",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{inn}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "вид документа",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "паспорт",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "серия (при наличии) и номер",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{documentNumber}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "Адрес регистрации",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{registrationAddress}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "center",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "justify",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "justify",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "justify",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [566, 1573, 1599, 2050, 993, 2188, 1116],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "I. Недвижимое имущество",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 7,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "N п/п",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Вид и наименование имущества",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Вид собственности ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Местонахождение (адрес)",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Площадь (кв. м)",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Основание приобретения  и стоимость ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Сведения о залоге и залогодержателе",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "land",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "1.1",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Земельные участки: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{area}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{basis}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "houses",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "1.2",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Жилые дома, дачи: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{area}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{basis}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "apartments",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "1.3",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Квартиры: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{area}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{basis}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "garages",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "1.4",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Гаражи: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{area}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{basis}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "otherRealEstate",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "1.5",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Иное недвижимое имущество: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{area}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{basis}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "justify",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [995, 1989, 1270, 1559, 1470, 1384, 1398],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "II. Движимое имущество",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 7,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "N п/п",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Вид, марка, модель транспортного средства, год изготовления",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Идентификационный номер ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Вид собственности ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Место нахождения/место хранения (адрес)",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Стоимость ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Сведения о залоге и залогодержателе ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "cars",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2.1",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Автомобили легковые: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{identifier}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "trucks",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2.2",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Автомобили грузовые: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{identifier}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "motorcycles",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2.3",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Мототранспортные средства: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{identifier}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "farmVehicles",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2.4",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Сельскохозяйственная техника: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{identifier}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "boats",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2.5",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Водный транспорт: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{identifier}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "aircraft",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2.6",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Воздушный транспорт: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{identifier}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "otherVehicles",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2.7",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Иные транспортные средства: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{identifier}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{ownership}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "justify",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [1026, 3115, 2117, 2275, 1532],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "III. Сведения о счетах в банках и иных кредитных организациях",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "N п/п",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Наименование и адрес банка или иной кредитной организации",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Вид и валюта счета ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Дата открытия счета",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Остаток на счете (руб.)",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "bankAccounts",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "3.1",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{type}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{openedAt}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "justify",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [1026, 1668, 1985, 1843, 1701, 1842],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "IV. Акции и иное участие в коммерческих организациях",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 6,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "N п/п",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Наименование и организационно-правовая форма организации ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Местонахождение организации (адрес)",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Уставный, складочный капитал, паевый фонд  (руб.)",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Доля участия ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Основание участия ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "companyEquity",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "4.1",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{share}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{basis}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "justify",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [1026, 1810, 2126, 2127, 1417, 1559],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "V. Иные ценные бумаги",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 6,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "N п/п",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Вид ценной бумаги ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Лицо, выпустившее ценную бумагу",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Номинальная величина обязательства (руб.)",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Общее количество",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Общая стоимость  (руб.)",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "otherSecurities",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "5.1",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{type}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{nominal}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{quantity}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "justify",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [1025, 2707, 2126, 2270, 1921],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "VI. Сведения о наличных денежных средствах и ином ценном имуществе",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "N п/п",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Вид и наименование имущества",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Стоимость (сумма и валюта) ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Место нахождения/место хранения (адрес)",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Сведения о залоге и залогодержателе ",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "cash",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "6.1",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Наличные денежные средства",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "jewellery",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "6.2",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Драгоценности, в том числе ювелирные украшения, и другие предметы роскоши: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "art",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "6.3",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Предметы искусства: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "professional",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "6.4",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Имущество, необходимое для профессиональных занятий: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "otherValuables",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "6.5",
+                  "align": "center",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Иное ценное имущество: {description}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{pledge}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "Достоверность и полноту настоящих сведений подтверждаю.",
+        "align": "justify",
+        "bold": true,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "justify",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "{lastName} {firstName} {middleName} ____________________    {documentDate}",
+        "align": "justify",
+        "bold": true,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    }
+  ],
+  "placeholders": [
+    {
+      "tag": "aircraft",
+      "field": "aircraft",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "aircraft.address",
+      "field": "aircraft.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "aircraft.amount",
+      "field": "aircraft.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "aircraft.description",
+      "field": "aircraft.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "aircraft.identifier",
+      "field": "aircraft.identifier",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "aircraft.ownership",
+      "field": "aircraft.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "aircraft.pledge",
+      "field": "aircraft.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "apartments",
+      "field": "apartments",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "apartments.address",
+      "field": "apartments.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "apartments.area",
+      "field": "apartments.area",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "apartments.basis",
+      "field": "apartments.basis",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "apartments.description",
+      "field": "apartments.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "apartments.ownership",
+      "field": "apartments.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "apartments.pledge",
+      "field": "apartments.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "art",
+      "field": "art",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "art.address",
+      "field": "art.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "art.amount",
+      "field": "art.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "art.description",
+      "field": "art.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "art.pledge",
+      "field": "art.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "bankAccounts",
+      "field": "bankAccounts",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "bankAccounts.amount",
+      "field": "bankAccounts.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "bankAccounts.name",
+      "field": "bankAccounts.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "bankAccounts.openedAt",
+      "field": "bankAccounts.openedAt",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "bankAccounts.type",
+      "field": "bankAccounts.type",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "birthDate",
+      "field": "birthDate",
+      "placeholder": "DD.MM.YYYY г."
+    },
+    {
+      "tag": "birthPlace",
+      "field": "birthPlace",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "boats",
+      "field": "boats",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "boats.address",
+      "field": "boats.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "boats.amount",
+      "field": "boats.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "boats.description",
+      "field": "boats.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "boats.identifier",
+      "field": "boats.identifier",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "boats.ownership",
+      "field": "boats.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "boats.pledge",
+      "field": "boats.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cars",
+      "field": "cars",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cars.address",
+      "field": "cars.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cars.amount",
+      "field": "cars.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cars.description",
+      "field": "cars.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cars.identifier",
+      "field": "cars.identifier",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cars.ownership",
+      "field": "cars.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cars.pledge",
+      "field": "cars.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cash",
+      "field": "cash",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cash.address",
+      "field": "cash.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cash.amount",
+      "field": "cash.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "cash.pledge",
+      "field": "cash.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "companyEquity",
+      "field": "companyEquity",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "companyEquity.address",
+      "field": "companyEquity.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "companyEquity.amount",
+      "field": "companyEquity.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "companyEquity.basis",
+      "field": "companyEquity.basis",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "companyEquity.name",
+      "field": "companyEquity.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "companyEquity.share",
+      "field": "companyEquity.share",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "documentDate",
+      "field": "documentDate",
+      "placeholder": "DD.MM.YYYY г."
+    },
+    {
+      "tag": "documentNumber",
+      "field": "documentNumber",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "farmVehicles",
+      "field": "farmVehicles",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "farmVehicles.address",
+      "field": "farmVehicles.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "farmVehicles.amount",
+      "field": "farmVehicles.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "farmVehicles.description",
+      "field": "farmVehicles.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "farmVehicles.identifier",
+      "field": "farmVehicles.identifier",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "farmVehicles.ownership",
+      "field": "farmVehicles.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "farmVehicles.pledge",
+      "field": "farmVehicles.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "firstName",
+      "field": "firstName",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "garages",
+      "field": "garages",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "garages.address",
+      "field": "garages.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "garages.area",
+      "field": "garages.area",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "garages.basis",
+      "field": "garages.basis",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "garages.description",
+      "field": "garages.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "garages.ownership",
+      "field": "garages.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "garages.pledge",
+      "field": "garages.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "houses",
+      "field": "houses",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "houses.address",
+      "field": "houses.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "houses.area",
+      "field": "houses.area",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "houses.basis",
+      "field": "houses.basis",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "houses.description",
+      "field": "houses.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "houses.ownership",
+      "field": "houses.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "houses.pledge",
+      "field": "houses.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "inn",
+      "field": "inn",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "jewellery",
+      "field": "jewellery",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "jewellery.address",
+      "field": "jewellery.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "jewellery.amount",
+      "field": "jewellery.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "jewellery.description",
+      "field": "jewellery.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "jewellery.pledge",
+      "field": "jewellery.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "land",
+      "field": "land",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "land.address",
+      "field": "land.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "land.area",
+      "field": "land.area",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "land.basis",
+      "field": "land.basis",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "land.description",
+      "field": "land.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "land.ownership",
+      "field": "land.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "land.pledge",
+      "field": "land.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "lastName",
+      "field": "lastName",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "middleName",
+      "field": "middleName",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "motorcycles",
+      "field": "motorcycles",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "motorcycles.address",
+      "field": "motorcycles.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "motorcycles.amount",
+      "field": "motorcycles.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "motorcycles.description",
+      "field": "motorcycles.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "motorcycles.identifier",
+      "field": "motorcycles.identifier",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "motorcycles.ownership",
+      "field": "motorcycles.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "motorcycles.pledge",
+      "field": "motorcycles.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherRealEstate",
+      "field": "otherRealEstate",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherRealEstate.address",
+      "field": "otherRealEstate.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherRealEstate.area",
+      "field": "otherRealEstate.area",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherRealEstate.basis",
+      "field": "otherRealEstate.basis",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherRealEstate.description",
+      "field": "otherRealEstate.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherRealEstate.ownership",
+      "field": "otherRealEstate.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherRealEstate.pledge",
+      "field": "otherRealEstate.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherSecurities",
+      "field": "otherSecurities",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherSecurities.amount",
+      "field": "otherSecurities.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherSecurities.name",
+      "field": "otherSecurities.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherSecurities.nominal",
+      "field": "otherSecurities.nominal",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherSecurities.quantity",
+      "field": "otherSecurities.quantity",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherSecurities.type",
+      "field": "otherSecurities.type",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherValuables",
+      "field": "otherValuables",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherValuables.address",
+      "field": "otherValuables.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherValuables.amount",
+      "field": "otherValuables.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherValuables.description",
+      "field": "otherValuables.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherValuables.pledge",
+      "field": "otherValuables.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherVehicles",
+      "field": "otherVehicles",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherVehicles.address",
+      "field": "otherVehicles.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherVehicles.amount",
+      "field": "otherVehicles.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherVehicles.description",
+      "field": "otherVehicles.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherVehicles.identifier",
+      "field": "otherVehicles.identifier",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherVehicles.ownership",
+      "field": "otherVehicles.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "otherVehicles.pledge",
+      "field": "otherVehicles.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "previousNames",
+      "field": "previousNames",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "professional",
+      "field": "professional",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "professional.address",
+      "field": "professional.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "professional.amount",
+      "field": "professional.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "professional.description",
+      "field": "professional.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "professional.pledge",
+      "field": "professional.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "snils",
+      "field": "snils",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "trucks",
+      "field": "trucks",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "trucks.address",
+      "field": "trucks.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "trucks.amount",
+      "field": "trucks.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "trucks.description",
+      "field": "trucks.description",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "trucks.identifier",
+      "field": "trucks.identifier",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "trucks.ownership",
+      "field": "trucks.ownership",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "trucks.pledge",
+      "field": "trucks.pledge",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "registrationAddress",
+      "field": "registrationAddress",
+      "placeholder": "identity"
+    }
+  ],
+  "filling": {
+    "layout": "inventory"
+  }
+}

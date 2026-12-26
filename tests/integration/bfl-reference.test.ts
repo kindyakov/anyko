@@ -126,6 +126,162 @@ function docxTextAndTables(bytes: Uint8Array): string {
     .join('\n');
 }
 
+test('the BFL pilot fills registration in all three forms and leaves unknown transactions unanswered', () => {
+  const resolved =
+    createProcessingProfiles(false).resolve('bfl-bankruptcy-v16');
+  const address = '000000, г. Пример, ул. Синтетическая, д. 71';
+  const values = { ...facts, registrationAddress: address };
+  for (const document of resolved.description.documents) {
+    const render = (answer: string | null) =>
+      docxTextAndTables(
+        generateDocument(
+          resolved.templateBytes(document.version),
+          resolved.templateData(
+            { ...values, majorTransactionsAnswer: answer },
+            document,
+            referenceDate,
+          ),
+        ),
+      );
+    const unknown = render(null);
+    expect(unknown).toContain(address);
+    expect(unknown).not.toContain('и прожива');
+    if (document.id === 'statement') {
+      expect(unknown).not.toContain('мной не были совершены сделки');
+      expect(render('no')).toContain('мной не были совершены сделки');
+      expect(render('yes')).toContain('мной были совершены сделки');
+    }
+  }
+});
+
+test('the BFL pilot groups only explicitly linked creditors and keeps every recorded contract', () => {
+  const resolved =
+    createProcessingProfiles(false).resolve('bfl-bankruptcy-v16');
+  const values = {
+    ...facts,
+    debts: [
+      {
+        name: 'АО «Банк Пример»',
+        creditorRef: 'bank-a',
+        contractNumber: 'LINK-01',
+        amount: '1000.50',
+      },
+      {
+        name: 'АО «Банк Пример»',
+        creditorRef: 'bank-a',
+        contractNumber: 'LINK-02',
+        amount: '2000.75',
+      },
+      {
+        name: 'АО «Банк Пример»',
+        contractNumber: 'SEPARATE-01',
+        amount: '4000.00',
+      },
+    ],
+  };
+  const render = (id: string, input: typeof values) => {
+    const form = resolved.description.documents.find(
+      (document) => document.id === id,
+    );
+    if (!form) throw new Error(`Missing ${id}`);
+    return docxTextAndTables(
+      generateDocument(
+        resolved.templateBytes(form.version),
+        resolved.templateData(input, form, referenceDate),
+      ),
+    );
+  };
+  const statement = render('statement', values);
+  const groups = statement
+    .split('\n')
+    .filter((line) =>
+      line
+        .trimStart()
+        .startsWith('Неспособность удовлетворить требования кредитора'),
+    );
+  expect(groups).toHaveLength(2);
+  expect(groups[0]).toMatch(/LINK-01.*LINK-02/u);
+  expect(groups[1]).toContain('SEPARATE-01');
+  const creditors = render('creditors', values);
+  const contracts = creditors
+    .split('\n')
+    .filter((line) => /LINK-|SEPARATE-/u.test(line));
+  expect(contracts).toHaveLength(3);
+  expect(contracts[0]).toContain('LINK-01');
+  expect(contracts[1]).toContain('LINK-02');
+  expect(contracts[2]).toContain('SEPARATE-01');
+  expect(creditors).toContain('Итого по договорам: 7 001,25 руб.');
+  const partial = {
+    ...values,
+    debts: values.debts.map((row) =>
+      row.contractNumber === 'LINK-02' ? { ...row, amount: '' } : row,
+    ),
+  };
+  expect(render('creditors', partial)).toContain(
+    'Итого по договорам: ______________ руб.',
+  );
+});
+
+test('all pilot forms preserve their source styles and populate long multi-row samples', () => {
+  const profiles = createProcessingProfiles(false);
+  const pilot = profiles.resolve('bfl-bankruptcy-v16');
+  const previous = profiles.resolve('bfl-bankruptcy-v15');
+  const values = {
+    ...facts,
+    registrationAddress:
+      '000000, муниципальный округ Тестовый, населённый пункт Синтетический, улица Проверочная, дом 32, строение 15, квартира 104',
+    debts: Array.from({ length: 42 }, (_, index) => ({
+      name: `Тестовый кредитор ${String(index + 1).padStart(2, '0')}`,
+      amount: '100.00',
+      contractNumber: `CHECK-${String(index + 1).padStart(2, '0')}`,
+    })),
+    realEstate: Array.from({ length: 34 }, (_, index) => ({
+      category: 'квартира',
+      description: `Контрольная квартира ${String(index + 1).padStart(2, '0')}`,
+      address: 'улица Синтетическая, дом 1',
+    })),
+  };
+  for (const form of pilot.description.documents) {
+    const earlier = previous.description.documents.find(
+      ({ id }) => id === form.id,
+    );
+    if (!earlier) throw new Error(`Missing reference for ${form.id}`);
+    const baseline = unzipSync(previous.templateBytes(earlier.version));
+    const source = pilot.templateBytes(form.version);
+    const filled = generateDocument(
+      source,
+      pilot.templateData(values, form, referenceDate),
+    );
+    const parts = unzipSync(filled);
+    for (const path of [
+      'word/styles.xml',
+      'word/numbering.xml',
+      'word/theme/theme1.xml',
+    ]) {
+      expect(parts[path]).toEqual(baseline[path]);
+    }
+    const text = docxTextAndTables(filled);
+    expect(text).toContain(values.registrationAddress);
+    expect(text).not.toMatch(/\{[a-zA-Z#/]\w*\}/u);
+    if (form.id === 'inventory') {
+      expect(text).toContain('Опись имущества гражданина');
+      expect(
+        text.split('\n').filter((line) => /Контрольная квартира/u.test(line)),
+      ).toHaveLength(34);
+    } else {
+      expect(
+        text.split('\n').filter((line) => /CHECK-\d{2}/u.test(line)),
+      ).toHaveLength(42);
+    }
+    if (form.id === 'creditors')
+      expect(text).toContain('Итого по договорам: 4 200,00 руб.');
+    if (form.id === 'statement')
+      expect(text).toContain(
+        'О ПРИЗНАНИИ ГРАЖДАНИНА НЕСОСТОЯТЕЛЬНЫМ (БАНКРОТОМ)',
+      );
+  }
+});
+
 test('v13 keeps the v12 form text and grid and adds the recorded cadastral number', () => {
   const profiles = createProcessingProfiles(false);
   const archived = profiles.resolve('bfl-bankruptcy-v12');

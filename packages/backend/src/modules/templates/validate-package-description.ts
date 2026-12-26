@@ -1,7 +1,5 @@
 import { createHash } from 'node:crypto';
 
-import Docxtemplater from 'docxtemplater';
-import PizZip from 'pizzip';
 import { z } from 'zod';
 
 import { attachmentCategory } from '@anyko/document-values/attachments';
@@ -12,11 +10,26 @@ import type { PackagePublication } from '../../profiles/package-description';
 import { documentPackageSchema } from '../../profiles/template-schema';
 import type { DocumentPackage } from '../../profiles/template-schema';
 
+import { docxBindings } from './infrastructure/docx-reader';
+
 const nonempty = z.string().trim().min(1);
 const publicationSchema = z.strictObject({
   profile: z.strictObject({ id: nonempty, revision: nonempty }),
   scope: z.enum(['production', 'retained', 'internal']).optional(),
   package: documentPackageSchema,
+  authoring: z
+    .strictObject({
+      evidence: z.array(
+        z.strictObject({
+          field: nonempty,
+          columns: z.array(nonempty).min(1).optional(),
+          source: nonempty,
+          repeatRead: z.boolean(),
+        }),
+      ),
+      limitations: z.array(nonempty),
+    })
+    .optional(),
   catalogTitles: z
     .strictObject({
       package: nonempty,
@@ -90,68 +103,6 @@ function unique(keys: readonly (string | number)[], source: string) {
     throw new Error(`Duplicate key in ${source}`);
 }
 
-function docxBindings(bytes: Uint8Array) {
-  const tags = new Map<string, 'scalar' | 'loop' | 'cell'>();
-  const add = (tag: string, kind: 'scalar' | 'loop' | 'cell') => {
-    if (tags.has(tag) && tags.get(tag) !== kind)
-      throw new Error(`Conflicting DOCX tag shape ${tag}`);
-    tags.set(tag, kind);
-  };
-  const inspect: Docxtemplater.DXT.Module = {
-    priority: 10,
-    postparse(parts, options) {
-      // Docxtemplater calls postparse again for the interior of each loop.
-      // Its type declaration omits the options object passed at runtime.
-      if ('basePart' in options) return parts;
-      let row = 0;
-      let nextRow = 0;
-      let loop: { key: string; row: number; cells: number } | undefined;
-      for (const part of parts) {
-        if (part.tag === 'w:tr' && part.position === 'start') row = ++nextRow;
-        if (part.tag === 'w:tr' && part.position === 'end') row = 0;
-        if (part.type !== 'placeholder') continue;
-        const key = part.value;
-        if (!/^[a-zA-Z][a-zA-Z0-9_]*$/u.test(key))
-          throw new Error(`Invalid DOCX tag ${key}`);
-        if (part.module === 'loop') {
-          const { location, inverted } = part as typeof part & {
-            location: 'start' | 'end';
-            inverted?: boolean;
-          };
-          if (location === 'start' && !loop && !inverted) {
-            loop = { key, row, cells: 0 };
-            add(key, 'loop');
-          } else if (
-            location === 'end' &&
-            loop?.key === key &&
-            loop.row === row &&
-            loop.cells
-          ) {
-            loop = undefined;
-          } else {
-            throw new Error(`Invalid DOCX loop ${key}`);
-          }
-        } else if (part.module) {
-          throw new Error(`Unsupported DOCX tag ${key}`);
-        } else if (loop) {
-          loop.cells++;
-          add(`${loop.key}.${key}`, 'cell');
-        } else {
-          add(key, 'scalar');
-        }
-      }
-      if (loop) throw new Error(`Invalid DOCX loop ${loop.key}`);
-      return parts;
-    },
-  };
-  new Docxtemplater(new PizZip(bytes), {
-    paragraphLoop: true,
-    errorLogging: false,
-    modules: [inspect],
-  });
-  return tags;
-}
-
 function validatePreview(
   document: DocumentPackage['documents'][number],
   technical: boolean,
@@ -217,8 +168,19 @@ export function validatePackageDescription(
   description: PackagePublication,
   readBytes: (version: string) => Uint8Array,
 ) {
-  const { package: pack, analysis, requirements, catalogTitles } = description;
+  const {
+    package: pack,
+    analysis,
+    requirements,
+    catalogTitles,
+    authoring,
+  } = description;
   parsePackagePublication(description);
+  if (
+    !authoring &&
+    pack.documents.some(({ filling }) => filling?.functionId === 'bfl-v2')
+  )
+    throw new Error(`Missing authoring rules for ${pack.version}`);
   unique(
     pack.fields.map(({ key }) => key),
     'package fields',
@@ -253,9 +215,25 @@ export function validatePackageDescription(
     );
     if (
       (field.kind === 'rows') !== Boolean(field.columns.length) ||
-      (field.kind === 'rows' && field.valueType)
+      (field.kind === 'rows' && (field.valueType || field.choices))
     )
       throw new Error(`Invalid field shape ${field.key}`);
+    if (field.choices)
+      unique(
+        field.choices.map(({ value }) => value),
+        field.key,
+      );
+  }
+  for (const rule of authoring?.evidence ?? []) {
+    const field = fields.get(rule.field);
+    if (
+      !field ||
+      (field.kind === 'rows') !== !!rule.columns ||
+      rule.columns?.some(
+        (key) => !field.columns.some((column) => column.key === key),
+      )
+    )
+      throw new Error(`Invalid evidence target ${rule.field}`);
   }
   unique(analysis.excludedFields, 'excluded analysis fields');
   if (analysis.excludedFields.some((key) => !fields.has(key)))
@@ -307,7 +285,15 @@ export function validatePackageDescription(
     const bytes = readBytes(version);
     if (createHash('sha256').update(bytes).digest('hex') !== document.checksum)
       throw new Error(`DOCX checksum mismatch in ${version}`);
-    const bindings = docxBindings(bytes);
+    let bindings: ReturnType<typeof docxBindings>;
+    try {
+      bindings = docxBindings(bytes);
+    } catch (error) {
+      throw new Error(
+        `Invalid DOCX in ${version}: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
+    }
     unique(
       placeholders.map(({ tag }) => tag),
       version + ' placeholders',
@@ -354,6 +340,8 @@ export function validatePackageDescription(
       }
       if (!valid || rest.length)
         throw new Error(`Invalid DOCX binding ${tag} in ${version}`);
+      if (authoring && !bindings.has(tag))
+        throw new Error(`Missing DOCX location ${tag} in ${version}`);
     }
     for (const [tag, shape] of bindings) {
       const [key = '', column = ''] = tag.split('.');
@@ -366,7 +354,7 @@ export function validatePackageDescription(
       if (!valid) throw new Error(`Invalid DOCX tag type ${tag} in ${version}`);
       if (
         !declared.has(tag) &&
-        !(shape === 'loop' && computed?.repeats.has(tag))
+        !(!authoring && shape === 'loop' && computed?.repeats.has(tag))
       )
         throw new Error(`Undeclared DOCX tag ${tag} in ${version}`);
     }

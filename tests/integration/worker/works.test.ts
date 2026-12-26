@@ -857,7 +857,7 @@ async function rejects(operation: Promise<unknown>, code: string) {
 test('each debt claim package scopes saved evidence, decisions and the generated DOCX', async () => {
   expect(
     (await apiBackend.workHttp.views.packages()).map(({ version }) => version),
-  ).toEqual(['bfl-bankruptcy-v15']);
+  ).toEqual(['bfl-bankruptcy-v15', 'bfl-bankruptcy-v16']);
   const bfl = await create('bfl-bankruptcy-v12');
   const bflView = await apiBackend.workHttp.views.get(
     memberScope(bfl.workspaceId),

@@ -22,12 +22,15 @@ import { requirePackage, templateBytes } from '../src/runtime/template-assets';
 
 import { templateData } from './helpers/template-data';
 
-test('the selectable BFL package is v15 and only v12 through v15 resolve', () => {
+test('BFL v15 remains the default and the v16 pilot is an explicit choice', () => {
   const packages = createProcessingProfiles(false).available();
-  expect(packages).toHaveLength(1);
+  expect(packages.map(({ version }) => version)).toEqual([
+    'bfl-bankruptcy-v15',
+    'bfl-bankruptcy-v16',
+  ]);
   expect(packages[0]?.technical).toBe(false);
   expect(packages[0]?.version).toBe('bfl-bankruptcy-v15');
-  for (const version of [12, 13, 14, 15]) {
+  for (const version of [12, 13, 14, 15, 16]) {
     expect(
       requirePackage(`bfl-bankruptcy-v${String(version)}`).documents,
     ).toHaveLength(3);

@@ -47,7 +47,7 @@ export async function loadPublishedProcessingProfiles(
   const profiles = createProcessingProfiles(stepwise, additional, snapshots);
   const baseline = createProcessingProfiles(false);
   const baselineVersion = baseline.available()[0]?.version;
-  for (const { package: pack, profile } of baseline.publications) {
+  for (const { package: pack, profile, scope } of baseline.publications) {
     const snapshot = snapshots.find(
       ({ package: { version } }) => version === pack.version,
     );
@@ -58,11 +58,12 @@ export async function loadPublishedProcessingProfiles(
       snapshot.package.technical !== pack.technical ||
       (snapshot.scope !== undefined &&
         snapshot.scope !==
-          (pack.technical
-            ? 'internal'
-            : baselineVersion === pack.version
-              ? 'production'
-              : 'retained'))
+          (scope ??
+            (pack.technical
+              ? 'internal'
+              : baselineVersion === pack.version
+                ? 'production'
+                : 'retained')))
     )
       throw new Error(
         `Package baseline unavailable: ${pack.version}; run db:publish-packages --adopt`,

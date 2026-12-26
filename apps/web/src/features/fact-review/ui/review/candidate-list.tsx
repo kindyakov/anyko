@@ -61,7 +61,11 @@ export function CandidateList({
         ({ field, candidates, conflict, evidenceLost, attention }) => {
           const saved = view.facts.values[field.key];
           const current = values[field.key];
-          const defaultText = view.package.defaultDocumentDate
+          const defaultText = view.package.documents.some(
+            ({ filling }) =>
+              filling?.functionId === 'bfl-v1' &&
+              filling.layout === 'statement',
+          )
             ? statementDefaultValue(values, field.key)
             : undefined;
           const changed = !sameFieldValue(current, saved);
