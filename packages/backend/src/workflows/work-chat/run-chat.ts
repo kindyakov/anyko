@@ -96,13 +96,14 @@ export function createWorkChatRun(
       provider: config.connection.id,
       model: config.extractionModel,
     });
+    const manualFields = policy.chatManualFields?.(work.packageVersion);
     const writer = await prepareChatWriter(deps, {
       attempt,
       requireActor,
       initialRevision: work.revision,
       sessionId: session.id,
       interactionId: interaction.interactionId,
-      fields,
+      fields: fields.filter(({ key }) => !manualFields?.includes(key)),
       assertCurrent: assertRunCurrent,
     });
     const progress =
@@ -154,6 +155,7 @@ export function createWorkChatRun(
           signal,
           ...(progress && { onDelta: progress.push }),
           appliedFields: writer.appliedFields,
+          ...(manualFields?.length && { manualFields }),
           writeField: writer.writeField,
           assertCurrent,
           listSourceImages: async (documentId) =>

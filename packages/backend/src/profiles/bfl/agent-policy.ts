@@ -16,6 +16,10 @@ import { businessAbsenceRule } from './business-absence';
 import { employmentInstructions } from './employment-instructions';
 import { factInstructions } from './fact-instructions';
 import { obligationInstructions } from './obligation-instructions';
+import {
+  pilotBflVersion,
+  pilotManualFields,
+} from './packages/bfl-bankruptcy/versions/v16';
 
 const court: CourtEvidence = {
   name: 'courtName',
@@ -30,6 +34,8 @@ const creditor: CreditorEvidence = {
 };
 
 export const bflAgentPolicy: AgentPolicy = {
+  chatManualFields: (version) =>
+    version === pilotBflVersion ? pilotManualFields : [],
   extraction: (available) =>
     `${factInstructions(available, { extraction: true })} Не смешивай сведения разных людей; отличай должника-заявителя от кредитора, ребёнка и представителя. Денежные суммы сохраняй десятичными строками, не считай итоги и не выводи суммы прописью самостоятельно. Просительную часть не сочиняй: только явно приведённый текст. Правовые нормы не являются сведениями о конкретном человеке. Не заполняй неизвестное и не додумывай. Конфликтующие значения сохрани отдельными кандидатами. ${obligationInstructions(available)} ${employmentInstructions(available)} ${attachmentInstructions(available)}`,
   reconciliation: (available, withChecklist) =>

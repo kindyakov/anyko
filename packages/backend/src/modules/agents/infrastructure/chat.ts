@@ -60,8 +60,7 @@ export function createChatAgent(options: {
       });
       const setWorkField = createTool({
         id: fieldWriteTool,
-        description:
-          'Сразу сохранить одно поле работы по поручению пользователя. Передай ключ поля и точное значение: строку, строки таблицы или null для очистки. Отвечай о результате после вызова.',
+        description: `Сразу сохранить одно поле работы по поручению пользователя. Передай ключ поля и точное значение: строку, строки таблицы или null для очистки. Отвечай о результате после вызова.${input.manualFields?.length ? ' Поля с manualOnly доступны для чтения. Их заполняет юрист в редакторе.' : ''}`,
         inputSchema: fieldWriteSchema,
         outputSchema: z.union([
           fieldChangeSchema,
@@ -121,6 +120,7 @@ export function createChatAgent(options: {
                 label,
                 role,
                 valueType,
+                ...(input.manualFields?.includes(key) && { manualOnly: true }),
               })),
               sources: input.documents,
               summary: input.previousContext?.summary ?? null,

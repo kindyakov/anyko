@@ -881,6 +881,63 @@ async function createChatActor(workspaceId: string) {
   return id;
 }
 
+test('pilot chat cannot record a major transaction answer, but the lawyer can', async () => {
+  const input = await create('bfl-bankruptcy-v16');
+  const { workspaceId, workId } = input;
+  const userId = await createChatActor(workspaceId);
+  const scope = memberScope(workspaceId, userId);
+  const { chat, review } = apiBackend.workHttp;
+  chatHook = async (turn) => {
+    expect(turn.manualFields).toEqual(['majorTransactionsAnswer']);
+    await turn.writeField(
+      { field: 'majorTransactionsAnswer', value: 'no' },
+      'synthetic-unsupported-answer',
+      turn.signal,
+    );
+    await turn.writeField(
+      { field: 'firstName', value: 'Синтетика' },
+      'synthetic-name',
+      turn.signal,
+    );
+    return {
+      answer: 'Проверены материалы.',
+      usage: { inputTokens: 7, outputTokens: 4 },
+    };
+  };
+  try {
+    const { runId } = await chat.send(scope, {
+      workId,
+      userText: 'Укажи имя Синтетика и проверь материалы.',
+      correlationId: crypto.randomUUID(),
+    });
+    const afterChat = await until(input, async () => {
+      const { items } = await chat.list(scope, {
+        workId,
+        page: 1,
+        pageSize: 15,
+      });
+      const turn = items.find(
+        (item) => item.kind === 'chat' && item.runId === runId,
+      );
+      return !!turn && !['queued', 'running'].includes(turn.status);
+    });
+    expect(afterChat.facts.values.majorTransactionsAnswer ?? null).toBeNull();
+    expect(afterChat.facts.values.firstName).toBe('Синтетика');
+    await review.editValues(scope, {
+      workId,
+      revision: afterChat.work.revision,
+      values: { ...afterChat.facts.values, majorTransactionsAnswer: 'no' },
+    });
+    expect(
+      (await apiBackend.workHttp.views.get(scope, workId)).facts.values
+        .majorTransactionsAnswer,
+    ).toBe('no');
+  } finally {
+    chatHook = undefined;
+    await db.user.delete({ where: { id: userId } });
+  }
+});
+
 test('chat shares the work session, waits for the current turn and retains read-only replies', async () => {
   const input = await create();
   const userId = await createChatActor(input.workspaceId);

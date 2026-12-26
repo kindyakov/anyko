@@ -6,6 +6,10 @@ import type { DocumentPackage } from '../../../../template-schema';
 import { pilotEvidence } from '../requirements/evidence';
 import { pilotAddressParts, pilotDocuments } from '../templates';
 
+export const pilotBflVersion = 'bfl-bankruptcy-v16';
+const majorTransactionsAnswer = 'majorTransactionsAnswer';
+export const pilotManualFields = [majorTransactionsAnswer] as const;
+
 function pilotFields(
   fields: DocumentPackage['fields'],
 ): DocumentPackage['fields'] {
@@ -34,7 +38,7 @@ function pilotFields(
         }
       }),
     {
-      key: 'majorTransactionsAnswer',
+      key: majorTransactionsAnswer,
       label:
         'Совершались ли сделки с имуществом свыше 300 000 руб. за три года?',
       kind: 'text',
@@ -57,14 +61,14 @@ export function describePilot(
   const fieldKeys = new Set(fields.map(({ key }) => key));
   const excludedFields = [
     ...previous.analysis.excludedFields,
-    'majorTransactionsAnswer',
+    ...pilotManualFields,
   ];
   const plan = previous.analysis.plan;
   return {
     scope: 'production',
     package: {
       ...previous.package,
-      version: 'bfl-bankruptcy-v16',
+      version: pilotBflVersion,
       title: 'Банкротство гражданина (пилот)',
       fields,
       documents: pilotDocuments,

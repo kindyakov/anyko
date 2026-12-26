@@ -205,6 +205,7 @@ export interface DocumentAgents {
       signal: AbortSignal;
       onDelta?: (delta: ChatDelta) => void;
       appliedFields: AgentFieldChange['field'][];
+      manualFields?: readonly FieldKey[];
       writeField(
         args: AgentFieldWrite,
         toolCallId: string,
