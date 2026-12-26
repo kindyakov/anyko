@@ -105,13 +105,11 @@ interface ProviderResult {
 
 export class ProviderHistoryError extends Error {}
 
-/** One start/finish pair per transport call, including SDK retries.
- * If admission waits for a shared reservation, run beforeSend inside that reservation.
- */
-export type ProviderCallObserver = (
-  input: string | null,
-  beforeSend?: () => Promise<void>,
-) => Promise<(result: ProviderResult) => Promise<void>>;
+/** Reserve a call before checking access and entering the transport. */
+export type ProviderCallObserver = (input: string | null) => Promise<{
+  finish: (result: ProviderResult) => Promise<void>;
+  release: () => Promise<void>;
+}>;
 
 function readStreamResponse(raw: string) {
   return providerStreamData(raw).flatMap((data) => {
@@ -148,23 +146,21 @@ export function observeProviderFetch(
       const signal =
         init?.signal ??
         (request instanceof Request ? request.signal : undefined);
-      let checked: Promise<void> | undefined;
-      const beforeSend = () =>
-        (checked ??= Promise.resolve().then(async () => {
-          signal?.throwIfAborted();
-          await assertCurrent?.();
-          signal?.throwIfAborted();
-        }));
-      const finish =
-        observe &&
-        (await observe(
-          await readProviderRequest(request, init)
-            .then((prompt) => prompt && JSON.stringify(prompt))
-            .catch(() => null),
-          beforeSend,
-        ));
-      await beforeSend();
-      if (!finish) return send();
+      signal?.throwIfAborted();
+      const reservation = await observe?.(
+        await readProviderRequest(request, init)
+          .then((prompt) => prompt && JSON.stringify(prompt))
+          .catch(() => null),
+      );
+      try {
+        signal?.throwIfAborted();
+        await assertCurrent?.();
+        signal?.throwIfAborted();
+      } catch (error) {
+        await reservation?.release().catch(() => {});
+        throw error;
+      }
+      if (!reservation) return send();
       const started = performance.now();
       const report = async (
         response: Response | undefined,
@@ -211,7 +207,7 @@ export function observeProviderFetch(
           ),
         };
         try {
-          await finish(result);
+          await reservation.finish(result);
         } catch (recordingError) {
           if (
             complete &&

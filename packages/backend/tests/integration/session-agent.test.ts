@@ -661,7 +661,10 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
         firstUserMessage ??= request.data?.messages.find(
           ({ role }) => role === 'user',
         )?.content;
-        return Promise.resolve(() => Promise.resolve());
+        return Promise.resolve({
+          finish: () => Promise.resolve(),
+          release: () => Promise.resolve(),
+        });
       },
       fields: fieldDefinitions.filter(
         ({ key }) => key === 'personName' || key === 'birthPlace',
@@ -1097,7 +1100,10 @@ test('Mastra compacts a long tool history and continues from the accepted contex
     },
     observe: (message: string | null) => {
       history.push(message);
-      return Promise.resolve(() => Promise.resolve());
+      return Promise.resolve({
+        finish: () => Promise.resolve(),
+        release: () => Promise.resolve(),
+      });
     },
     traceTool: ({ output }: { output: string | null }) => {
       toolHistory.push(output);

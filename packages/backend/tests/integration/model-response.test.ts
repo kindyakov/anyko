@@ -3,10 +3,11 @@ import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
 import { createDatabase, createDatabasePool } from '@anyko/database';
+import type { ProviderCallObserver } from '@anyko/llm';
 
 import { createDocumentAgents } from '../../src/modules/agents/infrastructure/mastra';
 import { createAgentSessionStore } from '../../src/modules/agents/infrastructure/session-store';
-import { ConnectionErrors } from '../../src/modules/connections/errors';
+import { ConnectionErrors } from '../../src/modules/connections';
 import { emptyFacts } from '../../src/modules/facts';
 import { bflAgentPolicy } from '../../src/profiles/bfl/agent-policy';
 import { publishRegisteredPackages } from '../../src/runtime/publish-packages';
@@ -137,11 +138,14 @@ test.each([
     const result = agents.chat({
       ...chatInput(),
       observe: () =>
-        Promise.resolve(({ output, status, inputTokens }) => {
-          if (ending === 'history-failed')
-            return Promise.reject(new Error('HISTORY_UNAVAILABLE'));
-          recorded.push({ output, status, inputTokens });
-          return Promise.resolve();
+        Promise.resolve({
+          finish: ({ output, status, inputTokens }) => {
+            if (ending === 'history-failed')
+              return Promise.reject(new Error('HISTORY_UNAVAILABLE'));
+            recorded.push({ output, status, inputTokens });
+            return Promise.resolve();
+          },
+          release: () => Promise.resolve(),
         }),
       onDelta: ({ text }) => {
         if (text === preview) provisionalText.resolve(undefined);
@@ -197,8 +201,8 @@ test.each([
   },
 );
 
-test.each(['limit', 'revocation'] as const)(
-  'an in-flight call blocks higher spend through concurrent vision and retry after %s',
+test.each(['limit', 'revocation', 'reservation'] as const)(
+  'provider admission applies to each vision request and retry (%s)',
   async (condition) => {
     const pool = createDatabasePool(
       z.url().parse(process.env.TEST_DATABASE_URL),
@@ -217,7 +221,7 @@ test.each(['limit', 'revocation'] as const)(
         db,
         newId,
         undefined,
-        condition === 'limit' ? 1 : undefined,
+        condition === 'revocation' ? undefined : 1,
       );
     const agents = createDocumentAgents({
       pool,
@@ -278,8 +282,8 @@ test.each(['limit', 'revocation'] as const)(
         revoked
           ? Promise.reject(new ConnectionErrors.Failure('CONNECTION_REVOKED'))
           : Promise.resolve();
-      const observe = (stage: 'chat' | 'vision') =>
-        store()
+      const observe = (stage: 'chat' | 'vision'): ProviderCallObserver => {
+        const reserve = store()
           .history.record({ ...ref, sessionId })
           .observe({
             stage,
@@ -288,6 +292,12 @@ test.each(['limit', 'revocation'] as const)(
             model: stage === 'vision' ? 'fixture-vision' : 'fixture',
             ...(stage === 'vision' && { imagePath: 'images/fixture.png' }),
           });
+        return async (...args) => {
+          const reservation = await reserve(...args);
+          if (condition === 'reservation' && stage === 'chat') revoked = true;
+          return reservation;
+        };
+      };
       const vision = () =>
         agents.describe({
           assertCurrent,
@@ -306,6 +316,21 @@ test.each(['limit', 'revocation'] as const)(
         observe: observe('chat'),
       });
       chat = chatResult.catch((error: unknown) => error);
+      if (condition === 'reservation') {
+        release.resolve(undefined);
+        expect(await chat).toMatchObject({ code: 'CONNECTION_REVOKED' });
+        expect(attempts).toEqual([]);
+        expect((await store().history.read(ref, 1, 10))?.runUsage.calls).toBe(
+          0,
+        );
+
+        revoked = false;
+        expect(await vision().catch((error: unknown) => error)).toMatchObject({
+          code: 'LLM_PROVIDER_CALL_LIMIT',
+        });
+        expect(attempts).toEqual(['vision']);
+        return;
+      }
       await Promise.race([initialRequest.promise, chatResult]);
       revoked = condition === 'revocation';
       const expectedCode =

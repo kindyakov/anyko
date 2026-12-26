@@ -158,10 +158,9 @@ export function createAgentHistoryStore(
         },
         observe:
           ({ imagePath, ...call }) =>
-          async (input, beforeSend) => {
+          async (input) => {
             const id = newId();
             const create = async (tx: Pick<HistoryDb, 'workAgentEvent'>) => {
-              await beforeSend?.();
               await tx.workAgentEvent.create({
                 data: {
                   id,
@@ -196,24 +195,42 @@ export function createAgentHistoryStore(
                 await create(tx);
               });
             }
-            return async (result) => {
-              // Erasure cascades through the session. A late response cannot recreate it.
-              try {
-                const { count } = await db.workAgentEvent.updateMany({
-                  where: { id, ...ref },
-                  data: result,
-                });
-                if (!count) throw new Error('PROVIDER_HISTORY_MISSING');
-              } catch (error) {
-                logger?.warn({
-                  event: 'work_agent_history_completion_failed',
-                  jobId: ref.runId,
-                  jobType: call.stage,
-                  provider: call.provider,
-                  model: call.model,
-                });
-                throw error;
-              }
+            return {
+              async finish(result) {
+                // Erasure cascades through the session. A late response cannot recreate it.
+                try {
+                  const { count } = await db.workAgentEvent.updateMany({
+                    where: { id, ...ref },
+                    data: result,
+                  });
+                  if (!count) throw new Error('PROVIDER_HISTORY_MISSING');
+                } catch (error) {
+                  logger?.warn({
+                    event: 'work_agent_history_completion_failed',
+                    jobId: ref.runId,
+                    jobType: call.stage,
+                    provider: call.provider,
+                    model: call.model,
+                  });
+                  throw error;
+                }
+              },
+              async release() {
+                try {
+                  await db.workAgentEvent.deleteMany({
+                    where: { id, ...ref, status: 'running' },
+                  });
+                } catch (error) {
+                  logger?.warn({
+                    event: 'work_agent_history_reservation_release_failed',
+                    jobId: ref.runId,
+                    jobType: call.stage,
+                    provider: call.provider,
+                    model: call.model,
+                  });
+                  throw error;
+                }
+              },
             };
           },
       };
