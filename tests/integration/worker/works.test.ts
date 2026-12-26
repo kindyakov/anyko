@@ -8,17 +8,12 @@ import { PostgresStore } from '@mastra/pg';
 import { strFromU8, unzipSync } from 'fflate';
 import { z } from 'zod';
 
-import { rightCatalog } from '@anyko/backend/scope';
-import {
-  getWorkAgentHistory,
-  workResponseSchema,
-} from '@anyko/contracts/works';
+import { getWorkAgentHistory } from '@anyko/contracts/works';
 import { createDatabase, createDatabasePool } from '@anyko/database';
 import { LlmError } from '@anyko/llm';
 import { createLogger } from '@anyko/logger';
 import { startJobWorker } from '@anyko/worker/queues';
 
-import { createApp } from '../../../apps/api/src/http/app';
 import type { DocumentAgents } from '../../../packages/backend/src/modules/agents';
 import { createDocumentAgents } from '../../../packages/backend/src/modules/agents/infrastructure/mastra';
 import type {
@@ -45,6 +40,7 @@ import {
   registerDebtClaim,
   unregisterDebtClaim,
 } from './support/debt-claim';
+import { fixtureWorkApp } from './support/work-app';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (
@@ -393,194 +389,6 @@ const terminal = (view: WorkView) =>
   !!view.runs.length &&
   view.runs.every((run) => !['queued', 'running'].includes(run.status));
 
-test('the source checklist preserves scoped manual decisions when the work is analysed again', async () => {
-  const input = await create('bfl-bankruptcy-v12');
-  const { workspaceId, workId } = input;
-  const scope = memberScope(workspaceId);
-  const app = fixtureApp(workspaceId);
-  const workUrl = `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}`;
-  const read = async () => {
-    const response = await app.handle(new Request(workUrl));
-    expect(response.status).toBe(200);
-    return workResponseSchema.parse(await response.json()).checklist ?? [];
-  };
-  const set = (
-    key: string,
-    documentId: string,
-    decision: 'confirmed' | 'rejected',
-    ocrRevision: number | null,
-  ) =>
-    app.handle(
-      new Request(`${workUrl}/checklist-items/${key}/documents/${documentId}`, {
-        method: 'PUT',
-        headers: {
-          origin: apiBackend.workHttp.origin,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ decision, ocrRevision }),
-      }),
-    );
-  const before = await read();
-  expect(before.filter(({ key }) => key === 'debt-certificate')).toHaveLength(
-    1,
-  );
-  expect(before.find(({ key }) => key === 'passport')?.status).toBe('missing');
-  expect(before.find(({ key }) => key === 'marriage')?.status).toBe('clarify');
-  expect(
-    (await set('passport', crypto.randomUUID(), 'confirmed', null)).status,
-  ).toBe(404);
-
-  const quote = 'АО Синтетический Банк\nДоговор № A-42 от 03.01.2025';
-  const obligation = {
-    name: 'АО Синтетический Банк',
-    contractNumber: 'A-42',
-    contractDate: '03.01.2025',
-    amountDate: '08.11.2026',
-    debtStatus: 'Действует',
-    amount: '42.00',
-  };
-  extractFixture = ({ document }) =>
-    Promise.resolve({
-      candidates:
-        document.text.includes(quote) && document.id === certificateId
-          ? [
-              {
-                field: 'debts',
-                value: [
-                  {
-                    name: obligation.name,
-                    contractNumber: obligation.contractNumber,
-                    contractDate: obligation.contractDate,
-                  },
-                ],
-                evidence: [{ documentId: document.id, imagePath: null, quote }],
-              },
-            ]
-          : [],
-      usage: { inputTokens: 7, outputTokens: 9 },
-    });
-  let certificateId: string | undefined;
-  const certificateUpload = pauseStep();
-  parseFixture = async () => {
-    await certificateUpload.wait();
-    return {
-      markdown: quote,
-      processorVersion: 'checklist-fixture',
-    };
-  };
-  let hasChecklistSuggestions = true;
-  reconcileHook = ({ documents, checklistRequirements }) => {
-    expect(
-      checklistRequirements?.some(({ key }) => key === 'debt-certificate'),
-    ).toBe(true);
-    return Promise.resolve({
-      summary: 'Проверены исходники',
-      candidates: [],
-      usage: { inputTokens: 7, outputTokens: 9 },
-      ...(hasChecklistSuggestions && {
-        checklistSuggestions: [
-          ...documents.flatMap(({ id }) => [
-            {
-              requirementKey: 'debt-certificate',
-              documentId: id,
-              quote,
-              imagePath: null,
-              decision: 'found' as const,
-            },
-            {
-              requirementKey: 'bank-statement',
-              documentId: id,
-              quote,
-              imagePath: null,
-              decision: 'review' as const,
-            },
-          ]),
-        ],
-      }),
-    });
-  };
-  try {
-    const first = await upload(input, 'first checklist input');
-    certificateId = first.id;
-    certificateUpload.release();
-    const second = await upload(input, 'second checklist input');
-    const view = await until(
-      input,
-      (state) =>
-        terminal(state) &&
-        state.checklist.find(({ key }) => key === 'debt-certificate')?.sources
-          .length === 2,
-    );
-    const current = view.documents.find(
-      ({ id }) => id === first.id,
-    )?.processingRevision;
-    if (!current) throw new Error('CHECKLIST_SOURCE_NOT_RECOGNISED');
-    const beforeEdits = await apiBackend.workHttp.views.get(scope, workId);
-    await apiBackend.workHttp.review.editValues(scope, {
-      workId,
-      revision: beforeEdits.work.revision,
-      values: {
-        ...beforeEdits.facts.values,
-        debts: [obligation, { ...obligation, contractNumber: 'B-42' }],
-      },
-    });
-    expect(
-      (await set('debt-certificate', first.id, 'confirmed', current + 1))
-        .status,
-    ).toBe(409);
-    expect(
-      (await set('debt-certificate', first.id, 'confirmed', current)).status,
-    ).toBe(200);
-    expect(
-      (await set('bank-statement', first.id, 'rejected', current)).status,
-    ).toBe(200);
-    hasChecklistSuggestions = false;
-    await analyze(input);
-    await until(input, terminal);
-    const checklist = await read();
-    const debts = checklist.find(({ key }) => key === 'debt-certificate');
-    expect(debts?.status).toBe('confirmed');
-    expect(debts?.contracts).toMatchObject([
-      { contractNumber: 'A-42', status: 'confirmed', documentIds: [first.id] },
-      { contractNumber: 'B-42', status: 'missing', documentIds: [] },
-    ]);
-    expect(
-      debts?.sources.find(({ documentId }) => documentId === first.id),
-    ).toMatchObject({
-      status: 'confirmed',
-      quote,
-    });
-    expect(
-      debts?.sources.find(({ documentId }) => documentId === second.id),
-    ).toMatchObject({
-      status: 'found',
-      quote,
-    });
-    expect(
-      checklist.find(({ key }) => key === 'bank-statement')?.sources,
-    ).toMatchObject([{ documentId: second.id, status: 'review' }]);
-    expect(checklist.find(({ key }) => key === 'marriage')?.status).toBe(
-      'clarify',
-    );
-    await apiBackend.workHttp.intake.removeDocument(scope, {
-      workId,
-      documentId: brandDocumentId(first.id),
-    });
-    await until(
-      input,
-      (state) => !state.cleanupPending && state.documents.length === 1,
-    );
-    expect(
-      (await read()).find(({ key }) => key === 'debt-certificate')?.sources,
-    ).toMatchObject([{ documentId: second.id, status: 'found' }]);
-  } finally {
-    certificateUpload.release();
-    parseFixture = undefined;
-    extractFixture = undefined;
-    reconcileHook = undefined;
-  }
-});
-
 test('a bankruptcy statement can be formed, downloaded and the work confirmed without source files', async () => {
   const input = await create('bfl-bankruptcy-v12');
   const scope = memberScope(input.workspaceId);
@@ -588,9 +396,6 @@ test('a bankruptcy statement can be formed, downloaded and the work confirmed wi
   const { workId } = input;
   const empty = await views.get(scope, workId);
   expect(empty.documents).toEqual([]);
-  expect(empty.checklist.every(({ sources }) => sources.length === 0)).toBe(
-    true,
-  );
   expect(empty.availability.generate).toEqual({ available: true });
   await generation.startGeneration(scope, {
     workId,
@@ -626,7 +431,6 @@ test('one persisted package date reaches all four printed positions and previous
   const { views, review, generation } = apiBackend.workHttp;
   const initial = await views.get(scope, workId);
   expect(initial.facts.values.documentDate).toBeNull();
-  expect(initial.checklist.some(({ key }) => key === 'passport')).toBe(true);
   await review.editValues(scope, {
     workId,
     revision: initial.work.revision,
@@ -1346,187 +1150,6 @@ test('chat shares the work session, waits for the current turn and retains read-
   }
 });
 
-test('chat links and unlinks a checklist source, records both changes, and rejects an unavailable source', async () => {
-  const input = await create('bfl-bankruptcy-v12');
-  const { workspaceId, workId } = input;
-  const userId = await createChatActor(workspaceId);
-  const app = fixtureApp(workspaceId, userId);
-  const workUrl = `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}`;
-  const request = (path: string, userText?: string) =>
-    app.handle(
-      new Request(workUrl + path, {
-        method: userText ? 'POST' : 'GET',
-        headers: {
-          origin: apiBackend.workHttp.origin,
-          'content-type': 'application/json',
-          'idempotency-key': crypto.randomUUID(),
-        },
-        body: userText ? JSON.stringify({ userText }) : null,
-      }),
-    );
-  const source = await upload(input, 'checklist chat source');
-  const initial = await until(input, terminal);
-  const file = initial.documents.find(({ id }) => id === source.id);
-  if (!file) throw new Error('CHECKLIST_SOURCE_NOT_FOUND');
-  const unavailable = crypto.randomUUID();
-  const requirementKey = 'debt-certificate';
-  const requirement = initial.checklist.find(
-    ({ key }) => key === requirementKey,
-  );
-  if (!requirement) throw new Error('CHECKLIST_REQUIREMENT_NOT_FOUND');
-  const read = async () => {
-    const response = await request('');
-    expect(response.status).toBe(200);
-    return workResponseSchema.parse(await response.json());
-  };
-  const chatModel = createDocumentAgents({
-    pool: actualPool,
-    fetch: Object.assign(
-      async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
-        const body = (await new Request(url, init).json()) as {
-          messages: { role: string; content?: string }[];
-          tools?: { function: { name: string } }[];
-        };
-        expect(body.tools?.map(({ function: fn }) => fn.name)).toContain(
-          'setChecklistLink',
-        );
-        const lastUser = [...body.messages]
-          .reverse()
-          .find(({ role }) => role === 'user');
-        const content = z
-          .object({ message: z.string(), context: z.unknown() })
-          .parse(JSON.parse(lastUser?.content ?? '{}'));
-        expect(JSON.stringify(content.context)).toContain(requirementKey);
-        const hasResult = body.messages.at(-1)?.role === 'tool';
-        const args = {
-          requirementKey:
-            content.message === 'Неизвестный пункт'
-              ? 'unknown'
-              : requirementKey,
-          documentId:
-            content.message === 'Другой файл' ? unavailable : source.id,
-          decision:
-            content.message === 'Сними отметку' ? 'rejected' : 'confirmed',
-        };
-        return Response.json({
-          id: 'fixture-checklist-edit',
-          object: 'chat.completion',
-          created: 1,
-          model: 'fixture',
-          choices: [
-            {
-              index: 0,
-              finish_reason: hasResult ? 'stop' : 'tool_calls',
-              message: hasResult
-                ? { role: 'assistant', content: 'Обработано.' }
-                : {
-                    role: 'assistant',
-                    content: null,
-                    tool_calls: [
-                      {
-                        id: 'checklist-edit',
-                        type: 'function',
-                        function: {
-                          name: 'setChecklistLink',
-                          arguments: JSON.stringify(args),
-                        },
-                      },
-                    ],
-                  },
-            },
-          ],
-        });
-      },
-      { preconnect: fetch.preconnect },
-    ),
-  });
-  chatHook = (turn) => chatModel.chat(turn);
-  try {
-    const send = async (userText: string, status: string) => {
-      const response = await request('/messages', userText);
-      expect(response.status).toBe(202);
-      const { runId } = z
-        .object({ runId: z.uuid() })
-        .parse(await response.json());
-      let turnStatus: string | undefined;
-      for (let poll = 0; poll < 300; poll++) {
-        const timeline = await request('/messages?pageSize=15');
-        expect(timeline.status).toBe(200);
-        const { items } = z
-          .object({
-            items: z.array(z.object({ runId: z.uuid(), status: z.string() })),
-          })
-          .parse(await timeline.json());
-        turnStatus = items.find((item) => item.runId === runId)?.status;
-        if (turnStatus && !['queued', 'running'].includes(turnStatus)) break;
-        await Bun.sleep(50);
-      }
-      expect(turnStatus).toBe(status);
-      const history = await request(
-        '/runs/' + runId + '/agent-history?pageSize=10',
-      );
-      expect(history.status).toBe(200);
-      const { items } = getWorkAgentHistory.response.schema.parse(
-        await history.json(),
-      );
-      return items.filter(({ kind }) => kind === 'tool');
-    };
-    const links = async () =>
-      (await read()).checklist?.find(({ key }) => key === requirementKey)
-        ?.sources;
-    expect(await links()).toEqual([]);
-    const confirmed = await send('Поставь отметку', 'succeeded');
-    expect(confirmed).toHaveLength(1);
-    expect(confirmed[0]).toMatchObject({
-      checklistChange: {
-        requirementKey,
-        requirementLabel: requirement.label,
-        documentId: source.id,
-        filename: file.filename,
-        before: null,
-        after: 'confirmed',
-      },
-    });
-    expect(await links()).toMatchObject([
-      { documentId: source.id, status: 'confirmed' },
-    ]);
-    await send('Поставь отметку повторно', 'succeeded');
-    expect(await links()).toMatchObject([
-      { documentId: source.id, status: 'confirmed' },
-    ]);
-    const rejected = await send('Сними отметку', 'succeeded');
-    expect(rejected).toHaveLength(1);
-    expect(rejected[0]).toMatchObject({
-      checklistChange: {
-        requirementKey,
-        documentId: source.id,
-        filename: file.filename,
-        before: 'confirmed',
-        after: 'rejected',
-      },
-    });
-    expect(await links()).toEqual([]);
-    expect((await read()).documents.some(({ id }) => id === source.id)).toBe(
-      true,
-    );
-    expect(await send('Другой файл', 'failed')).toMatchObject([
-      { status: 'failed', errorCode: 'NOT_FOUND', checklistChange: null },
-    ]);
-    expect(await send('Неизвестный пункт', 'failed')).toMatchObject([
-      {
-        status: 'failed',
-        errorCode: 'INVALID_WORK_INPUT',
-        checklistChange: null,
-      },
-    ]);
-    expect(await links()).toEqual([]);
-  } finally {
-    chatHook = undefined;
-    await chatModel.stop();
-    await db.user.delete({ where: { id: userId } });
-  }
-});
-
 test('chat tool edits one field, records its history, and restores through the work route', async () => {
   const input = await create();
   const { workspaceId, workId } = input;
@@ -1846,108 +1469,6 @@ test('chat tool edits one field, records its history, and restores through the w
     await db.user.delete({ where: { id: userId } });
   }
 });
-
-test('chat recovery cannot acknowledge a checklist confirmation superseded by a manual rejection', async () => {
-  const input = await create('bfl-bankruptcy-v12');
-  const { workspaceId, workId } = input;
-  const userId = await createChatActor(workspaceId);
-  const scope = memberScope(workspaceId, userId);
-  const { chat, review, views } = apiBackend.workHttp;
-  const source = await upload(input, 'recovered checklist source');
-  const view = await until(input, terminal);
-  const ocrRevision = view.documents.find(
-    ({ id }) => id === source.id,
-  )?.processingRevision;
-  if (!ocrRevision) throw new Error('CHECKLIST_SOURCE_NOT_RECOGNISED');
-  const args = {
-    requirementKey: 'passport',
-    documentId: source.id,
-    decision: 'confirmed',
-  } as const;
-  const beforeRestart = pauseStep();
-  let replay: unknown;
-  let recovered: unknown;
-  let deliveries = 0;
-  chatHook = async (turn) => {
-    if (!turn.checklist) throw new Error('EXPECTED_CHECKLIST_TOOL');
-    deliveries++;
-    if (deliveries === 1) {
-      expect(
-        await turn.checklist.write(args, 'first-confirm', turn.signal),
-      ).toMatchObject({ after: 'confirmed' });
-      await beforeRestart.wait();
-    } else {
-      recovered = turn.checklist.applied;
-      replay = await turn.checklist.write(
-        args,
-        'replayed-confirm',
-        turn.signal,
-      );
-    }
-    return {
-      answer: 'Готово.',
-      usage: { inputTokens: null, outputTokens: null },
-    };
-  };
-  try {
-    if (!worker) throw new Error('EXPECTED_RUNNING_WORKER');
-    const { runId } = await chat.send(scope, {
-      workId,
-      userText: 'Подтверди паспорт.',
-      correlationId: crypto.randomUUID(),
-    });
-    await beforeRestart.entered();
-    await review.editChecklistLink(scope, {
-      ...args,
-      workId,
-      documentId: brandDocumentId(source.id),
-      ocrRevision,
-      decision: 'rejected',
-    });
-    const draining = worker.stop();
-    await db.run.update({
-      where: { id: runId },
-      data: { leaseUntil: new Date(0) },
-    });
-    beforeRestart.release();
-    await draining;
-    await workerBackend.jobs.reconcile();
-    worker = await startJobWorker(workerBackend.jobs, {
-      prefix: workerPrefix + '-checklist-restarted',
-    });
-
-    const deadline = Date.now() + 15_000;
-    for (;;) {
-      const { items } = await chat.list(scope, {
-        workId,
-        page: 1,
-        pageSize: 15,
-      });
-      const entry = items.find((item) => item.runId === runId);
-      if (entry && !['queued', 'running'].includes(entry.status)) {
-        expect(entry).toMatchObject({
-          status: 'partial',
-          errorCode: 'REVISION_CONFLICT',
-          answer: null,
-        });
-        break;
-      }
-      if (Date.now() >= deadline) throw new Error('CHAT_RECOVERY_TIMEOUT');
-      await Bun.sleep(50);
-    }
-    expect(deliveries).toBe(2);
-    expect(recovered).toEqual([]);
-    expect(replay).toEqual({ errorCode: 'REVISION_CONFLICT' });
-    const after = await views.get(scope, workId);
-    expect(
-      after.checklist.find(({ key }) => key === 'passport')?.sources,
-    ).toEqual([]);
-  } finally {
-    beforeRestart.release();
-    chatHook = undefined;
-    await db.user.delete({ where: { id: userId } });
-  }
-}, 30_000);
 
 test('recovery of a chat turn does not reapply a field value superseded before restart', async () => {
   const { workspaceId, workId } = await create();
@@ -3566,30 +3087,7 @@ test('numbered search filters the whole workspace and counts only matching revis
 });
 
 function fixtureApp(workspaceId: string, userId = 'fixture') {
-  const { workHttp, documentHttp } = apiBackend;
-  const access = {
-    ...workHttp.access,
-    session: () =>
-      Promise.resolve({
-        user: {
-          id: userId,
-          name: 'Fixture',
-          email: 'fixture@example.test',
-        },
-        memberships: [
-          {
-            workspace: { id: workspaceId, name: 'Workspace' },
-            rights: [...rightCatalog],
-          },
-        ],
-      }),
-  };
-  return createApp({
-    environment: 'test',
-    logger,
-    workHttp: { ...workHttp, access },
-    documentHttp: { ...documentHttp, access },
-  });
+  return fixtureWorkApp(apiBackend, logger, workspaceId, userId);
 }
 
 test.each(['work document', 'standalone recognition'])(

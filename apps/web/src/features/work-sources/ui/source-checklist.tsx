@@ -2,44 +2,36 @@
 
 import { Collapsible } from '@base-ui/react/collapsible';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  Circle,
-  CircleHelp,
-} from 'lucide-react';
+import { Check, ChevronDown, Circle } from 'lucide-react';
 
-import { editWorkChecklistLink, type WorkView } from '@anyko/contracts/works';
+import {
+  editWorkChecklistLink,
+  type WorkChecklistView,
+  type WorkView,
+} from '@anyko/contracts/works';
 import { StatusPill } from '@anyko/ui';
 
-import { describeWorkCommandError, invalidateWork } from '@/features/works';
+import { describeWorkCommandError } from '@/features/works';
 import { callApi } from '@/lib/api/call';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
-import { ChecklistContracts } from './checklist-contracts';
+import { workChecklistKey } from '../api/checklist';
+
 import { ChecklistLinkForm } from './checklist-link-form';
 import { ChecklistSource } from './checklist-source';
-import { statuses } from './checklist-status';
 
 type Document = WorkView['documents'][number];
 const groups = [
   { applicability: 'usual', title: 'Обычно нужны' },
   { applicability: 'conditional', title: 'По обстоятельствам' },
 ] as const;
-const statusIcons = {
-  confirmed: CheckCircle2,
-  found: Check,
-  review: CircleHelp,
-  missing: Circle,
-  clarify: CircleHelp,
-};
-
 export function SourceChecklist({
   view,
+  indicator,
   onOpen,
 }: {
   view: WorkView;
+  indicator: WorkChecklistView;
   onOpen: (document: Document, page?: number) => void;
 }) {
   const workspaceId = useWorkspaceId();
@@ -64,7 +56,10 @@ export function SourceChecklist({
         },
         body: { decision, ocrRevision: document.processingRevision ?? null },
       }),
-    onSettled: () => invalidateWork(client, workspaceId, workId),
+    onSettled: () =>
+      client.invalidateQueries({
+        queryKey: workChecklistKey(workspaceId, workId),
+      }),
   });
   const byId = new Map(
     view.documents.map((document) => [document.id, document]),
@@ -72,51 +67,30 @@ export function SourceChecklist({
 
   return (
     <div className="grid min-w-0 gap-3">
-      <p
-        aria-hidden
-        className="text-muted flex flex-wrap gap-x-3 gap-y-1 px-1 text-[11px]"
-      >
-        <span className="inline-flex items-center gap-1">
-          <Check size={12} className="text-emerald-300" />
-          найдено
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <CircleHelp size={12} className="text-amber-300" />
-          проверить
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Circle size={12} />
-          нет
-        </span>
-      </p>
       {mutation.isError && (
         <p role="alert" className="text-sm text-red-200">
           {describeWorkCommandError(mutation.error)}
         </p>
       )}
       {groups.map(({ applicability, title }) => {
-        const items = view.checklist?.filter(
+        const items = indicator.checklist.filter(
           (item) => item.applicability === applicability,
         );
-        if (!items?.length) return null;
-        const ready = items.filter(
-          ({ status }) => status === 'confirmed' || status === 'found',
-        ).length;
+        if (!items.length) return null;
         return (
           <div key={applicability}>
             <h3 className="text-muted flex items-center justify-between gap-2 px-1 text-xs font-medium">
               {title}
-              <span className="tabular-nums">
-                {ready} из {items.length}
-              </span>
             </h3>
             <ul
               aria-label={title}
               className="mt-1 divide-y divide-white/[0.06]"
             >
               {items.map((item) => {
-                const [label, tone] = statuses[item.status];
-                const Status = statusIcons[item.status];
+                const marked =
+                  item.status === 'confirmed' || item.status === 'found';
+                const label = marked ? 'Найдено' : 'Пока не отмечено';
+                const Status = marked ? Check : Circle;
                 const remaining = view.documents.filter(
                   (document) =>
                     !item.sources.some(
@@ -133,7 +107,7 @@ export function SourceChecklist({
                         <Status
                           size={15}
                           aria-hidden
-                          className={`shrink-0 ${item.status === 'confirmed' || item.status === 'found' ? 'text-emerald-300' : item.status === 'review' ? 'text-amber-300' : 'text-muted'}`}
+                          className={`shrink-0 ${marked ? 'text-emerald-300' : 'text-muted'}`}
                         />
                         <span className="min-w-0 flex-1">{item.label}</span>
                         <span className="sr-only">{label}</span>
@@ -146,14 +120,9 @@ export function SourceChecklist({
                       <Collapsible.Panel className="grid min-w-0 gap-2 pt-1 pb-3 pl-6">
                         {item.sources.length === 0 && (
                           <div>
-                            <StatusPill tone={tone}>{label}</StatusPill>
+                            <StatusPill tone="neutral">{label}</StatusPill>
                           </div>
                         )}
-                        <ChecklistContracts
-                          item={item}
-                          documents={byId}
-                          onOpen={onOpen}
-                        />
                         {item.sources.length > 0 && (
                           <ul
                             aria-label={`Источники для «${item.label}»`}
@@ -177,7 +146,7 @@ export function SourceChecklist({
                                   itemLabel={item.label}
                                   document={document}
                                   source={source}
-                                  canEdit={view.canEditChecklist === true}
+                                  canEdit={indicator.canEditChecklist}
                                   pending={mutation.isPending}
                                   onOpen={() => {
                                     onOpen(document, source.page ?? undefined);
@@ -193,7 +162,7 @@ export function SourceChecklist({
                             })}
                           </ul>
                         )}
-                        {view.canEditChecklist && remaining.length > 0 && (
+                        {indicator.canEditChecklist && remaining.length > 0 && (
                           <ChecklistLinkForm
                             label={item.label}
                             documents={remaining}

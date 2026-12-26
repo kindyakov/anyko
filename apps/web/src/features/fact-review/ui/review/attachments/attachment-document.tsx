@@ -31,7 +31,6 @@ const categories = Object.entries(attachmentCategories).map(
 /** Файл работы в списке приложений: вид экземпляра, вариант названия и реквизиты. */
 export function DocumentAttachment({
   document,
-  checklist,
   sortable,
   onMove,
   options,
@@ -43,7 +42,6 @@ export function DocumentAttachment({
   onOpen,
 }: {
   document: Document;
-  checklist: NonNullable<WorkView['checklist']>[number] | undefined;
   sortable: boolean;
   onMove: (direction: -1 | 1) => void;
   options: [string, Suggestion][];
@@ -62,48 +60,14 @@ export function DocumentAttachment({
     transform,
     transition,
   } = useSortable({ id: document.id, disabled: disabled || !sortable });
-  const categoriesByRequirement = {
-    'debt-certificate': 'debtCertificate',
-    'insurance-account': 'pensionAccount',
-    property: 'egrn',
-    'procedure-expenses': 'procedureExpenses',
-  } satisfies Record<string, keyof typeof attachmentCategories>;
-  const recognizedCategory =
-    options.length === 1 ? options[0]?.[1].row.category : undefined;
-  const defaultCategory =
-    checklist &&
-    categoriesByRequirement[
-      checklist.key as keyof typeof categoriesByRequirement
-    ];
-  const defaultSuggestion: Suggestion | undefined = checklist
-    ? {
-        row: {
-          description: checklist.label,
-          category:
-            defaultCategory ??
-            attachmentCategory(recognizedCategory) ??
-            'other',
-        },
-      }
-    : undefined;
   const suggestion: Suggestion | undefined =
     choice === 'filename'
       ? {
           row: { description: document.filename, category: 'other' },
         }
       : (options.find(([key]) => key === choice)?.[1] ??
-        defaultSuggestion ??
         (options.length === 1 ? options[0]?.[1] : undefined));
   const variants = [
-    ...(defaultSuggestion && !row
-      ? [
-          {
-            key: 'checklist',
-            text: defaultSuggestion.row.description ?? '',
-            proposed: defaultSuggestion.row,
-          },
-        ]
-      : []),
     ...options.map(([key, { row: proposed }]) => ({
       key,
       text: `${proposed.description ?? ''} · ${attachmentCategories[attachmentCategory(proposed.category) ?? 'other']}`,

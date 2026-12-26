@@ -60,7 +60,6 @@ export function stubHttpOptions(): {
       documents: unused,
       checklistLinks: unused,
       saveChecklistLink: unused,
-      replaceChecklistSuggestions: unused,
       worksForDocument: unused,
       pinPending: unused,
       updateRecognition: unused,
@@ -102,6 +101,7 @@ export function stubHttpOptions(): {
   const views: WorkViews = {
     packages: unused,
     get: unused,
+    checklist: unused,
     agentHistory: unused,
     listAgentHistoryRuns: unused,
     source: unused,

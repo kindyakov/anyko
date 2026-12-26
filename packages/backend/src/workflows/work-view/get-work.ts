@@ -9,14 +9,12 @@ import {
 } from '../../modules/facts';
 import type { GenerationModule } from '../../modules/generation';
 import type { ProcessingModule } from '../../modules/processing';
-import { type ReadTemplateRequirements } from '../../modules/templates';
-import { projectChecklist, type WorksModule } from '../../modules/works';
+import type { WorksModule } from '../../modules/works';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import { requireWork, workLockKey } from '../work-guards';
 import type { ResolveWorkPackage } from '../work-package';
 
-import { checklistWithContracts } from './checklist-contracts';
 import { workAvailability } from './work-availability';
 
 // Представление работы: сборка из модулей под блокировкой работы. Курсор читается первым: параллельные
@@ -29,7 +27,6 @@ export const getWork =
     processing: ProcessingModule;
     connections: ConnectionsModule;
     generation: GenerationModule;
-    templateRequirements: ReadTemplateRequirements;
     documents: DocumentsModule;
     agents: AgentsModule;
     locks: ResourceLocks;
@@ -67,14 +64,6 @@ export const getWork =
       const facts = cleanupPending
         ? emptyFacts(pack.fields)
         : await deps.facts.queries.get(scope, workId, pack.fields);
-      const requirements = await deps.templateRequirements(work.packageVersion);
-      const checklist = projectChecklist(
-        requirements,
-        requirements.length && !cleanupPending
-          ? await deps.works.internal.checklistLinks(scope.workspaceId, workId)
-          : [],
-        rows,
-      );
       const availability = await workAvailability(
         deps,
         scope,
@@ -89,12 +78,6 @@ export const getWork =
           : await deps.agents.internal.get(scope.workspaceId, workId),
         package: pack,
         documents,
-        checklist: checklistWithContracts(
-          checklist,
-          facts,
-          factPolicy?.obligations,
-        ),
-        canEditChecklist: scope.has('works.edit') && !cleanupPending,
         facts: {
           ...facts,
           candidates: markSelectedCandidates(facts, pack.fields, factPolicy),

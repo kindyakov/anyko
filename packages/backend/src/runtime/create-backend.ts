@@ -347,7 +347,6 @@ export function createBackend(
     works,
     facts,
     generation,
-    templateRequirements,
     processing: processingFacade,
     connections,
     agents: agentsFacade,

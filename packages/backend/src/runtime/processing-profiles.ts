@@ -225,15 +225,11 @@ function resolveAnalysis(
       ? {
           ...policy,
           extraction: () => instructions.extraction,
-          reconciliation: (_available, checklist) =>
-            checklist
-              ? instructions.reconciliationWithChecklist
-              : instructions.reconciliation,
+          reconciliation: () => instructions.reconciliation,
           chat: () => instructions.chat,
           ...(instructions.filledFieldReview && {
             filledFieldReview: instructions.filledFieldReview,
           }),
-          ...(instructions.checklist && { checklist: instructions.checklist }),
         }
       : policy,
   };
