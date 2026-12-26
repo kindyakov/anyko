@@ -203,26 +203,33 @@ function contractAmount(amount: string, style: 'statement' | 'creditors') {
 export function statementDebtNarratives(
   version: string | undefined,
   values: Values,
+  recordedGroups?: Row[][],
 ) {
   if (version !== 'statement') return undefined;
-  const { debts, businessDebts } = obligationAmounts(
-    values.debts,
-    values.businessDebts,
-    true,
-  );
-  const groups = groupCreditorObligations([
-    ...(debts ?? []),
-    ...(businessDebts ?? []),
-  ]);
+  const groups = recordedGroups ?? legacyObligationGroups(values);
   return groups.map((group) => {
     const details = creditorRegistryDetails(group);
     const name =
       details.creditorShortName ||
       details.creditorLegalName ||
-      group[0]?.name ||
+      (recordedGroups ? sharedCreditorName(group) : group[0]?.name) ||
       missingTemplateValue;
     return {
       description: `Неспособность удовлетворить требования кредитора ${formatCreditorText(name)} ${group.map((row) => contractNarrative(row)).join('; ')};`,
     };
   });
+}
+
+function sharedCreditorName(group: Row[]) {
+  const names = new Set(group.flatMap(({ name }) => (name ? [name] : [])));
+  return names.size === 1 ? names.values().next().value : undefined;
+}
+
+function legacyObligationGroups(values: Values) {
+  const { debts, businessDebts } = obligationAmounts(
+    values.debts,
+    values.businessDebts,
+    true,
+  );
+  return groupCreditorObligations([...(debts ?? []), ...(businessDebts ?? [])]);
 }

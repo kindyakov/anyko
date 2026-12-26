@@ -13,6 +13,7 @@ import {
   obligationAmounts,
   obligationTemplate,
 } from './obligations';
+import type { recordedObligations } from './recorded-obligations';
 import { contractNarrative, filingMoneyWords } from './statement-layout';
 import { missingTemplateValue } from './template-value';
 import { comparableText } from './text-value';
@@ -29,10 +30,14 @@ export function usesBankruptcyProjection(version: string | undefined): boolean {
   );
 }
 
-export function projectBankruptcyCollections(version: string, values: Values) {
+export function projectBankruptcyCollections(
+  version: string,
+  values: Values,
+  recorded?: ReturnType<typeof recordedObligations>,
+) {
   if (!obligationTemplate(version)) return null;
   const { debts, businessDebts, creditorHeaders, total, totalWords } =
-    obligationAmounts(values.debts, values.businessDebts, true);
+    recorded ?? obligationAmounts(values.debts, values.businessDebts, true);
   const isCreditorList = version === 'creditors';
   const rows = (entries: Row[] | null, other: Row[] | null): Row[] => {
     if (isCreditorList && !entries?.length)
@@ -56,17 +61,26 @@ export function projectBankruptcyCollections(version: string, values: Values) {
           ]),
         ),
       ];
-    const projected =
-      isCreditorList && entries ? groupDebtRows(entries, other ?? []) : entries;
+    const projected: Row[] | null =
+      !isCreditorList || !entries
+        ? entries
+        : recorded
+          ? entries.map((row) => ({
+              ...row,
+              basis: contractNarrative(row, 'creditors'),
+            }))
+          : groupDebtRows(entries, other ?? []);
     return (
       projected?.map((row) => ({
         ...formatCreditor(row),
         name: displayCreditorName(
           isCreditorList
-            ? row.name
+            ? recorded
+              ? row.creditorLegalName || row.name
+              : row.name
             : row.creditorShortName || row.creditorLegalName || row.name,
         ),
-        ...(isCreditorList && { arrears: '-', penalties: '-' }),
+        ...(isCreditorList && !recorded && { arrears: '-', penalties: '-' }),
       })) ?? []
     );
   };

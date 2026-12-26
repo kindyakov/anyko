@@ -1,0 +1,3554 @@
+{
+  "id": "creditors",
+  "version": "bfl-creditors-v5",
+  "title": "Список кредиторов и должников гражданина",
+  "filename": "creditors.docx",
+  "checksum": "4f9d69ed8b6c45ad1d604d127ba6545caf9f8dd0a9b75ad711fe5119807e39df",
+  "margins": {
+    "top": 56.7,
+    "right": 42.5,
+    "bottom": 56.7,
+    "left": 85.05
+  },
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "Список кредиторов и должников гражданина",
+        "align": "center",
+        "bold": true,
+        "fontSize": 15,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [510, 764, 1564, 521, 912, 913, 912, 45, 1129, 781, 1304],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "Информация о гражданине",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 11,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "фамилия",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{lastName}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "имя",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{firstName}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "отчество",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "при наличии",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{middleName}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "в случае изменения фамилии, имени, отчества указать прежние фамилии, имена, отчества",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{previousNames}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "дата рождения",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{birthDate}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "место рождения",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{birthPlace}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "СНИЛС",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{snils}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "ИНН",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "при наличии",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{inn}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 11,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "вид документа",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "паспорт",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "серия (при наличии) и номер",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{documentNumber}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 11,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "Адрес регистрации",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "обязательно",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{registrationAddress}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "widths": [
+        374, 488, 731, 1496, 499, 873, 874, 873, 43, 1079, 748, 1248, 29
+      ],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "I. Сведения о кредиторах гражданина(по денежным обязательствам и (или) обязанности по уплате обязательных платежей,за исключением возникших в результате осуществления гражданином предпринимательской деятельности)",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 13,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "1",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Денежные обязательства",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 12,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "№ п/п",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Содержание обязательства",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Кредитор ",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Место нахождения (место жительства) кредитора",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Основание возникновения",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Сумма обязательства",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Штрафы, пени ииные санкции",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 2,
+              "merge": "start"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "всего",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "в том числе задолженность",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "continue"
+            }
+          ]
+        },
+        {
+          "repeat": "debts",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "{rowNumber}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{type}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{basis}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{arrears}",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{penalties}",
+                  "align": "left",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "widths": [509, 760, 1559, 520, 909, 910, 910, 44, 1125, 779, 1300, 30],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Обязательные платежи",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 11,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "№ п/п",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Наименование налога, сбора или иного обязательного платежа",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Недоимка",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Штрафы, пени ииные санкции",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "mandatoryPayments",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "{rowNumber}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{penalties}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "left",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [1431, 1477, 1058, 1354, 146, 1207, 861, 393, 591, 837],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "II. Сведения о кредиторах гражданина(по денежным обязательствам и (или) обязанности по уплате обязательных платежей,которые возникли в результате осуществления гражданиномпредпринимательской деятельности)",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 10,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "1",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Денежные обязательства",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 9,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "№ п/п",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Содержание обязательства ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Кредитор ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Место нахождения (место жительства) кредитора",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Основание возникновения ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Сумма обязательства",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Штрафы, пени ииные санкции",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "всего",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "в том числе задолженность ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            }
+          ]
+        },
+        {
+          "repeat": "businessDebts",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "{rowNumber}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{type}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{basis}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{arrears}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{penalties}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "widths": [1431, 1477, 1058, 1354, 146, 1207, 861, 393, 591, 837],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Обязательные платежи",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 9,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "№ п/п",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Наименование налога, сбора или иного обязательного платежа",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Недоимка",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Штрафы, пени ииные санкции",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "businessPayments",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "{rowNumber}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{penalties}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "left",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [1435, 1185, 1110, 1357, 394, 963, 864, 641, 346, 1060],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "III. Сведения о должниках гражданина(по денежным обязательствам и (или) обязанности по уплате обязательных платежей,за исключением возникших в результате осуществления гражданином предпринимательской деятельности)",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 10,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "1",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Денежные обязательства",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 9,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "№ п/п",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Содержание обязательства ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Должник ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Место нахождения (место жительства) должника",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Основание возникновения ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Сумма обязательства",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Штрафы, пени ииные санкции",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "всего",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "в том числе задолженность ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            }
+          ]
+        },
+        {
+          "repeat": "receivables",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "{rowNumber}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{type}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{basis}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{arrears}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{penalties}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "widths": [1435, 1185, 1110, 1357, 394, 963, 864, 641, 346, 1060],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Обязательные платежи",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 9,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "№ п/п",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Наименование налога, сбора или иного обязательного платежа",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Сумма к зачету или возврату",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "всего",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "проценты ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "refunds",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "{rowNumber}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{penalties}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "left",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "table",
+      "widths": [1439, 1312, 990, 1113, 643, 470, 990, 1014, 99, 1285],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "IV. Сведения о должниках гражданина(по денежным обязательствам и (или) обязанности по уплате обязательных платежей,которые возникли в результате осуществления гражданиномпредпринимательской деятельности)",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 10,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "1",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Денежные обязательства",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 9,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "№ п/п",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Содержание обязательства ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Должник ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Место нахождения (место жительства) должника",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Основание возникновения ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Сумма обязательства",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Штрафы, пени ииные санкции",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "всего",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "в том числе задолженность ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            }
+          ]
+        },
+        {
+          "repeat": "businessReceivables",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "{rowNumber}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{type}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{address}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{basis}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{arrears}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{penalties}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "widths": [1439, 1312, 990, 1113, 643, 470, 990, 1014, 99, 1285],
+      "bordered": true,
+      "rows": [
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "2",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Обязательные платежи",
+                  "align": "center",
+                  "bold": true,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 9,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "№ п/п",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Наименование налога, сбора или иного обязательного платежа",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 2,
+              "merge": "start"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "Сумма к зачету или возврату",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 5,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": null,
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 12,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "continue"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "всего",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "проценты ",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        },
+        {
+          "repeat": "businessRefunds",
+          "cells": [
+            {
+              "paragraphs": [
+                {
+                  "text": "{rowNumber}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 1,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{name}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 4,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{amount}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 3,
+              "rowSpan": 1,
+              "merge": "none"
+            },
+            {
+              "paragraphs": [
+                {
+                  "text": "{penalties}",
+                  "align": "left",
+                  "bold": false,
+                  "fontSize": 10,
+                  "indent": 0,
+                  "after": 0
+                }
+              ],
+              "span": 2,
+              "rowSpan": 1,
+              "merge": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "left",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "Итого по договорам: {debtTotal} руб.",
+        "align": "left",
+        "bold": true,
+        "fontSize": 10,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "Достоверность и полноту настоящих сведений подтверждаю.",
+        "align": "left",
+        "bold": true,
+        "fontSize": 10,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "",
+        "align": "left",
+        "bold": false,
+        "fontSize": 12,
+        "indent": 0,
+        "after": 0
+      }
+    },
+    {
+      "kind": "paragraph",
+      "paragraph": {
+        "text": "{lastName} {firstName} {middleName} ____________________    {documentDate}",
+        "align": "left",
+        "bold": true,
+        "fontSize": 10,
+        "indent": 0,
+        "after": 0
+      }
+    }
+  ],
+  "placeholders": [
+    {
+      "tag": "birthDate",
+      "field": "birthDate",
+      "placeholder": "DD.MM.YYYY г."
+    },
+    {
+      "tag": "birthPlace",
+      "field": "birthPlace",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessDebts",
+      "field": "businessDebts",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessDebts.address",
+      "field": "businessDebts.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessDebts.amount",
+      "field": "businessDebts.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessDebts.arrears",
+      "field": "businessDebts.arrears",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessDebts.basis",
+      "field": "businessDebts.basis",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessDebts.name",
+      "field": "businessDebts.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessDebts.penalties",
+      "field": "businessDebts.penalties",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessDebts.rowNumber",
+      "field": "businessDebts.rowNumber",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessDebts.type",
+      "field": "businessDebts.type",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessPayments",
+      "field": "businessPayments",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessPayments.amount",
+      "field": "businessPayments.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessPayments.name",
+      "field": "businessPayments.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessPayments.penalties",
+      "field": "businessPayments.penalties",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessPayments.rowNumber",
+      "field": "businessPayments.rowNumber",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessReceivables",
+      "field": "businessReceivables",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessReceivables.address",
+      "field": "businessReceivables.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessReceivables.amount",
+      "field": "businessReceivables.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessReceivables.arrears",
+      "field": "businessReceivables.arrears",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessReceivables.basis",
+      "field": "businessReceivables.basis",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessReceivables.name",
+      "field": "businessReceivables.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessReceivables.penalties",
+      "field": "businessReceivables.penalties",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessReceivables.rowNumber",
+      "field": "businessReceivables.rowNumber",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessReceivables.type",
+      "field": "businessReceivables.type",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessRefunds",
+      "field": "businessRefunds",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessRefunds.amount",
+      "field": "businessRefunds.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessRefunds.name",
+      "field": "businessRefunds.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessRefunds.penalties",
+      "field": "businessRefunds.penalties",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "businessRefunds.rowNumber",
+      "field": "businessRefunds.rowNumber",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "debtTotal",
+      "field": "debtTotal",
+      "placeholder": "RUB_DECIMAL"
+    },
+    {
+      "tag": "debts",
+      "field": "debts",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "debts.address",
+      "field": "debts.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "debts.amount",
+      "field": "debts.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "debts.arrears",
+      "field": "debts.arrears",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "debts.basis",
+      "field": "debts.basis",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "debts.name",
+      "field": "debts.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "debts.penalties",
+      "field": "debts.penalties",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "debts.rowNumber",
+      "field": "debts.rowNumber",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "debts.type",
+      "field": "debts.type",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "documentDate",
+      "field": "documentDate",
+      "placeholder": "DD.MM.YYYY г."
+    },
+    {
+      "tag": "documentNumber",
+      "field": "documentNumber",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "firstName",
+      "field": "firstName",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "inn",
+      "field": "inn",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "lastName",
+      "field": "lastName",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "mandatoryPayments",
+      "field": "mandatoryPayments",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "mandatoryPayments.amount",
+      "field": "mandatoryPayments.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "mandatoryPayments.name",
+      "field": "mandatoryPayments.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "mandatoryPayments.penalties",
+      "field": "mandatoryPayments.penalties",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "mandatoryPayments.rowNumber",
+      "field": "mandatoryPayments.rowNumber",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "middleName",
+      "field": "middleName",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "previousNames",
+      "field": "previousNames",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "receivables",
+      "field": "receivables",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "receivables.address",
+      "field": "receivables.address",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "receivables.amount",
+      "field": "receivables.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "receivables.arrears",
+      "field": "receivables.arrears",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "receivables.basis",
+      "field": "receivables.basis",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "receivables.name",
+      "field": "receivables.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "receivables.penalties",
+      "field": "receivables.penalties",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "receivables.rowNumber",
+      "field": "receivables.rowNumber",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "receivables.type",
+      "field": "receivables.type",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "refunds",
+      "field": "refunds",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "refunds.amount",
+      "field": "refunds.amount",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "refunds.name",
+      "field": "refunds.name",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "refunds.penalties",
+      "field": "refunds.penalties",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "refunds.rowNumber",
+      "field": "refunds.rowNumber",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "snils",
+      "field": "snils",
+      "placeholder": "identity"
+    },
+    {
+      "tag": "registrationAddress",
+      "field": "registrationAddress",
+      "placeholder": "identity"
+    }
+  ],
+  "filling": {
+    "layout": "creditors"
+  }
+}

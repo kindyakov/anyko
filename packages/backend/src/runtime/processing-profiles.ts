@@ -50,7 +50,7 @@ function registeredProfiles(additional: readonly ProcessingProfile[]) {
       packages: bflPackageDescriptions,
       allowsProductionPublication: true,
       factPolicy: bflFactPolicy,
-      fillingFunctions: ['bfl-v1'],
+      fillingFunctions: ['bfl-v1', 'bfl-v2'],
       agentPolicy: bflAgentPolicy,
       templateBytes: bflTemplateBytes,
     },

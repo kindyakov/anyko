@@ -184,6 +184,52 @@ test('a changed file is rejected before tag inspection', () => {
   ).toThrow('DOCX checksum mismatch');
 });
 
+test.each([
+  [
+    'missing slot',
+    (xml: string) => xml.replace('{registrationAddress}', 'Адрес'),
+    'Missing DOCX location registrationAddress',
+  ],
+  [
+    'foreign repeat column',
+    (xml: string) =>
+      xml.replace('{pledge}{/land}', '{pledge}{claimTotal}{/land}'),
+    'Invalid DOCX tag type land.claimTotal',
+  ],
+  ['damaged archive', () => '', 'Invalid DOCX'],
+] as const)(
+  'pilot publication rejects %s and identifies the broken form',
+  (name, change, error) => {
+    const profiles = createProcessingProfiles(false);
+    const pilot = profiles.publications.find(
+      ({ package: pack }) => pack.version === 'bfl-bankruptcy-v16',
+    );
+    if (!pilot) throw new Error('Missing BFL pilot');
+    const { templateBytes } = profiles.resolve(pilot.package.version);
+    const description = structuredClone(pilot);
+    const form = description.package.documents.find(
+      ({ id }) => id === 'inventory',
+    );
+    if (!form) throw new Error('Missing pilot inventory');
+    const zip = new PizZip(templateBytes(form.version));
+    const xml = zip.file('word/document.xml')?.asText();
+    if (!xml) throw new Error('Missing document.xml');
+    const changed = change(xml);
+    expect(changed).not.toBe(xml);
+    zip.file('word/document.xml', changed);
+    const bytes = changed
+      ? zip.generate({ type: 'uint8array' })
+      : new Uint8Array([0]);
+    form.checksum = new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
+    const read = (version: string) =>
+      version === form.version ? bytes : templateBytes(version);
+    expect(() => validatePackageDescription(description, read)).toThrow(error);
+    expect(() => validatePackageDescription(description, read)).toThrow(
+      form.version,
+    );
+  },
+);
+
 test('publication rejects field names reserved for computed template outputs', () => {
   const profiles = createProcessingProfiles(false);
   const original = profiles.publications.find(
