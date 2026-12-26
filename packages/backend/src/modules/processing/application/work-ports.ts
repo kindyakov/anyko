@@ -38,6 +38,10 @@ const workStepSchema = z.object({
 });
 export const workRunSchema = z.object({
   id: z.uuid(),
+  documentIds: z
+    .array(z.uuid())
+    .nullish()
+    .transform((ids) => ids ?? []),
   inputRevision: z
     .number()
     .int()
@@ -138,10 +142,6 @@ export interface WorkRunSnapshot {
   generationId: string | null;
   correlationId: string;
 }
-type AnalysisRecovery = Pick<
-  WorkRunSnapshot,
-  'documentIds' | 'inputRevision' | 'automaticUpload'
->;
 export interface ClaimedWorkRun {
   snapshot: WorkRunSnapshot;
   attemptToken: string;
@@ -161,13 +161,14 @@ export interface WorkRunOutcome {
   errorCode?: string;
 }
 export interface WorkProcessingStore {
-  latestAnalysisRecovery(
-    workspaceId: string,
-    workId: string,
-  ): Promise<AnalysisRecovery | null>;
+  waitingAnalyses(): Promise<
+    Pick<WorkRunSnapshot, 'id' | 'workspaceId' | 'workId' | 'documentIds'>[]
+  >;
+  releaseAnalysis(workspaceId: string, runId: string): Promise<boolean>;
   start(
     input: Omit<WorkRunSnapshot, 'attempts'> & {
       actorId: string;
+      waitForSources?: boolean;
       modelSnapshot: { vision: string; extraction: string };
     },
   ): Promise<void>;

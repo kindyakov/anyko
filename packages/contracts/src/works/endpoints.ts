@@ -315,11 +315,14 @@ export const getWorkDocumentImage = endpoint({
 });
 
 export const analyzeWork = endpoint({
-  summary: 'Запускает анализ исходных документов работы',
+  summary: 'Принимает поручение по выбранным исходным документам работы',
   method: 'POST',
   path: '/workspaces/:workspaceId/works/:workId/analyze',
   params: workParams,
-  response: json(queuedStatusSchema),
+  body: json(
+    z.strictObject({ documentIds: workDocumentSelectionSchema }).optional(),
+  ),
+  response: json(z.object({ status: z.literal('queued'), runId: z.uuid() })),
   status: 202,
   errors: [
     'FORBIDDEN',

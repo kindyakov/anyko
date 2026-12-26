@@ -10,7 +10,7 @@ import { EventHorizon } from '@anyko/ui/brand';
 
 import {
   DocumentViewer,
-  recognitionRetryCode,
+  recognitionFailureText,
   type ViewedDocument,
 } from '@/features/document-recognition';
 import {
@@ -130,11 +130,8 @@ function WorkBody({
     else if (before === 'processing' && stage.kind === 'review')
       setStep((current) => (current === 'extraction' ? 'review' : current));
   }, [stage]);
-  const analyze = () => {
-    commands.analyze(() => {
-      setStep('extraction');
-    });
-  };
+  const showAnalysis = () => setStep('extraction');
+  const analyze = () => commands.analyze(showAnalysis);
   const generate = () => {
     commands.generate(() => {
       setStep('documents');
@@ -250,8 +247,10 @@ function WorkBody({
                 <WorkSources
                   view={view}
                   disabled={commands.disabled}
-                  uploads={commands.uploads}
-                  onUpload={commands.upload}
+                  batch={commands.sourceBatch}
+                  batchBusy={commands.editingBlocked}
+                  onAnalyze={analyze}
+                  onAnalysisAccepted={showAnalysis}
                   onOpen={openDocument}
                   onDelete={deleteDocument}
                   onRetry={commands.retry}
@@ -333,10 +332,11 @@ function WorkBody({
               }
             : undefined
         }
-        requiresRetry={
-          viewing !== undefined &&
-          view.documents.find((item) => item.id === viewing.id)?.errorCode ===
-            recognitionRetryCode
+        requiresRetry={openedSource?.status === 'failed'}
+        recognitionFailure={
+          openedSource?.status === 'failed'
+            ? recognitionFailureText(openedSource.errorCode)
+            : undefined
         }
         retryDisabled={commands.editingBlocked}
         onRetry={commands.retry}

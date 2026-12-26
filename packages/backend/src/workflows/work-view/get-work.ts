@@ -75,13 +75,7 @@ export const getWork =
           : [],
         rows,
       );
-      const availability = await workAvailability(
-        deps,
-        scope,
-        workId,
-        sources,
-        pendingUploadCount > 0,
-      );
+      const availability = await workAvailability(deps, scope, workId, sources);
       return {
         work,
         session: cleanupPending

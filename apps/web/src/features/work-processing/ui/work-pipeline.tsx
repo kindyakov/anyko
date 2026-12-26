@@ -68,7 +68,6 @@ export function WorkPipeline({
   const analyses = analysisRuns(view.runs);
   const [current, ...previous] = analyses;
   const refreshSources =
-    view.pendingUploadCount === 0 &&
     view.documents.length > 0 &&
     (!current ||
       (current.inputRevision !== undefined &&
@@ -82,7 +81,7 @@ export function WorkPipeline({
         </h2>
         <p className="text-muted mt-3 max-w-md leading-7">
           {view.documents.length
-            ? 'Anyko начнёт извлечение автоматически после распознавания файлов. Если файл не прочитан, проверьте его на шаге «Файлы».'
+            ? 'Поручение можно дать, пока идёт распознавание. Anyko начнёт заполнение после подготовки выбранных файлов.'
             : 'Сначала добавьте файлы клиента на шаге «Файлы».'}
         </p>
         {refreshSources && (
@@ -94,12 +93,19 @@ export function WorkPipeline({
             onClick={onAnalyze}
           >
             <Sparkles size={18} />
-            Обновить сведения
+            Заполнить
           </Button>
         )}
       </section>
     );
   const running = current.status === 'queued' || current.status === 'running';
+  const waiting =
+    current.status === 'queued' &&
+    view.documents.some(
+      ({ id, status }) =>
+        current.documentIds?.includes(id) &&
+        (status === 'queued' || status === 'running'),
+    );
   const { done, percent } = runProgress(current.steps);
   const count = (status: Run['steps'][number]['status']) =>
     current.steps.filter((step) => step.status === status).length;
@@ -125,7 +131,11 @@ export function WorkPipeline({
               id="run-title"
               className="font-heading text-xl font-bold tracking-tight"
             >
-              {running ? 'Anyko читает файлы' : 'Последнее извлечение'}
+              {waiting
+                ? 'Поручение принято · ожидаем распознавание'
+                : running
+                  ? 'Anyko читает файлы'
+                  : 'Последнее извлечение'}
             </h2>
             <p className="text-muted mt-1 text-sm">
               Запущено <RelativeTime value={current.createdAt} /> · этапов{' '}
@@ -149,9 +159,7 @@ export function WorkPipeline({
                   onClick={onAnalyze}
                 >
                   <Sparkles size={15} />
-                  {refreshSources
-                    ? 'Обновить сведения'
-                    : 'Повторить извлечение'}
+                  {refreshSources ? 'Учесть новые' : 'Повторить извлечение'}
                 </Button>
               )}
           </div>

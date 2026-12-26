@@ -1,10 +1,9 @@
 'use client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import type { WorkView } from '@anyko/contracts/works';
 
-import { useUploadMatchChoice } from '@/features/document-recognition';
 import { ApiError, isUnauthorized } from '@/lib/api/errors';
 
 import {
@@ -13,20 +12,13 @@ import {
 } from '../model/command-errors';
 
 import { useGenerateWork } from './generation-command';
+import { invalidateWork, useAnalyzeWork, useConfirmWork } from './mutations';
 import {
-  invalidateWork,
-  useAnalyzeWork,
-  useAttachWorkDocuments,
-  useConfirmWork,
-} from './mutations';
-import {
-  type Upload,
-  uploadWorkFiles,
   useDeleteWorkDocument,
   useRetryWorkDocument,
   useUpdatingWorkRecognition,
-  useUploadWorkDocument,
 } from './source-commands';
+import { acceptedUploadIds, useWorkSourceBatch } from './use-work-source-batch';
 
 export function useWorkCommands(
   workspaceId: string,
@@ -36,27 +28,14 @@ export function useWorkCommands(
   const client = useQueryClient();
   const { id: workId, revision } = view.work;
   const [error, setError] = useState('');
-  const [uploads, setUploads] = useState<Upload[]>([]);
-  const clearUploads = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
-  useEffect(
-    () => () => {
-      clearTimeout(clearUploads.current);
-    },
-    [],
-  );
+  const batch = useWorkSourceBatch(workspaceId, view);
   const analysis = useAnalyzeWork(workspaceId, workId);
   const confirmation = useConfirmWork(workspaceId, workId);
   const generation = useGenerateWork(workspaceId, workId);
-  const uploadDocument = useUploadWorkDocument(workspaceId, workId);
-  const match = useUploadMatchChoice(workspaceId);
-  const attach = useAttachWorkDocuments(workspaceId);
   const deletion = useDeleteWorkDocument(workspaceId, workId);
   const retry = useRetryWorkDocument(workspaceId, workId);
   const updatingRecognition = useUpdatingWorkRecognition(workspaceId, workId);
 
-  const uploading = uploads.some((item) => item.state === 'uploading');
   const pending =
     analysis.isPending ||
     confirmation.isPending ||
@@ -64,9 +43,8 @@ export function useWorkCommands(
     generation.isPending ||
     updatingRecognition ||
     retry.isPending ||
-    deletion.isPending ||
-    attach.isPending;
-  const busy = pending || uploading;
+    deletion.isPending;
+  const busy = pending || batch.uploading;
   const availability = view.availability;
   const disabled = {
     analyze: busy || !availability.analyze.available,
@@ -91,20 +69,48 @@ export function useWorkCommands(
       void invalidateWork(client, workspaceId, workId);
   }
 
+  function analyzeDocuments(documentIds: string[], onSuccess: () => void) {
+    if (!documentIds.length || analysis.isPending) return;
+    setError('');
+    analysis.mutate(documentIds, { onSuccess, onError: fail });
+  }
+  const analyzeUploaded = (ids: string[], onSuccess: () => void) =>
+    analyzeDocuments(ids, () => {
+      batch.finishFill();
+      onSuccess();
+    });
+
   return {
     error,
     reasons: [...new Set(reasons)].filter((reason) => reason !== error),
     disabled,
     pending,
-    uploads,
-    uploadMatchDialog: match.dialog,
+    uploadMatchDialog: batch.matchDialog,
     editingBlocked: busy || view.cleanupPending,
     removing: deletion.isPending,
     retryingId: retry.isPending ? retry.variables : undefined,
     analyze: (onSuccess: () => void) => {
-      if (disabled.analyze) return;
-      setError('');
-      analysis.mutate(undefined, { onSuccess, onError: fail });
+      if (!disabled.analyze)
+        analyzeDocuments(
+          view.documents.map(({ id }) => id),
+          onSuccess,
+        );
+    },
+    sourceBatch: {
+      uploads: batch.uploads,
+      fill: batch.fill,
+      select: batch.select,
+      clear: batch.clear,
+      submit: async (fill: boolean, onSuccess: () => void) => {
+        if (busy) return;
+        setError('');
+        const uploaded = await batch.submit(fill);
+        if (!uploaded?.every(({ state }) => state === 'done')) return;
+        if (fill) analyzeUploaded(acceptedUploadIds(uploaded), onSuccess);
+      },
+      fillAccepted: (onSuccess: () => void) => {
+        if (!busy) analyzeUploaded(acceptedUploadIds(batch.uploads), onSuccess);
+      },
     },
     generate: (onSuccess: () => void) => {
       if (disabled.generate) return;
@@ -115,40 +121,6 @@ export function useWorkCommands(
       if (disabled.confirm) return;
       setError('');
       confirmation.mutate({ revision }, { onError: fail });
-    },
-    upload: async (files: File[]) => {
-      if (disabled.upload) return 0;
-      clearTimeout(clearUploads.current);
-      setError('');
-      const attached = new Set(view.documents.map(({ id }) => id));
-      const accepted = await uploadWorkFiles(
-        files,
-        async (file, idempotencyKey) => {
-          if (availability.attach.available && file.size <= 20 * 1024 * 1024) {
-            const choice = await match.decide(file, attached);
-            if (!choice) return false;
-            if (choice.kind === 'reuse') {
-              await attach.mutateAsync({
-                workId,
-                documentIds: [choice.document.id],
-              });
-              attached.add(choice.document.id);
-              return true;
-            }
-          }
-          const { document } = await uploadDocument.mutateAsync({
-            file,
-            idempotencyKey,
-          });
-          attached.add(document.id);
-          return true;
-        },
-        setUploads,
-      );
-      clearUploads.current = setTimeout(() => {
-        setUploads((items) => items.filter((item) => item.state !== 'done'));
-      }, 2500);
-      return accepted;
     },
     remove: async (documentId: string) => {
       if (disabled.remove) return;

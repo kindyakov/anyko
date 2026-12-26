@@ -117,8 +117,6 @@ export interface WorkStore extends WorkDeletionStore {
     workId: string,
   ): Promise<{
     id: bigint;
-    actorId: string;
-    documentIds: string[];
   } | null>;
   dispatchUploadGroup(
     workspaceId: string,

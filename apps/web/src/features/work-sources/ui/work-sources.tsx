@@ -1,5 +1,5 @@
 'use client';
-import { Check, Eye, FolderOpen, Trash2, X } from 'lucide-react';
+import { Eye, FolderOpen, Sparkles, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { workSourceLimit, type WorkView } from '@anyko/contracts/works';
@@ -9,7 +9,6 @@ import {
   FileIcon,
   HoverMist,
   RelativeTime,
-  Spinner,
   stagger,
   StatusPill,
   type Tone,
@@ -20,13 +19,12 @@ import { DropZone } from '@anyko/ui/brand';
 import {
   DocumentRetryButton,
   recognitionFailureText,
-  recognitionRetryCode,
 } from '@/features/document-recognition';
-import type { Upload } from '@/features/works';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
 import { DocumentPicker } from './document-picker';
 import { OcrRevisionAction } from './ocr-revision-action';
+import { UploadBatch, type UploadBatchActions } from './upload-batch';
 
 type Document = WorkView['documents'][number];
 
@@ -43,8 +41,10 @@ export function WorkSources({
   disabled,
   retryDisabled,
   removing,
-  uploads,
-  onUpload,
+  batch,
+  onAnalyze,
+  onAnalysisAccepted,
+  batchBusy,
   onDelete,
   onOpen,
   onRetry,
@@ -53,14 +53,17 @@ export function WorkSources({
   view: WorkView;
   disabled: {
     upload: boolean;
+    analyze: boolean;
     remove: boolean;
     attach: boolean;
     updateRecognition: boolean;
   };
   retryDisabled: boolean;
   removing: boolean;
-  uploads: Upload[];
-  onUpload: (files: File[]) => Promise<number>;
+  batch: UploadBatchActions;
+  onAnalyze(): void;
+  onAnalysisAccepted(): void;
+  batchBusy: boolean;
   onDelete: (document: Document) => Promise<void>;
   onOpen: (document: Document, page?: number) => void;
   onRetry: (documentId: string) => void;
@@ -69,7 +72,11 @@ export function WorkSources({
   const workspaceId = useWorkspaceId();
   const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState<Document>();
-  const uploading = uploads.some((item) => item.state === 'uploading');
+  const uploading = batch.uploads.some((item) => item.state === 'uploading');
+  const previous = view.runs.find(({ kind }) => kind === 'analysis');
+  const hasNew = previous?.documentIds?.length
+    ? view.documents.some(({ id }) => !previous.documentIds?.includes(id))
+    : previous && previous.inputRevision !== view.work.inputRevision;
   const free = workSourceLimit - view.documents.length;
   const dropZone = view.documents.length ? (
     <DropZone
@@ -80,7 +87,7 @@ export function WorkSources({
       accept={accept}
       busy={uploading}
       disabled={disabled.upload}
-      onFiles={onUpload}
+      onFiles={batch.select}
     />
   ) : (
     <DropZone
@@ -90,7 +97,7 @@ export function WorkSources({
       accept={accept}
       busy={uploading}
       disabled={disabled.upload}
-      onFiles={onUpload}
+      onFiles={batch.select}
     />
   );
   // Файлы, которые не прочитались, — первыми: с ними нужно что-то сделать.
@@ -111,43 +118,31 @@ export function WorkSources({
               {view.documents.length} из {workSourceLimit}
             </span>
           </h2>
-          <Button
-            variant="secondary"
-            disabled={disabled.attach}
-            onClick={() => {
-              setPicking(true);
-            }}
-          >
-            <FolderOpen size={16} aria-hidden />
-            Добавить из каталога
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              disabled={disabled.attach}
+              onClick={() => {
+                setPicking(true);
+              }}
+            >
+              <FolderOpen size={16} aria-hidden />
+              Добавить из каталога
+            </Button>
+            {view.documents.length > 0 && (
+              <Button disabled={disabled.analyze} onClick={onAnalyze}>
+                <Sparkles size={16} aria-hidden />
+                {hasNew ? 'Учесть новые' : 'Заполнить'}
+              </Button>
+            )}
+          </div>
         </div>
         {view.documents.length > 0 && <div className="mb-4">{dropZone}</div>}
-        {uploads.length > 0 && (
-          <ul className="mb-4 grid gap-2" aria-label="Загрузка файлов">
-            {uploads.map((item) => (
-              <li
-                key={item.id}
-                className={`animate-rise flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${item.state === 'failed' ? 'border-red-400/25 bg-red-500/[0.06]' : 'border-white/[0.07] bg-white/[0.02]'}`}
-              >
-                <span className="mt-0.5">
-                  {item.state === 'uploading' ? (
-                    <Spinner className="size-4" />
-                  ) : item.state === 'done' ? (
-                    <Check size={16} className="text-emerald-300" />
-                  ) : (
-                    <X size={16} className="text-red-300" />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1 wrap-anywhere">
-                  {item.state === 'failed'
-                    ? item.reason
-                    : `${item.name} — ${item.state === 'uploading' ? 'обрабатываем' : 'добавлен'}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <UploadBatch
+          batch={batch}
+          disabled={batchBusy}
+          onAccepted={onAnalysisAccepted}
+        />
         {!view.documents.length ? (
           <p className="glass text-muted rounded-2xl border border-dashed border-white/10 px-6 py-8 text-center text-sm">
             Пока пусто. Загруженные файлы появятся здесь.
@@ -163,9 +158,6 @@ export function WorkSources({
                 doc.status === 'failed'
                   ? recognitionFailureText(doc.errorCode)
                   : undefined;
-              const requiresRetry =
-                doc.status === 'failed' &&
-                doc.errorCode === recognitionRetryCode;
               return (
                 <li
                   key={doc.id}
@@ -199,7 +191,6 @@ export function WorkSources({
                         variant="ghost"
                         size="icon-sm"
                         aria-label={`Просмотреть ${doc.filename}`}
-                        disabled={doc.status !== 'succeeded' && !requiresRetry}
                         onClick={() => {
                           onOpen(doc);
                         }}

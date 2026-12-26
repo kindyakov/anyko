@@ -89,6 +89,7 @@ import {
   type WorkGeneration,
 } from '../workflows/work-generation';
 import { createWorkIntake, type WorkIntake } from '../workflows/work-intake';
+import { advanceAnalyses } from '../workflows/work-intake/advance-analyses';
 import { advanceUploadGroups } from '../workflows/work-intake/advance-upload-groups';
 import {
   createWorkCleanup,
@@ -534,6 +535,7 @@ export function createBackend(
   const cleanupWorks = createWorkCleanup(work, { ...workErasure, ...offHost });
   const cleanupRetiredCatalog = createRetiredCatalogCleanup(db);
   const advanceUploads = advanceUploadGroups(work);
+  const advanceWaitingAnalyses = advanceAnalyses(work);
   const registry = createJobRegistry({
     processing: jobProcessing,
     ocr: {
@@ -553,8 +555,6 @@ export function createBackend(
         artifacts: createArtifactRegistry(db),
         storage,
         parser,
-        vision: model,
-        connection: connections.internal.connection,
         logger,
       }),
     },
@@ -563,6 +563,7 @@ export function createBackend(
       await cleanupWorks();
       await cleanupRetiredCatalog();
       await advanceUploads();
+      await advanceWaitingAnalyses();
     },
     documents: {
       processing,

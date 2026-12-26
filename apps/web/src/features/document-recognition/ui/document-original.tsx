@@ -11,6 +11,7 @@ export function documentKind(filename: string) {
   if (extension === 'pdf') return 'pdf';
   if (extension === 'docx') return 'docx';
   if (extension === 'heic' || extension === 'heif') return 'heif';
+  if (extension === 'tif' || extension === 'tiff') return 'tiff';
   if (extension && ['jpg', 'jpeg', 'png', 'webp', 'avif'].includes(extension))
     return 'image';
   return 'other';
@@ -45,7 +46,7 @@ export function DocumentOriginal({
       />
     );
   const previewIndex =
-    kind === 'heif'
+    kind === 'heif' || kind === 'tiff'
       ? resultImages?.findIndex(
           ({ path }) => path === 'images/anyko-source-000.jpg',
         )
@@ -90,12 +91,12 @@ export function DocumentOriginal({
           <FileWarning size={24} />
         </span>
         <p className="mt-4 font-medium">
-          {kind === 'heif'
-            ? 'Предпросмотр HEIF пока недоступен'
+          {kind === 'heif' || kind === 'tiff'
+            ? 'Предпросмотр пока недоступен'
             : 'Браузер не показывает этот формат'}
         </p>
         <p className="text-muted mt-2 text-sm leading-6">
-          {kind === 'heif'
+          {kind === 'heif' || kind === 'tiff'
             ? 'Предпросмотр появится после обработки. Оригинал можно скачать.'
             : 'Откройте оригинал в отдельной вкладке или сверяйтесь с распознанным текстом.'}
         </p>

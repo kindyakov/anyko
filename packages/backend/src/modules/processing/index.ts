@@ -22,6 +22,7 @@ export {
 export interface WorkRunStart {
   workId: WorkId;
   kind: 'analysis' | 'generation' | 'chat';
+  waitForSources?: boolean;
   inputRevision: number;
   documentIds: string[];
   settingsRevision: number | null;
@@ -50,7 +51,8 @@ type WorkMaintenance = Pick<
   | 'cancel'
   | 'erase'
   | 'eraseThreads'
-  | 'latestAnalysisRecovery'
+  | 'waitingAnalyses'
+  | 'releaseAnalysis'
   | 'sourceVisuals'
 >;
 export interface ProcessingPorts {
@@ -58,11 +60,6 @@ export interface ProcessingPorts {
   readonly queries: ProcessingQueries;
   readonly internal: WorkMaintenance & {
     active(workspaceId: string, workId: string): Promise<boolean>;
-    startUploadAnalysis(
-      workspaceId: string,
-      actorId: string,
-      input: Omit<WorkRunStart, 'kind' | 'generationId'>,
-    ): Promise<void>;
   };
 }
 export interface ProcessingModule extends ProcessingPorts {

@@ -96,12 +96,14 @@ function PaperSkeleton() {
 export function DocumentViewer({
   document,
   requiresRetry,
+  recognitionFailure,
   retryDisabled,
   onRetry,
   onClose,
 }: {
   document: ViewedDocument | undefined;
   requiresRetry: boolean;
+  recognitionFailure?: string | undefined;
   retryDisabled: boolean;
   onRetry: (documentId: string) => void;
   onClose: () => void;
@@ -115,7 +117,8 @@ export function DocumentViewer({
   );
   const workspaceId = useWorkspaceId();
   const kind = document && documentKind(document.filename);
-  const downloadOriginal = kind === 'docx' || kind === 'heif';
+  const downloadOriginal =
+    kind === 'docx' || kind === 'heif' || kind === 'tiff';
   const canSync = mode === 'split' && (kind === 'docx' || kind === 'pdf');
   const source = document
     ? documentLinks(workspaceId, document).source +
@@ -159,7 +162,7 @@ export function DocumentViewer({
       <Notice
         tone="warning"
         role="status"
-        title={recognitionRetryText}
+        title={recognitionFailure ?? recognitionRetryText}
         action={
           <DocumentRetryButton
             disabled={retryDisabled}

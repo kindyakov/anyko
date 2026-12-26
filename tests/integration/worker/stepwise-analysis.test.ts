@@ -651,6 +651,11 @@ test.each([
         requestKey: crypto.randomUUID(),
       });
       documentId = source.id;
+      await api.workHttp.intake.analyzeWork(scope, {
+        workId,
+        documentIds: [source.id],
+        correlationId: crypto.randomUUID(),
+      });
       const wait = async (
         predicate: (
           view: Awaited<ReturnType<typeof api.workHttp.views.get>>,

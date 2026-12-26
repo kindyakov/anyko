@@ -30,15 +30,8 @@ export function createProcessingModule(deps: ProcessingDeps): ProcessingModule {
         eraseThreads: store.eraseThreads,
         sourceVisuals: (...args) => store.sourceVisuals(...args),
         active: (workspaceId, workId) => store.active(workspaceId, workId),
-        latestAnalysisRecovery: (workspaceId, workId) =>
-          store.latestAnalysisRecovery(workspaceId, workId),
-        startUploadAnalysis: async (workspaceId, userId, input) => {
-          await start(
-            { workspaceId, userId },
-            { ...input, kind: 'analysis', generationId: null },
-            true,
-          );
-        },
+        waitingAnalyses: store.waitingAnalyses,
+        releaseAnalysis: store.releaseAnalysis,
       },
       commands: { start },
       queries: {

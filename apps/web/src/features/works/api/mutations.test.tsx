@@ -59,7 +59,9 @@ test.each([
     const exchanges = serveApi((exchange) => {
       if (exchange.method === 'GET') return json(200, workView);
       posts++;
-      return posts === 1 ? interrupted : json(202, { status: 'queued' });
+      return posts === 1
+        ? interrupted
+        : json(202, { status: 'queued', runId: crypto.randomUUID() });
     });
     const { result } = renderCommands(createQueryClient());
     await waitFor(() => {
@@ -67,12 +69,14 @@ test.each([
     });
 
     let failure: unknown;
-    await result.current.analyze.mutateAsync().catch((error: unknown) => {
-      failure = error;
-    });
+    await result.current.analyze
+      .mutateAsync([workId])
+      .catch((error: unknown) => {
+        failure = error;
+      });
     expect(failure).toMatchObject({ code });
-    await result.current.analyze.mutateAsync();
-    await result.current.analyze.mutateAsync();
+    await result.current.analyze.mutateAsync([workId]);
+    await result.current.analyze.mutateAsync([workId]);
 
     const analyzed = exchanges.filter((item) => item.method === 'POST');
     expect(analyzed.map((item) => item.url)).toEqual([
@@ -80,6 +84,9 @@ test.each([
       `${workAddress}/analyze`,
       `${workAddress}/analyze`,
     ]);
+    expect(analyzed.map(({ body }) => body)).toEqual(
+      Array(3).fill({ documentIds: [workId] }),
+    );
     expect(analyzed[0]?.idempotencyKey).toMatch(uuid);
     expect(analyzed[1]?.idempotencyKey).toBe(analyzed[0]?.idempotencyKey);
     expect(analyzed[2]?.idempotencyKey).toMatch(uuid);
