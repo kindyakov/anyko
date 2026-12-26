@@ -11,6 +11,7 @@ import { createRunState } from '../work-execution/run-state';
 import { workLockKey } from '../work-guards';
 
 import { createChatProgressWriter } from './progress';
+import { createChatSources } from './sources';
 import { prepareChatWriter, requireChatActor } from './write-actions';
 
 export function createWorkChatRun(
@@ -52,44 +53,94 @@ export function createWorkChatRun(
       deps.agents.internal.chat.context({ ...scope, sessionId: session.id }),
       deps.works.internal.documents(workspaceId, workId),
     ]);
-    const documents = links.flatMap(({ id, filename, ocrRevision, deleted }) =>
-      !deleted && run.documentIds.includes(id) && ocrRevision !== null
-        ? [{ id, filename, revision: ocrRevision }]
-        : [],
+    const documents = links.flatMap(
+      ({ id, filename, ocrRevision, deleted }) => {
+        if (deleted || !run.documentIds.includes(id)) return [];
+        const revision = run.sourceRevisions
+          ? run.sourceRevisions.find(({ documentId }) => documentId === id)
+              ?.revision
+          : ocrRevision;
+        return revision == null ? [] : [{ id, filename, revision }];
+      },
     );
-    const loadSource = async (documentId: string) => {
-      const document = documents.find(({ id }) => id === documentId);
-      if (!document) throw new Error('SOURCE_NOT_ALLOWED');
-      const source = await deps.documents.internal.queries.analysisSource({
-        workspaceId,
-        documentId,
-        revision: document.revision,
-      });
-      const visuals = source.imagePaths.length
-        ? (
-            await deps.processing.internal.sourceVisuals(
-              workspaceId,
-              workId,
-              documentId,
-              source.sourceDigest,
-            )
-          ).filter(({ path }) => source.imagePaths.includes(path))
-        : [];
-      return { text: source.text, visuals };
-    };
-    const loaded = new Map<string, ReturnType<typeof loadSource>>();
-    const sourceFor = (documentId: string) => {
-      let source = loaded.get(documentId);
-      if (!source) {
-        source = loadSource(documentId);
-        loaded.set(documentId, source);
-      }
-      return source;
-    };
+    const allowedSources = new Set(documents.map(({ id }) => id));
+    const visibleFacts =
+      chat.mode === 'question'
+        ? {
+            ...facts,
+            candidates: facts.candidates.filter(({ evidence }) =>
+              evidence.every(({ documentId }) =>
+                allowedSources.has(documentId),
+              ),
+            ),
+          }
+        : facts;
     const history = deps.agents.internal.history.record({
       ...ref,
       sessionId: session.id,
     });
+    const sources = createChatSources(
+      deps,
+      workspaceId,
+      workId,
+      documents,
+      async (input) => {
+        try {
+          await assertCurrent();
+          const {
+            documentId,
+            imagePath,
+            image,
+            question,
+            signal: visualSignal,
+          } = input;
+          const callId = deps.newId();
+          const visual = await callModel({
+            logger: deps.logger,
+            callId,
+            runId,
+            correlationId: run.correlationId,
+            stage: 'vision',
+            provider: config.connection.id,
+            model: config.visionModel,
+            execute: () =>
+              deps.agents.model.describe({
+                trace: {
+                  correlationId: run.correlationId,
+                  jobId: runId,
+                  stage: 'ocr',
+                  documentId,
+                },
+                observe: history.observe({
+                  interactionId: callId,
+                  stage: 'vision',
+                  documentId,
+                  imagePath,
+                  provider: config.connection.id,
+                  model: config.visionModel,
+                }),
+                assertCurrent,
+                connection: config.connection,
+                modelId: config.visionModel,
+                disableReasoning: config.visionDisableReasoning,
+                threadId: callId,
+                resource: `${workspaceId}:${workId}`,
+                bytes: image.bytes,
+                mediaType: image.contentType,
+                question,
+                signal: visualSignal,
+              }),
+          });
+          await assertCurrent();
+          return visual.description;
+        } catch (error) {
+          input.signal.throwIfAborted();
+          await assertCurrent();
+          if (!(error instanceof LlmError)) throw error;
+          return null;
+        }
+      },
+    );
     const interaction = { interactionId: deps.newId(), stage: 'chat' as const };
     const observe = history.observe({
       ...interaction,
@@ -97,15 +148,18 @@ export function createWorkChatRun(
       model: config.extractionModel,
     });
     const manualFields = policy.chatManualFields?.(work.packageVersion);
-    const writer = await prepareChatWriter(deps, {
-      attempt,
-      requireActor,
-      initialRevision: work.revision,
-      sessionId: session.id,
-      interactionId: interaction.interactionId,
-      fields: fields.filter(({ key }) => !manualFields?.includes(key)),
-      assertCurrent: assertRunCurrent,
-    });
+    const writer =
+      chat.mode === 'edit'
+        ? await prepareChatWriter(deps, {
+            attempt,
+            requireActor,
+            initialRevision: work.revision,
+            sessionId: session.id,
+            interactionId: interaction.interactionId,
+            fields: fields.filter(({ key }) => !manualFields?.includes(key)),
+            assertCurrent: assertRunCurrent,
+          })
+        : undefined;
     const progress =
       deps.chatProgress &&
       createChatProgressWriter({
@@ -116,6 +170,7 @@ export function createWorkChatRun(
         signal,
         checkpoint: (draft) =>
           attempt.write(async (tx) => {
+            await requireActor(tx);
             const changed = await deps.agents
               .in(tx)
               .internal.chat.checkpoint(ref, draft);
@@ -146,33 +201,37 @@ export function createWorkChatRun(
           connection: config.connection,
           fields,
           policy,
-          facts,
-          currentFacts: () => deps.facts.queries.forAnalysis(scope, fields),
+          facts: visibleFacts,
+          mode: chat.mode,
+          ...(writer
+            ? {
+                currentFacts: () =>
+                  deps.facts.queries.forAnalysis(scope, fields),
+              }
+            : {
+                sourceReader: sources.reader,
+              }),
           previousContext: session.context,
           documents: documents.map(({ id, filename }) => ({ id, filename })),
           messages,
           userText: chat.userText,
           signal,
           ...(progress && { onDelta: progress.push }),
-          appliedFields: writer.appliedFields,
+          appliedFields: writer?.appliedFields ?? [],
           ...(manualFields?.length && { manualFields }),
-          writeField: writer.writeField,
+          writeField:
+            writer?.writeField ??
+            (() => Promise.resolve({ errorCode: 'FORBIDDEN' })),
           assertCurrent,
-          listSourceImages: async (documentId) =>
-            (await sourceFor(documentId)).visuals.map(({ path }) => path),
-          readSource: async (documentId, imagePath) => {
-            const { text, visuals } = await sourceFor(documentId);
-            if (imagePath === null) return text;
-            const visual = visuals.find(({ path }) => path === imagePath);
-            if (!visual) throw new Error('SOURCE_NOT_ALLOWED');
-            return visual.description;
-          },
+          listSourceImages: sources.listSourceImages,
+          readSource: sources.readSource,
         }),
     })
       .then(
-        ({ answer, reasoning }) => ({
+        ({ answer, reasoning, citations }) => ({
           answer,
           ...(reasoning && { reasoning }),
+          ...(citations?.length && { citations }),
         }),
         (error: unknown) => {
           if (signal.aborted) throw error;
@@ -180,7 +239,7 @@ export function createWorkChatRun(
             error instanceof LlmError || isAppError(error)
               ? error.code
               : 'WORK_PROCESSING_FAILED';
-          const failure = writer.failure({ errorCode: code, cause: error });
+          const failure = writer?.failure({ errorCode: code, cause: error });
           if (!failure) throw error;
           return { failure };
         },
@@ -188,7 +247,7 @@ export function createWorkChatRun(
       .finally(async () => {
         await progress?.close();
       });
-    const failure = 'failure' in result ? result.failure : writer.failure();
+    const failure = 'failure' in result ? result.failure : writer?.failure();
     await deps.locks.run(
       workLockKey(workspaceId, workId),
       async (lockSignal) => {
@@ -197,8 +256,10 @@ export function createWorkChatRun(
         else await assertCurrent();
         await attempt.write(
           async (tx, write) => {
-            if (!failure && 'answer' in result)
+            if (!failure && 'answer' in result) {
+              await requireActor(tx);
               await deps.agents.in(tx).internal.chat.answer(ref, result);
+            }
             await write.finish(failure?.outcome ?? { status: 'succeeded' });
             await deps.works
               .in(tx)

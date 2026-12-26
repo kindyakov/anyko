@@ -1,13 +1,6 @@
 import type { ConnectionsModule } from '../../modules/connections';
 import type { ResourceLocks } from '../../modules/documents';
-import {
-  fingerprintInput,
-  IdempotencyFailure,
-} from '../../modules/idempotency';
-import type {
-  ProcessingModule,
-  WorkRunCommandKey,
-} from '../../modules/processing';
+import type { ProcessingModule } from '../../modules/processing';
 import { WorkError, type WorksModule } from '../../modules/works';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -17,6 +10,7 @@ import {
   requireAnalysisInputs,
   workCommandPolicy,
 } from '../work-command-guards';
+import { workRunRequest } from '../work-run-request';
 
 export const analyzeWork =
   (deps: {
@@ -38,14 +32,12 @@ export const analyzeWork =
     scope.require(workCommandPolicy.analyze.right);
     const { workspaceId } = scope;
     const { workId } = input;
-    const command: WorkRunCommandKey | undefined = input.requestKey
-      ? { workspaceId, kind: 'analysis', key: input.requestKey }
-      : undefined;
-    const fingerprint = command
-      ? await fingerprintInput({
-          params: { workspaceId, workId },
-          body: input.documentIds && { documentIds: input.documentIds },
-        })
+    const command = input.requestKey
+      ? await workRunRequest(
+          deps.processing,
+          { workspaceId, workId, kind: 'analysis', key: input.requestKey },
+          input.documentIds && { documentIds: input.documentIds },
+        )
       : undefined;
     let runId: string | undefined;
     await changeWork(
@@ -56,18 +48,8 @@ export const analyzeWork =
         command: 'analyze',
         event: 'processing.queued',
         replay: async () => {
-          if (!command) return false;
-          const accepted =
-            await deps.processing.internal.commandReceipt(command);
-          if (!accepted) return false;
-          if (
-            accepted.workId !== workId ||
-            accepted.fingerprint !== fingerprint
-          )
-            throw new IdempotencyFailure('IDEMPOTENCY_CONFLICT');
-          if (!accepted.runAvailable) throw new WorkError('NOT_FOUND');
-          runId = accepted.runId;
-          return true;
+          runId = await command?.replay();
+          return runId !== undefined;
         },
       },
       async ({ work, documents }) => {
@@ -121,17 +103,7 @@ export const analyzeWork =
               ({ revision }) => revision === null,
             ),
           });
-          if (
-            command &&
-            fingerprint &&
-            !(await processing.internal.rememberCommand({
-              ...command,
-              workId,
-              fingerprint,
-              runId,
-            }))
-          )
-            throw new IdempotencyFailure('IDEMPOTENCY_CONFLICT');
+          await command?.remember(processing, runId);
         };
       },
     );

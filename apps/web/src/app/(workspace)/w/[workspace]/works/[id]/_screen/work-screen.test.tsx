@@ -332,6 +332,7 @@ test('work chat sends a message and reopens with the saved reply and system entr
         pageSize: 15,
         total: sent ? 2 : 1,
         canSend: true,
+        canEdit: true,
       });
     }
     throw new Error(`Unexpected request ${url}`);
@@ -353,7 +354,7 @@ test('work chat sends a message and reopens with the saved reply and system entr
   const posted = requests.find(({ method }) => method === 'POST');
   expect(posted).toMatchObject({
     url: `${workAddress}/messages`,
-    body: { userText: question },
+    body: { userText: question, mode: 'question' },
   });
   expect(posted?.idempotencyKey).toBeTruthy();
   await user.keyboard('{Escape}');
@@ -384,6 +385,7 @@ test('chat shows a failed or partial write with guidance instead of a success re
       pageSize: 15,
       total: 2,
       canSend: true,
+      canEdit: true,
     });
   });
   renderWork();

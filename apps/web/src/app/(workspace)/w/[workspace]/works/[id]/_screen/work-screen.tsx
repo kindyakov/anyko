@@ -343,6 +343,7 @@ function WorkBody({
           tab={agentTab}
           onOpenChange={setAgentOpen}
           onTab={setAgentTab}
+          onOpenSource={openDocument}
         />
         <WorkChecklist
           view={view}

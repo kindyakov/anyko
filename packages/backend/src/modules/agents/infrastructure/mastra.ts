@@ -122,6 +122,7 @@ export function createDocumentAgents(options: {
       const trace = gateway.trace(input.trace, input.modelId, input.connection);
       const transcription = input.purpose === 'transcription';
       const schema = transcription ? transcriptionSchema : descriptionSchema;
+      const question = input.question;
       const providerOptions =
         input.disableReasoning !== false
           ? gateway.reasoningOptions(input.connection, 'none')
@@ -163,7 +164,9 @@ export function createDocumentAgents(options: {
                     type: 'text',
                     text: transcription
                       ? 'Верни один JSON-объект с распознанным текстом в поле description.'
-                      : 'Верни один JSON-объект с краткой записью в поле description.',
+                      : question
+                        ? `Ответь по видимому содержимому на вопрос ${JSON.stringify(question)}. Верни JSON-объект с ответом в поле description.`
+                        : 'Верни один JSON-объект с краткой записью в поле description.',
                   },
                   {
                     type: 'image',

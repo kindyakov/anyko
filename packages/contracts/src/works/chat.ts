@@ -13,6 +13,14 @@ export const chatProgress = z.object({
 });
 export type ChatProgress = z.infer<typeof chatProgress>;
 
+const chatMode = z.enum(['question', 'edit']);
+const chatCitation = z.object({
+  link: z.string().regex(/^#source-[1-9]\d*$/u),
+  documentId: z.uuid(),
+  revision: z.number().int().positive(),
+  fragmentId: z.string().regex(/^[a-z][a-z0-9.]{0,63}$/u),
+});
+
 export const workChatTimeline = pageResponseSchema(
   z.object({
     runId: z.uuid(),
@@ -23,14 +31,17 @@ export const workChatTimeline = pageResponseSchema(
     userText: z.string().nullable(),
     answer: z.string().nullable(),
     reasoning: z.string().optional(),
+    mode: chatMode.optional(),
+    citations: z.array(chatCitation).optional(),
     attempt: z.number().int().positive().optional(),
     draft: chatProgress.optional(),
   }),
-  { canSend: z.boolean() },
+  { canSend: z.boolean(), canEdit: z.boolean() },
 );
 
 export const workChatMessage = z.strictObject({
   userText: z.string().trim().min(1).max(6000),
+  mode: chatMode.optional(),
 });
 
 export type WorkChatTimeline = z.infer<typeof workChatTimeline>;

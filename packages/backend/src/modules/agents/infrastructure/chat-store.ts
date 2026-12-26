@@ -1,6 +1,12 @@
+import { z } from 'zod';
+
 import type { Database } from '@anyko/database';
 
-import type { AgentChatStore } from '../application/chat';
+import {
+  type AgentChatStore,
+  chatCitationSchema,
+  chatModeSchema,
+} from '../application/chat';
 import { chatProgressSchema } from '../application/chat-progress';
 
 export function createAgentChatStore(
@@ -16,12 +22,17 @@ export function createAgentChatStore(
         select: {
           sessionId: true,
           userText: true,
+          mode: true,
           run: { select: { initiatedBy: true } },
         },
       });
       if (!turn) return null;
       const { run, ...chat } = turn;
-      return { ...chat, userId: run.initiatedBy };
+      return {
+        ...chat,
+        mode: chatModeSchema.parse(chat.mode),
+        userId: run.initiatedBy,
+      };
     },
     async checkpoint(where, draft) {
       const changed = await db.workChatTurn.updateMany({
@@ -34,10 +45,15 @@ export function createAgentChatStore(
       });
       return changed.count === 1;
     },
-    async answer(where, { answer, reasoning }) {
+    async answer(where, { answer, reasoning, citations }) {
       const changed = await db.workChatTurn.updateMany({
         where: { ...where, answer: null },
-        data: { answer, answerReasoning: reasoning ?? null, draft: {} },
+        data: {
+          answer,
+          answerReasoning: reasoning ?? null,
+          ...(citations && { citations }),
+          draft: {},
+        },
       });
       if (changed.count !== 1) throw new Error('STALE_CHAT_TURN');
     },
@@ -79,6 +95,8 @@ export function createAgentChatStore(
                 userText: true,
                 answer: true,
                 answerReasoning: true,
+                mode: true,
+                citations: true,
                 draft: true,
               },
             },
@@ -89,8 +107,13 @@ export function createAgentChatStore(
       return {
         items: rows.map(({ id, createdAt, chatTurn, attempts, ...row }) => {
           const draft = chatProgressSchema.safeParse(chatTurn?.draft).data;
+          const citations = z
+            .array(chatCitationSchema)
+            .safeParse(chatTurn?.citations).data;
           return {
             ...row,
+            ...(chatTurn && { mode: chatModeSchema.parse(chatTurn.mode) }),
+            ...(citations?.length && { citations }),
             runId: id,
             createdAt: createdAt.toISOString(),
             kind: chatTurn ? 'chat' : 'analysis',

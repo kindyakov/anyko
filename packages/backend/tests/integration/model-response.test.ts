@@ -22,6 +22,7 @@ const unused = () => Promise.reject(new Error('UNEXPECTED_TOOL'));
 
 function chatInput() {
   return {
+    mode: 'edit' as const,
     policy: bflAgentPolicy,
     connection,
     modelId: 'fixture',

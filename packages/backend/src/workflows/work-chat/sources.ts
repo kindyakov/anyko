@@ -1,0 +1,157 @@
+import type {
+  ChatSourceFragment,
+  ChatSourceReader,
+} from '../../modules/agents';
+import type { DocumentImage, SourceFragment } from '../../modules/documents';
+import type { WorkDependencies } from '../work-dependencies';
+
+type SourceRef = { id: string; filename: string; revision: number };
+
+function projectFragment(fragment: SourceFragment): ChatSourceFragment {
+  const {
+    id,
+    kind,
+    origin,
+    position,
+    rows,
+    text,
+    partial,
+    continuationOf,
+    reason,
+  } = fragment;
+  const label =
+    position.type === 'docx'
+      ? `Блок ${String(position.block)}`
+      : position.type === 'pdf'
+        ? `Страница ${String(position.page)}`
+        : position.type === 'raster'
+          ? `Кадр ${String(position.frame)}`
+          : 'Документ';
+  return {
+    id,
+    kind,
+    origin,
+    position: label,
+    ...(text && { text }),
+    ...(rows && { rows }),
+    ...(partial && { partial }),
+    ...(continuationOf && { continuationOf }),
+    ...(reason && { reason }),
+  };
+}
+
+export function createChatSources(
+  deps: Pick<WorkDependencies, 'documents' | 'processing'>,
+  workspaceId: string,
+  workId: string,
+  sources: readonly SourceRef[],
+  inspectImage: (input: {
+    documentId: string;
+    imagePath: string;
+    image: DocumentImage;
+    question: string;
+    signal: AbortSignal;
+  }) => Promise<string | null>,
+) {
+  function sourceRef(documentId: string) {
+    const source = sources.find(({ id }) => id === documentId);
+    if (!source) throw new Error('SOURCE_NOT_ALLOWED');
+    return { workspaceId, documentId, revision: source.revision };
+  }
+
+  type LoadedSource = Awaited<ReturnType<typeof loadSource>>;
+  const loaded = new Map<string, Promise<LoadedSource>>();
+  async function loadSource(documentId: string) {
+    const ref = sourceRef(documentId);
+    const source = await deps.documents.internal.queries.analysisSource(ref);
+    const visuals = source.imagePaths.length
+      ? (
+          await deps.processing.internal.sourceVisuals(
+            workspaceId,
+            workId,
+            documentId,
+            source.sourceDigest,
+          )
+        ).filter(({ path }) => source.imagePaths.includes(path))
+      : [];
+    return { text: source.text, visuals };
+  }
+  function sourceFor(documentId: string) {
+    const existing = loaded.get(documentId);
+    if (existing) return existing;
+    const pending = loadSource(documentId);
+    loaded.set(documentId, pending);
+    return pending;
+  }
+
+  type Result = ReturnType<typeof deps.documents.internal.queries.result>;
+  const results = new Map<string, Result>();
+  function resultFor(documentId: string) {
+    const existing = results.get(documentId);
+    if (existing) return existing;
+    const pending = deps.documents.internal.queries.result(
+      sourceRef(documentId),
+    );
+    results.set(documentId, pending);
+    return pending;
+  }
+
+  const reader: ChatSourceReader = {
+    async catalog(documentId) {
+      const { revision, fragmentCatalog } = await resultFor(documentId);
+      return fragmentCatalog
+        ? {
+            revision,
+            fragments: fragmentCatalog.fragments.map(projectFragment),
+            truncated: fragmentCatalog.truncated,
+          }
+        : null;
+    },
+    async original(documentId, fragmentId, question, signal) {
+      const { fragmentCatalog, images } = await resultFor(documentId);
+      const fragment = fragmentCatalog?.fragments.find(
+        ({ id }) => id === fragmentId,
+      );
+      if (!fragment) throw new Error('SOURCE_FRAGMENT_NOT_ALLOWED');
+      if (
+        fragment.origin === 'native' &&
+        (fragment.text || fragment.rows?.length)
+      )
+        return { kind: 'native', fragment: projectFragment(fragment) };
+      const path =
+        fragment.imagePath ??
+        (fragment.position.type === 'raster'
+          ? `images/anyko-source-${String(fragment.position.frame - 1).padStart(3, '0')}.jpg`
+          : undefined);
+      const visual = images.find((image) => image.path === path);
+      if (!visual) return { kind: 'unavailable' };
+      const image = await deps.documents.internal.queries.image({
+        ...sourceRef(documentId),
+        index: visual.index,
+      });
+      const description = await inspectImage({
+        documentId,
+        imagePath: visual.path,
+        image,
+        question,
+        signal,
+      });
+      return description === null
+        ? { kind: 'unavailable' }
+        : { kind: 'visual_description', description };
+    },
+  };
+  return {
+    reader,
+    listSourceImages: async (documentId: string) => {
+      return (await sourceFor(documentId)).visuals.map(({ path }) => path);
+    },
+    readSource: async (documentId: string, imagePath: string | null) => {
+      const { text, visuals } = await sourceFor(documentId);
+      if (imagePath === null) return text;
+      const visual = visuals.find(({ path }) => path === imagePath);
+      if (!visual) throw new Error('SOURCE_NOT_ALLOWED');
+      return visual.description;
+    },
+  };
+}

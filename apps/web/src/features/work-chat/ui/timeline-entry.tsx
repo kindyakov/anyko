@@ -17,6 +17,7 @@ import { Bubble, BubbleContent, Message, MessageContent } from '@anyko/ui/chat';
 import { chatRunErrorText } from '../model/run-error';
 
 type Entry = WorkChatTimeline['items'][number];
+type Citation = NonNullable<Entry['citations']>[number];
 const statuses: Record<Entry['status'], { text: string; tone: Tone }> = {
   queued: { text: 'В очереди', tone: 'progress' },
   running: { text: 'Выполняется', tone: 'progress' },
@@ -32,9 +33,11 @@ const answerStyles =
 export function TimelineEntry({
   entry,
   onDetails,
+  onOpenCitation,
 }: {
   entry: Entry;
   onDetails: () => void;
+  onOpenCitation: (citation: Citation) => void;
 }) {
   const status = statuses[entry.status];
   const failed = entry.status === 'failed' || entry.status === 'partial';
@@ -129,6 +132,30 @@ export function TimelineEntry({
                   remarkPlugins={[remarkGfm]}
                   disallowedElements={['img', 'input']}
                   skipHtml
+                  components={{
+                    a: ({ href, children }) => {
+                      const citation = entry.citations?.find(
+                        ({ link }) => link === href,
+                      );
+                      if (citation)
+                        return (
+                          <a
+                            href={href}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              onOpenCitation(citation);
+                            }}
+                          >
+                            {children}
+                          </a>
+                        );
+                      return entry.mode === 'question' ? (
+                        <>{children}</>
+                      ) : (
+                        <a href={href}>{children}</a>
+                      );
+                    },
+                  }}
                 >
                   {entry.answer}
                 </Markdown>
