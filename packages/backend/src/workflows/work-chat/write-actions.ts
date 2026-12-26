@@ -1,20 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { WorkspaceActorScope } from '../../modules/access';
-import {
-  checklistWriteTool,
-  type DocumentAgents,
-  fieldWriteTool,
-} from '../../modules/agents';
+import { type DocumentAgents, fieldWriteTool } from '../../modules/agents';
 import type { WorkAttempt } from '../../modules/processing';
 import { WorkError } from '../../modules/works';
 import { AppError, isAppError } from '../../platform/errors';
-import { brandDocumentId, brandWorkId } from '../../platform/ids';
+import { brandWorkId } from '../../platform/ids';
 import type { Tx } from '../../platform/transactions';
 import type { FieldDefinition } from '../../profiles/fields';
 import type { WorkDependencies } from '../work-dependencies';
-import { workLockKey } from '../work-guards';
-import { editChecklistLink } from '../work-review/edit-checklist';
 import { editWorkField } from '../work-review/edit-values';
 
 export function requireChatActor(
@@ -32,8 +26,7 @@ export function requireChatActor(
 
 type ChatInput = Parameters<DocumentAgents['chat']>[0];
 type WriteField = ChatInput['writeField'];
-type WriteChecklist = NonNullable<ChatInput['checklist']>['write'];
-type WriteArgs = Parameters<WriteField | WriteChecklist>[0];
+type WriteArgs = Parameters<WriteField>[0];
 
 export async function prepareChatWriter(
   deps: WorkDependencies,
@@ -44,7 +37,6 @@ export async function prepareChatWriter(
     sessionId: string;
     interactionId: string;
     fields: readonly FieldDefinition[];
-    checklistSources: ReadonlyMap<string, number | null>;
     assertCurrent: () => Promise<number>;
   },
 ) {
@@ -56,69 +48,15 @@ export async function prepareChatWriter(
     stage: 'chat' as const,
   };
   const history = deps.agents.internal.history;
-  const [saved, savedChecklist] = await Promise.all([
-    history.fieldWrites(ref),
-    history.checklistWrites(ref),
-  ]);
+  const saved = await history.fieldWrites(ref);
   saved.sort((a, b) => a.change.revision - b.change.revision);
   const appliedFields = [...new Set(saved.map(({ change }) => change.field))];
-  const checklistKey = ({
-    requirementKey,
-    documentId,
-  }: Parameters<WriteChecklist>[0]) => `${requirementKey}:${documentId}`;
-  const recoveredChecklist = new Map(
-    savedChecklist.map((receipt) => [checklistKey(receipt.args), receipt]),
-  );
-  const latestRevisions = [
-    saved.at(-1)?.change.revision,
-    savedChecklist.at(-1)?.change.revision,
-  ].filter((item) => item !== undefined);
-  let revision = latestRevisions.length
-    ? Math.max(...latestRevisions)
-    : input.initialRevision;
-  const checkChecklist = async (args: Parameters<WriteChecklist>[0]) => {
-    const ocrRevision = input.checklistSources.get(args.documentId);
-    if (ocrRevision === undefined) return false;
-    const [links, documents] = await Promise.all([
-      deps.works.internal.checklistLinks(workspaceId, workId),
-      deps.works.internal.documents(workspaceId, workId),
-    ]);
-    return (
-      documents.some(
-        (row) =>
-          !row.deleted &&
-          row.id === args.documentId &&
-          row.ocrRevision === ocrRevision,
-      ) &&
-      links.some(
-        (link) =>
-          link.requirementKey === args.requirementKey &&
-          link.documentId === args.documentId &&
-          link.ocrRevision === ocrRevision &&
-          link.decision === args.decision,
-      )
-    );
-  };
-  const lockKey = workLockKey(workspaceId, workId);
-  const appliedChecklist = recoveredChecklist.size
-    ? await deps.locks.run(lockKey, async () => {
-        if ((await assertCurrent()) !== revision) return [];
-        const changes = await Promise.all(
-          [...recoveredChecklist.values()].map(async ({ args, change }) =>
-            (await checkChecklist(args)) ? [change] : [],
-          ),
-        );
-        return changes.flat();
-      })
-    : [];
+  let revision = saved.at(-1)?.change.revision ?? input.initialRevision;
   const calls = new Map(saved.map((receipt) => [receipt.toolCallId, receipt]));
-  const checklistCalls = new Map(
-    savedChecklist.map((receipt) => [receipt.toolCallId, receipt]),
-  );
   const recoveredFields = new Map(
     saved.map((receipt) => [receipt.args.field, receipt]),
   );
-  let hasApplied = latestRevisions.length > 0;
+  let hasApplied = saved.length > 0;
   const attemptDeps = (signal: AbortSignal): WorkDependencies => ({
     ...deps,
     uow: {
@@ -184,60 +122,6 @@ export async function prepareChatWriter(
     );
   }
 
-  function writeChecklist(
-    ...[args, toolCallId, signal]: Parameters<WriteChecklist>
-  ) {
-    return queueWrite(
-      checklistWriteTool,
-      args,
-      toolCallId,
-      signal,
-      async (scope, currentRevision, payload) => {
-        const ocrRevision = input.checklistSources.get(args.documentId);
-        if (ocrRevision === undefined) throw new WorkError('NOT_FOUND');
-        const previous = checklistCalls.get(toolCallId);
-        if (previous && !isDeepStrictEqual(previous.args, args))
-          throw new WorkError('INVALID_WORK_INPUT');
-        const recovered =
-          recoveredChecklist.get(checklistKey(args)) ?? previous;
-        if (recovered) {
-          if (
-            currentRevision !== revision ||
-            !isDeepStrictEqual(recovered.args, args) ||
-            !(await deps.locks.run(
-              lockKey,
-              async (lockSignal) => {
-                await requireActor();
-                const matches =
-                  (await assertCurrent()) === revision &&
-                  (await checkChecklist(args));
-                lockSignal.throwIfAborted();
-                return matches;
-              },
-              signal,
-            ))
-          )
-            throw new WorkError('REVISION_CONFLICT');
-          checklistCalls.set(toolCallId, recovered);
-          return recovered.change;
-        }
-        const change = await editChecklistLink(attemptDeps(signal))(
-          scope,
-          {
-            ...args,
-            workId: brandWorkId(workId),
-            documentId: brandDocumentId(args.documentId),
-            ocrRevision,
-            revision,
-          },
-          (tx, applied) => recordChange(tx, payload, applied),
-        );
-        checklistCalls.set(toolCallId, { toolCallId, args, change });
-        return change;
-      },
-    );
-  }
-
   // Calls in the same model step may arrive concurrently. Each field edit
   // advances the optimistic revision seen by the next write in this turn.
   const failures: {
@@ -292,9 +176,7 @@ export async function prepareChatWriter(
   }
   return {
     appliedFields,
-    appliedChecklist,
     writeField,
-    writeChecklist,
     failure(modelError?: { errorCode: string; cause: unknown }) {
       const primary = (hasApplied ? modelError : undefined) ?? failures[0];
       return primary

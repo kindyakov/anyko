@@ -39,7 +39,6 @@ const sectionTitle =
 export function AttachmentReview({
   attachments = packageAttachments,
   documents,
-  checklist,
   candidates,
   value,
   disabled,
@@ -48,7 +47,6 @@ export function AttachmentReview({
 }: {
   attachments?: readonly PackageAttachment[] | undefined;
   documents: WorkView['documents'];
-  checklist?: WorkView['checklist'];
   candidates: WorkView['facts']['candidates'];
   value: FieldValue | undefined;
   disabled: boolean;
@@ -208,11 +206,6 @@ export function AttachmentReview({
                       <DocumentAttachment
                         key={document.id}
                         document={document}
-                        checklist={checklist?.find((item) =>
-                          item.sources.some(
-                            ({ documentId }) => documentId === document.id,
-                          ),
-                        )}
                         sortable={fileIds.length > 1}
                         onMove={(direction) => {
                           moveFile(position, position + direction);

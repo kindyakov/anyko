@@ -163,17 +163,6 @@ const checklistItemSchema = z.object({
   documentKind: z.string(),
   label: z.string(),
   applicability: z.enum(['usual', 'conditional']),
-  contracts: z
-    .array(
-      z.object({
-        creditor: z.string(),
-        contractNumber: z.string(),
-        contractDate: z.string().nullable(),
-        status: z.enum(['confirmed', 'found', 'review', 'missing']),
-        documentIds: z.array(z.uuid()),
-      }),
-    )
-    .optional(),
   status: z.enum(['confirmed', 'found', 'review', 'missing', 'clarify']),
   sources: z.array(
     z.object({
@@ -185,6 +174,11 @@ const checklistItemSchema = z.object({
   ),
 });
 export type WorkChecklistItem = z.infer<typeof checklistItemSchema>;
+export const workChecklistResponseSchema = z.object({
+  checklist: z.array(checklistItemSchema),
+  canEditChecklist: z.boolean(),
+});
+export type WorkChecklistView = z.infer<typeof workChecklistResponseSchema>;
 export const editChecklistLinkSchema = z.strictObject({
   decision: z.enum(['confirmed', 'rejected']),
   ocrRevision: z.number().int().positive().max(2147483647).nullable(),
@@ -194,8 +188,6 @@ export const workResponseSchema = z.object({
   session: agentSessionSchema.nullable().optional(),
   package: documentPackageSchema,
   documents: z.array(documentSchema),
-  checklist: z.array(checklistItemSchema).optional(),
-  canEditChecklist: z.boolean().optional(),
   facts: factsSchema,
   runs: z.array(workRunSchema),
   generations: z.array(generationSchema),

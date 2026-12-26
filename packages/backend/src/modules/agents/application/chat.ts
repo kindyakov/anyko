@@ -39,7 +39,6 @@ export const checklistChangeSchema = checklistWriteSchema
     after: checklistDecision,
     revision: z.number().int().nonnegative(),
   });
-export type AgentChecklistWrite = z.infer<typeof checklistWriteSchema>;
 export type AgentChecklistChange = z.infer<typeof checklistChangeSchema>;
 
 type ChatRef = { workspaceId: string; workId: string; runId: string };

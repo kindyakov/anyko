@@ -1,3 +1,4 @@
+import type { ReadTemplateRequirements } from '../../modules/templates';
 import type { PostalCodeLookup } from '../../modules/works';
 import type { WorkDependencies } from '../work-dependencies';
 
@@ -15,12 +16,14 @@ type WorkReviewDeps = Pick<
   | 'processing'
   | 'locks'
   | 'agents'
-  | 'templateRequirements'
 >;
 
 // Процесс «проверка сведений»: юрист правит и подтверждает сведения работы.
 export function createWorkReview(
-  deps: WorkReviewDeps & { postalCodeLookup: PostalCodeLookup },
+  deps: WorkReviewDeps & {
+    postalCodeLookup: PostalCodeLookup;
+    templateRequirements: ReadTemplateRequirements;
+  },
 ) {
   return {
     editValues: editValues(deps),

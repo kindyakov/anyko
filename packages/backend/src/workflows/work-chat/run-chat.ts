@@ -96,8 +96,6 @@ export function createWorkChatRun(
       provider: config.connection.id,
       model: config.extractionModel,
     });
-    const requirements = await deps.templateRequirements(work.packageVersion);
-    const checklistSources = links.filter(({ deleted }) => !deleted);
     const writer = await prepareChatWriter(deps, {
       attempt,
       requireActor,
@@ -105,9 +103,6 @@ export function createWorkChatRun(
       sessionId: session.id,
       interactionId: interaction.interactionId,
       fields,
-      checklistSources: new Map(
-        checklistSources.map(({ id, ocrRevision }) => [id, ocrRevision]),
-      ),
       assertCurrent: assertRunCurrent,
     });
     const progress =
@@ -163,20 +158,6 @@ export function createWorkChatRun(
           ...(progress && { onDelta: progress.push }),
           appliedFields: writer.appliedFields,
           writeField: writer.writeField,
-          ...(requirements.length > 0 && {
-            checklist: {
-              requirements: requirements.map(({ key, label }) => ({
-                key,
-                label,
-              })),
-              sources: checklistSources.map(({ id, filename }) => ({
-                id,
-                filename,
-              })),
-              applied: writer.appliedChecklist,
-              write: writer.writeChecklist,
-            },
-          }),
           assertCurrent,
           listSourceImages: async (documentId) =>
             (await sourceFor(documentId)).visuals.map(({ path }) => path),

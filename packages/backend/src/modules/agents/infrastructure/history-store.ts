@@ -220,16 +220,6 @@ export function createAgentHistoryStore(
         return receipt ? [receipt] : [];
       });
     },
-    async checklistWrites(ref) {
-      const events = await db.workAgentEvent.findMany({
-        where: { ...ref, ...successfulWrite(checklistWriteTool) },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      });
-      return events.flatMap((event) => {
-        const receipt = checklistReceipt(event);
-        return receipt ? [receipt] : [];
-      });
-    },
     async runs(scope, page, pageSize) {
       const where = { ...scope, kind: 'work.analysis' };
       const [rows, total] = await Promise.all([

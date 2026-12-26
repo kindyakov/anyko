@@ -220,13 +220,26 @@ test('work uploads locally, accepts a fill during OCR and preserves edited facts
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   expect((await saved).status()).toBe(200);
   await expect(page.getByText('Есть несохранённые правки')).toHaveCount(0);
-  await page.reload();
-  await page
-    .getByRole('button', { name: 'Черновики документов', exact: true })
-    .click();
-  await expect(
-    page.getByRole('textbox', { name: 'Фамилия', exact: true }).first(),
-  ).toHaveValue('Иванова');
+  const indicatorRequested = Promise.withResolvers<undefined>();
+  const releaseIndicator = Promise.withResolvers<undefined>();
+  await page.route('**/checklist-items', async (route) => {
+    indicatorRequested.resolve(undefined);
+    await releaseIndicator.promise;
+    await route.abort('failed');
+  });
+  try {
+    await page.reload();
+    await indicatorRequested.promise;
+    await page
+      .getByRole('button', { name: 'Черновики документов', exact: true })
+      .click();
+    await expect(
+      page.getByRole('textbox', { name: 'Фамилия', exact: true }).first(),
+    ).toHaveValue('Иванова');
+  } finally {
+    releaseIndicator.resolve(undefined);
+    await page.unrouteAll({ behavior: 'wait' });
+  }
   await page.goto(`/works/${workId}`);
   await expect(page).toHaveURL(new RegExp(`/w/e2e-north/works/${workId}$`));
 });

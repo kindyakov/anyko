@@ -135,12 +135,6 @@ export interface WorkStore extends WorkDeletionStore {
     workId: string,
     link: ChecklistLink,
   ): Promise<void>;
-  replaceChecklistSuggestions(
-    workspaceId: string,
-    workId: string,
-    documentIds: string[],
-    links: ChecklistLink[],
-  ): Promise<void>;
   activeDocument(
     workspaceId: string,
     workId: string,
@@ -264,7 +258,6 @@ export interface WorksPorts {
     | 'documents'
     | 'checklistLinks'
     | 'saveChecklistLink'
-    | 'replaceChecklistSuggestions'
     | 'worksForDocument'
     | 'pinPending'
     | 'updateRecognition'

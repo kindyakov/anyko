@@ -1,7 +1,5 @@
-import type { ChecklistAnalysisSource } from './checklist-suggestions';
-
 export function passportSourceIds(
-  sources: readonly Pick<ChecklistAnalysisSource, 'id' | 'text'>[],
+  sources: readonly { id: string; text: string }[],
   passportCitation?: (text: string) => string | undefined,
 ) {
   return new Set(

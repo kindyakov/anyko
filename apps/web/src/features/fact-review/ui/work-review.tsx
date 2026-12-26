@@ -109,7 +109,6 @@ export function WorkReview({
             <AttachmentReview
               attachments={view.package.attachments}
               documents={view.documents}
-              checklist={view.checklist}
               candidates={view.facts.candidates}
               value={values.submittedAttachments}
               disabled={busy}

@@ -666,14 +666,6 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
       fields: fieldDefinitions.filter(
         ({ key }) => key === 'personName' || key === 'birthPlace',
       ),
-      checklistRequirements: [
-        {
-          key: 'passport',
-          label: 'Паспорт',
-          documentKind: 'passport',
-          applicability: 'usual',
-        },
-      ],
       documents: [
         {
           id: documentId,
