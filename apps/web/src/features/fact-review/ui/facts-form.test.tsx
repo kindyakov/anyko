@@ -360,9 +360,8 @@ test('court alternatives expose the official source and replace the court and ad
 });
 
 test('excluding the last recorded obligation leaves its completeness unknown', async () => {
-  const view = viewWith({
-    debts: [{ name: 'Банк', contractNumber: 'QA-VT-51' }],
-  });
+  const debts = [{ name: 'Банк', contractNumber: 'QA-VT-51' }];
+  const view = viewWith({ debts });
   const creditorPackage = documentPackageSchema.parse({
     ...view.package,
     fields: [
@@ -390,6 +389,7 @@ test('excluding the last recorded obligation leaves its completeness unknown', a
           package: creditorPackage,
           facts: {
             ...view.facts,
+            values: { ...emptyFieldValues(), debts },
             obligations: {
               debts: {
                 rows: [{ id: 'legacy-1', manual: [], balanceEvidence: null }],
