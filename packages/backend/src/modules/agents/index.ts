@@ -21,8 +21,16 @@ import type {
   AgentChatMessage,
   AgentFieldChange,
   AgentFieldWrite,
+  ChatCitation,
+  ChatMode,
+  ChatSourceReader,
 } from './application/chat';
 export { fieldWriteTool } from './application/chat';
+export type {
+  ChatMode,
+  ChatSourceFragment,
+  ChatSourceReader,
+} from './application/chat';
 import type { ChatDelta } from './application/chat-progress';
 export {
   chatProgressSchema,
@@ -140,6 +148,7 @@ export interface DocumentAgents {
     bytes: Uint8Array;
     mediaType: string;
     purpose?: 'transcription';
+    question?: string;
     signal: AbortSignal;
   }): Promise<{ description: string; usage: AgentUsage }>;
   extract(input: {
@@ -201,6 +210,8 @@ export interface DocumentAgents {
       listSourceImages(documentId: string): Promise<string[]>;
       messages: AgentChatMessage[];
       userText: string;
+      mode: ChatMode;
+      sourceReader?: ChatSourceReader;
       policy: AgentPolicy;
       signal: AbortSignal;
       onDelta?: (delta: ChatDelta) => void;
@@ -212,7 +223,12 @@ export interface DocumentAgents {
         signal: AbortSignal,
       ): Promise<AgentFieldChange | { errorCode: string }>;
     },
-  ): Promise<{ answer: string; reasoning?: string; usage: AgentUsage }>;
+  ): Promise<{
+    answer: string;
+    reasoning?: string;
+    citations?: ChatCitation[];
+    usage: AgentUsage;
+  }>;
   eraseThread(threadId: string): Promise<void>;
   stop(): Promise<void>;
 }

@@ -22,14 +22,18 @@ export const inlineCreditorLegalForm = new RegExp(
   'iu',
 );
 
-export const creditorLookupInput = z
-  .strictObject({
-    source: z.enum(['cbr', 'fns']),
-    inn: innSchema.optional(),
-    ogrn: ogrnSchema.optional(),
-    name: creditorNameSchema.optional(),
-  })
-  .refine(({ inn, ogrn, name }) => Boolean(inn || ogrn || name));
+const creditorLookupFields = z.strictObject({
+  source: z.enum(['cbr', 'fns']),
+  inn: innSchema.optional(),
+  ogrn: ogrnSchema.optional(),
+  name: creditorNameSchema.optional(),
+});
+export const creditorLookupInput = creditorLookupFields.refine(
+  ({ inn, ogrn, name }) => Boolean(inn || ogrn || name),
+);
+export const creditorIdentifierLookupInput = creditorLookupFields
+  .omit({ name: true })
+  .refine(({ inn, ogrn }) => Boolean(inn || ogrn));
 
 export type CreditorQuery = z.infer<typeof creditorLookupInput>;
 type CreditorOrganisation = {

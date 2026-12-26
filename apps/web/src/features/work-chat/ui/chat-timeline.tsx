@@ -8,6 +8,7 @@ import type { WorkChatTimeline, WorkView } from '@anyko/contracts/works';
 import { Button, Spinner } from '@anyko/ui';
 import { MessageScroller } from '@anyko/ui/chat';
 
+import type { SourceSelection } from '@/features/document-recognition';
 import { HistoryError } from '@/features/work-agent-history';
 import { useChatProgress } from '@/features/works';
 
@@ -30,10 +31,16 @@ export function ChatTimeline({
   workspaceId,
   view,
   onDetails,
+  onOpenSource,
 }: {
   workspaceId: string;
   view: WorkView;
   onDetails: (entry: ChatEntry) => void;
+  onOpenSource: (
+    document: WorkView['documents'][number],
+    page?: number,
+    selection?: SourceSelection,
+  ) => void;
 }) {
   const [prefill, setPrefill] = useState<{ text: string; nonce: number }>();
   const workId = view.work.id;
@@ -107,7 +114,7 @@ export function ChatTimeline({
                     Чем помочь с документами?
                   </p>
                   <p className="text-muted mt-1.5 text-sm leading-6">
-                    Спросите про сведения из файлов или попросите изменить поле.
+                    Спросите про сведения из файлов.
                   </p>
                   <ul
                     aria-label="Примеры вопросов"
@@ -140,6 +147,16 @@ export function ChatTimeline({
                 >
                   <TimelineEntry
                     entry={entry}
+                    onOpenCitation={(citation) => {
+                      const file = view.documents.find(
+                        ({ id }) => id === citation.documentId,
+                      );
+                      if (file)
+                        onOpenSource(file, undefined, {
+                          revision: citation.revision,
+                          fragmentId: citation.fragmentId,
+                        });
+                    }}
                     onDetails={() => {
                       onDetails(entry);
                     }}
@@ -157,6 +174,7 @@ export function ChatTimeline({
         workspaceId={workspaceId}
         workId={workId}
         canSend={firstPage?.canSend === true && !busy}
+        canEdit={firstPage?.canEdit === true}
         unavailableText={
           busy
             ? 'Агент отвечает — отправка станет доступна, когда он закончит.'

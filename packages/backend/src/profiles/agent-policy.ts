@@ -35,7 +35,10 @@ export interface AgentPolicy {
     fields: readonly FieldDefinition[],
     withChecklist: boolean,
   ) => string;
-  chat?: (fields: readonly FieldDefinition[]) => string;
+  chat?: (
+    fields: readonly FieldDefinition[],
+    mode: 'question' | 'edit',
+  ) => string;
   chatManualFields?: (packageVersion: string) => readonly FieldKey[];
   modelFields?: {
     serverFields: readonly FieldKey[];

@@ -1,3 +1,4 @@
+import type { ChatMode } from '../../modules/agents';
 import { WorkError } from '../../modules/works';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -5,6 +6,7 @@ import { changeWork } from '../change-work';
 import { workCommandPolicy } from '../work-command-guards';
 import type { WorkDependencies } from '../work-dependencies';
 import { requireCleanSources, requireWork, workLockKey } from '../work-guards';
+import { workRunRequest } from '../work-run-request';
 
 export function createWorkChat(
   deps: Pick<
@@ -66,7 +68,13 @@ export function createWorkChat(
             page,
             pageSize,
           );
-          return { ...timeline, page, pageSize, canSend };
+          return {
+            ...timeline,
+            page,
+            pageSize,
+            canSend,
+            canEdit: scope.has('works.edit'),
+          };
         },
       );
     },
@@ -76,17 +84,35 @@ export function createWorkChat(
         workId: WorkId;
         userText: string;
         correlationId: string;
+        mode?: ChatMode;
+        requestKey?: string | undefined;
       },
     ) {
       scope.require(workCommandPolicy.chat.right);
       const { workspaceId } = scope;
-      const { workId, userText, correlationId } = input;
+      const { workId, userText, correlationId, mode = 'question' } = input;
+      if (mode === 'edit') scope.require('works.edit');
+      const command = input.requestKey
+        ? await workRunRequest(
+            deps.processing,
+            { workspaceId, workId, kind: 'chat', key: input.requestKey },
+            { userText, mode },
+          )
+        : undefined;
       let runId: string | undefined;
       await changeWork(
         deps,
         scope,
-        { workId, command: 'chat', event: 'processing.queued' },
-        async ({ work, documents }) => {
+        {
+          workId,
+          command: 'chat',
+          event: 'processing.queued',
+          replay: async () => {
+            runId = await command?.replay();
+            return runId !== undefined;
+          },
+        },
+        async ({ work }) => {
           const settings = await deps.connections.internal.configuration(
             workspaceId,
             true,
@@ -95,13 +121,22 @@ export function createWorkChat(
           return async (tx) => {
             const agents = deps.agents.in(tx).internal;
             const session = await agents.ensure(workspaceId, workId);
-            runId = await deps.processing.in(tx).commands.start(scope, {
+            const links = await deps.works
+              .in(tx)
+              .internal.documents(workspaceId, workId);
+            const sourceRevisions = links.flatMap(
+              ({ id, deleted, ocrRevision }) =>
+                !deleted && ocrRevision !== null
+                  ? [{ documentId: id, revision: ocrRevision }]
+                  : [],
+            );
+            const processing = deps.processing.in(tx);
+            runId = await processing.commands.start(scope, {
               workId,
               kind: 'chat',
               inputRevision: work.inputRevision,
-              documentIds: documents
-                .filter((doc) => !doc.deleted && doc.ocrRevision !== null)
-                .map(({ id }) => id),
+              documentIds: sourceRevisions.map(({ documentId }) => documentId),
+              sourceRevisions,
               settingsRevision: settings.revision,
               generationId: null,
               correlationId,
@@ -116,7 +151,9 @@ export function createWorkChat(
               sessionId: session.id,
               runId,
               userText,
+              mode,
             });
+            await command?.remember(processing, runId);
           };
         },
       );
