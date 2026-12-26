@@ -143,6 +143,7 @@ test('a compatible publication appears after restart and a rejected edit leaves 
   const baseline = await loadPublishedProcessingProfiles(db, false);
   expect(baseline.available().map(({ version }) => version)).toEqual([
     'bfl-bankruptcy-v15',
+    'bfl-bankruptcy-v16',
   ]);
   expect(baseline.has('test-debt-claim-v1')).toBe(false);
   expect(baseline.has('technical-document-v1')).toBe(true);
@@ -210,7 +211,7 @@ test('a compatible publication appears after restart and a rejected edit leaves 
     await api.ready();
     expect(
       (await api.workHttp.views.packages()).map((pack) => pack.version),
-    ).toEqual(['bfl-bankruptcy-v15', version]);
+    ).toEqual(['bfl-bankruptcy-v15', version, 'bfl-bankruptcy-v16']);
     await db.anykoWorkspace.create({
       data: { id: workspaceId, name: 'Publication fixture' },
     });
@@ -251,4 +252,41 @@ test('a compatible publication appears after restart and a rejected edit leaves 
       db.documentPackageVersion.deleteMany({ where: { version } }),
     ]);
   }
+});
+
+test('republication keeps the pilot wording pinned to its form version', async () => {
+  await publishRegisteredPackages(db);
+  expect(await publishRegisteredPackages(db)).toContainEqual({
+    version: 'bfl-bankruptcy-v16',
+    status: 'unchanged',
+  });
+  const baseline = await loadPublishedProcessingProfiles(db, false);
+  const pilot = baseline.publications.find(
+    ({ package: pack }) => pack.version === 'bfl-bankruptcy-v16',
+  );
+  if (!pilot) throw new Error('Missing published pilot');
+  const description = structuredClone(pilot);
+  description.package.version = 'bfl-bankruptcy-pilot-wording-fixture';
+  const form = description.package.documents.find(
+    ({ id }) => id === 'statement',
+  );
+  if (
+    form?.filling?.functionId !== 'bfl-v2' ||
+    !form.filling.transactionWording
+  )
+    throw new Error('Missing transaction wording');
+  form.filling.transactionWording.no = 'Подменённый вариант';
+  const conflict = await publishCatalog(databaseUrl, {
+    mode: 'description',
+    input: description,
+  }).catch((error: unknown) => error);
+  expect(conflict).toBeInstanceOf(Error);
+  expect(String(conflict)).toContain(form.version);
+  const restarted = await loadPublishedProcessingProfiles(db, false);
+  expect(restarted.has(description.package.version)).toBe(false);
+  expect(
+    restarted.publications.find(
+      ({ package: pack }) => pack.version === pilot.package.version,
+    ),
+  ).toEqual(pilot);
 });

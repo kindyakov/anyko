@@ -174,7 +174,10 @@ export function reviewFields(
             familyConfirmations.length) < familyConfirmations.length ||
             (typeof current === 'string' &&
               familyStatementNeedsReview(current)))) ||
-        (view.package.defaultDocumentDate &&
+        (view.package.documents.some(
+          ({ filling }) =>
+            filling?.functionId === 'bfl-v1' && filling.layout === 'statement',
+        ) &&
           statementDefaultValue(values, field.key) !== undefined) ||
         (view.facts.values[field.key] == null && candidates.length > 0),
     };

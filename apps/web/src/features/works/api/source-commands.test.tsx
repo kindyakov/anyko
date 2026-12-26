@@ -10,6 +10,7 @@ import { json, serveApi } from '../../../../test/api';
 import { workId, workspaceId, workView } from '../../../../test/fixtures';
 
 import {
+  selectWorkFiles,
   type Upload,
   uploadWorkFiles,
   useUpdateWorkDocumentRecognition,
@@ -63,18 +64,21 @@ test('each file of an upload gets its own idempotency key, and a refused file do
   );
 
   await act(async () => {
-    const accepted = await uploadWorkFiles(
-      [
+    const batch = await uploadWorkFiles(
+      selectWorkFiles([
         new File(['%PDF'], 'scheme.spl7'),
         new File(['%PDF'], 'passport.pdf', { type: 'application/pdf' }),
-      ],
-      async (file, idempotencyKey) => {
-        await result.current.upload.mutateAsync({ file, idempotencyKey });
-        return true;
+      ]),
+      async ({ file, id }) => {
+        const { document } = await result.current.upload.mutateAsync({
+          file,
+          idempotencyKey: id,
+        });
+        return document.id;
       },
       result.current.setUploads,
     );
-    expect(accepted).toBe(1);
+    expect(batch.filter(({ state }) => state === 'done')).toHaveLength(1);
   });
 
   const posts = exchanges.filter((item) => item.method === 'POST');

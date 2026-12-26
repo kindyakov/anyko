@@ -83,12 +83,15 @@ test('BFL retirement retries generated file deletion and keeps retained packages
   try {
     await pool.query(`CREATE DATABASE ${fixtureName}`);
     created = true;
-    for (const name of (await readdir(migrations)).sort()) {
-      if (!/^\d{12}_/.test(name) || name >= migration) continue;
-      await isolatedPool.query(
+    const versions = (await readdir(migrations))
+      .filter((name) => /^\d{12}_/.test(name))
+      .sort();
+    const applyMigration = async (name: string) =>
+      isolatedPool.query(
         await Bun.file(new URL(`${name}/migration.sql`, migrations)).text(),
       );
-    }
+    for (const name of versions)
+      if (name < migration) await applyMigration(name);
     await db.anykoWorkspace.create({
       data: { id: workspaceId, name: 'Migration fixture' },
     });
@@ -192,9 +195,11 @@ test('BFL retirement retries generated file deletion and keeps retained packages
         lockedUntil: new Date(),
       },
     });
-    await db.runOutbox.create({
-      data: { id: 'delivery', workspaceId, runId: queuedRunId },
-    });
+    // This historical schema predates RunOutbox.waitingForSources.
+    await isolatedPool.query(
+      'INSERT INTO "RunOutbox" ("id", "workspaceId", "runId") VALUES ($1, $2, $3)',
+      ['delivery', workspaceId, queuedRunId],
+    );
     for (const generated of [
       {
         label: 'old',
@@ -239,9 +244,7 @@ test('BFL retirement retries generated file deletion and keeps retained packages
       });
       await db.workArtifact.create({ data: { key, workspaceId, workId } });
     }
-    await isolatedPool.query(
-      await Bun.file(new URL(`${migration}/migration.sql`, migrations)).text(),
-    );
+    await applyMigration(migration);
 
     const tombstone = await db.work.findUniqueOrThrow({
       where: { id: workId },
@@ -257,6 +260,9 @@ test('BFL retirement retries generated file deletion and keeps retained packages
       status: null,
       body: null,
     });
+    // The current worker only runs after the remaining migrations are deployed.
+    for (const name of versions)
+      if (name > migration) await applyMigration(name);
     const workMaintenance = worker.jobs.registry.definitions.find(
       (entry) => entry.name === 'work.maintenance',
     );

@@ -12,6 +12,17 @@ interface SourceRequirement {
 export interface PackageDescription {
   package: DocumentPackage;
   requirements: Readonly<Record<string, readonly SourceRequirement[]>>;
+  authoring?:
+    | {
+        evidence: readonly {
+          field: string;
+          columns?: readonly string[] | undefined;
+          source: string;
+          repeatRead: boolean;
+        }[];
+        limitations: readonly string[];
+      }
+    | undefined;
   catalogTitles?:
     | {
         package: string;

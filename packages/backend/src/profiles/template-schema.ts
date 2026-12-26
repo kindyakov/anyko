@@ -107,6 +107,10 @@ export const documentPackageSchema = z.object({
       valueType: valueTypeSchema.optional(),
       innLength: z.literal(12).optional(),
       role: z.string().min(1).optional(),
+      choices: z
+        .array(z.object({ value: z.string().min(1), label: z.string().min(1) }))
+        .min(2)
+        .optional(),
       limits: z.object({
         maxLength: z.number().int().positive().optional(),
         maxRows: z.number().int().positive().optional(),

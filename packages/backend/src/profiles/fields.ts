@@ -49,6 +49,7 @@ export interface FieldDefinition extends ValueDefinition {
   key: FieldKey;
   label: string;
   role?: string | undefined;
+  choices?: readonly { value: string; label: string }[] | undefined;
   multiline: boolean;
   kind: 'text' | 'rows';
   limits: { maxLength?: number | undefined; maxRows?: number | undefined };
@@ -77,6 +78,15 @@ export function packageValuesSchema(fields: readonly FieldDefinition[]) {
             code: 'custom',
             path: [key],
             message: 'EXPECTED_TEXT',
+          });
+        else if (
+          field.choices &&
+          !field.choices.some((choice) => choice.value === value)
+        )
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'UNKNOWN_CHOICE',
           });
       } else if (
         Array.isArray(value) &&

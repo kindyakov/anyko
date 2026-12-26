@@ -4,6 +4,7 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import type { FieldValues } from '@anyko/contracts/catalog';
 import {
@@ -18,7 +19,11 @@ import {
 
 import { invalidateDocumentCatalog } from '@/features/document-recognition';
 import { callApi } from '@/lib/api/call';
-import { useIdempotencyKey, withIdempotencyKey } from '@/lib/api/idempotency';
+import {
+  createIdempotencyKey,
+  type IdempotencyKey,
+  withIdempotencyKey,
+} from '@/lib/api/idempotency';
 
 import { workKeys } from './keys';
 
@@ -125,15 +130,23 @@ export function useRenameWork(workspaceId: string) {
 
 export function useAnalyzeWork(workspaceId: string, workId: string) {
   const client = useQueryClient();
-  const key = useIdempotencyKey();
+  const [keys] = useState(() => new Map<string, IdempotencyKey>());
   return useMutation({
-    mutationFn: () =>
-      withIdempotencyKey(key, (idempotencyKey) =>
+    mutationFn: async (documentIds: string[]) => {
+      const sorted = documentIds.toSorted();
+      const signature = sorted.join(',');
+      const key = keys.get(signature) ?? createIdempotencyKey();
+      keys.set(signature, key);
+      const response = await withIdempotencyKey(key, (idempotencyKey) =>
         callApi(analyzeWork, {
           params: { workspaceId, workId },
+          body: { documentIds: sorted },
           idempotencyKey,
         }),
-      ),
+      );
+      keys.delete(signature);
+      return response;
+    },
     onSuccess: () => invalidateWork(client, workspaceId, workId),
   });
 }

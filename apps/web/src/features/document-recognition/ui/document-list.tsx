@@ -10,6 +10,7 @@ import { actionNotice } from '../model/action-notice';
 import {
   describeDocumentError,
   recognitionRetryCode,
+  recognitionRetryText,
 } from '../model/error-texts';
 
 import { ConfirmDocumentDeletion } from './catalog/confirm-document-deletion';
@@ -277,10 +278,12 @@ export function DocumentList({
       {pager && <div className="mt-6 flex justify-center">{pager}</div>}
       <DocumentViewer
         document={viewing}
-        requiresRetry={
+        recognitionFailure={
           viewing !== undefined &&
           documents.find((item) => item.id === viewing.id)?.errorCode ===
             recognitionRetryCode
+            ? recognitionRetryText
+            : undefined
         }
         retryDisabled={!!pending}
         onRetry={retry}

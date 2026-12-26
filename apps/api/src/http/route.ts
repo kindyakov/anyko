@@ -243,7 +243,9 @@ async function readInput(
   if (body?.kind === 'json')
     input.body = await parseWith(
       body.schema,
-      await readJson(request, inputCode(endpoint)),
+      request.body === null
+        ? undefined
+        : await readJson(request, inputCode(endpoint)),
       inputCode(endpoint),
       true,
     );

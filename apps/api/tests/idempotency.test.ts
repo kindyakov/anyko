@@ -12,6 +12,7 @@ import { memoryIdempotency } from './support/memory-idempotency';
 import { stubHttpOptions } from './support/stub-http';
 
 const origin = 'http://localhost:3000';
+const runId = crypto.randomUUID();
 
 type Analyze = WorkIntake['analyzeWork'];
 
@@ -79,7 +80,7 @@ test('an analyze request without Idempotency-Key is refused in v1', async () => 
   let calls = 0;
   const app = appWith(() => {
     calls++;
-    return Promise.resolve();
+    return Promise.resolve(runId);
   });
   await withServer(app, async (base) => {
     const workId = crypto.randomUUID();
@@ -96,7 +97,7 @@ test('an analyze request without Idempotency-Key is refused in v1', async () => 
 });
 
 test('a malformed Idempotency-Key is refused with the key code', async () => {
-  const app = appWith(() => Promise.resolve());
+  const app = appWith(() => Promise.resolve(runId));
   await withServer(app, async (base) => {
     const response = await analyzeRequest(
       base,
@@ -114,7 +115,7 @@ test('the same key and input run the command once and replay the stored response
   let calls = 0;
   const app = appWith(() => {
     calls++;
-    return Promise.resolve();
+    return Promise.resolve(runId);
   });
   await withServer(app, async (base) => {
     const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/analyze`;
@@ -135,7 +136,7 @@ test('the same key and input run the command once and replay the stored response
 });
 
 test('a replay for a deleted work answers NOT_FOUND with the current request ID', async () => {
-  const app = appWith(() => Promise.resolve(), {
+  const app = appWith(() => Promise.resolve(runId), {
     run: () =>
       Promise.resolve({ kind: 'resource_unavailable', replayed: true }),
   });
@@ -160,7 +161,7 @@ test('analyze replay does not become unavailable when no created resource is rec
   const app = appWith(
     () => {
       calls++;
-      return Promise.resolve();
+      return Promise.resolve(runId);
     },
     {
       async run(command, execute) {
@@ -182,7 +183,7 @@ test('analyze replay does not become unavailable when no created resource is rec
     expect((await analyzeRequest(base, path, headers)).status).toBe(202);
     const replay = await analyzeRequest(base, path, headers);
     expect(replay.status).toBe(202);
-    expect(await replay.json()).toEqual({ status: 'queued' });
+    expect(await replay.json()).toEqual({ status: 'queued', runId });
   });
   expect(calls).toBe(1);
 });
@@ -191,7 +192,7 @@ test('the same key with another work is a conflict and runs nothing new', async 
   let calls = 0;
   const app = appWith(() => {
     calls++;
-    return Promise.resolve();
+    return Promise.resolve(runId);
   });
   await withServer(app, async (base) => {
     const key = crypto.randomUUID();
@@ -226,6 +227,7 @@ test('a request with the same key while the first runs is refused as in progress
   const app = appWith(async () => {
     markStarted();
     await gate;
+    return runId;
   });
   await withServer(app, async (base) => {
     const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/analyze`;
@@ -250,7 +252,7 @@ test('a failed command releases the key so the same key runs again', async () =>
   const app = appWith(() => {
     calls++;
     if (calls === 1) throw new AppError('WORK_BUSY', 'conflict');
-    return Promise.resolve();
+    return Promise.resolve(runId);
   });
   await withServer(app, async (base) => {
     const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/analyze`;
@@ -271,7 +273,7 @@ test('a failed command releases the key so the same key runs again', async () =>
 });
 
 test('work creation with an invalid body reports the input code before the command runs', async () => {
-  const app = appWith(() => Promise.resolve());
+  const app = appWith(() => Promise.resolve(runId));
   await withServer(app, async (base) => {
     const response = await createWorkRequest(base, { title: 1 });
     expect(response.status).toBe(400);

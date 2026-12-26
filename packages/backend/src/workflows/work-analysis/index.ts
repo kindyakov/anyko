@@ -17,20 +17,6 @@ import { locateEvidence } from './locate-evidence';
 import { addUsage, callModel } from './model-call';
 import { digest, workAnalysisRevision } from './revision';
 
-const delay = (signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('Cancelled', 'AbortError'));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', abort);
-      resolve();
-    }, 500);
-    signal.addEventListener('abort', abort, { once: true });
-    if (signal.aborted) abort();
-  });
-
 // Анализ работы: разбор документов, описание изображений, извлечение кандидатов и сверка сессии.
 // Каждый шаг пишется в запуск; вызовы модели выполняются вне UnitOfWork.
 export function createWorkAnalysis(deps: WorkDependencies) {
@@ -73,36 +59,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         return { revision, status: doc.status };
       };
       let source = await load();
-      if (
-        !run.automaticUpload &&
-        source.status === 'failed' &&
-        source.revision === null
-      ) {
-        try {
-          await deps.documents.internal.commands.retry({
-            workspaceId,
-            documentId,
-            actorId: 'work-pipeline',
-            correlationId: run.correlationId,
-          });
-        } catch (error) {
-          if (
-            !(error instanceof DocumentError) ||
-            error.code !== 'RETRY_CONFLICT'
-          )
-            throw error;
-        }
-        source = await load();
-      }
-      while (
-        !run.automaticUpload &&
-        (source.status === 'queued' || source.status === 'running')
-      ) {
-        signal.throwIfAborted();
-        await current();
-        await delay(signal);
-        source = await load();
-      }
       // Completion may commit between reading the link and the latest status.
       if (source.status === 'succeeded' && source.revision === null)
         source = await load();
@@ -134,7 +90,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
     const sources: ContinuationSource[] = [];
     const sourceTexts: { documentId: string; text: string }[] = [];
     const unreadable = new Map<string, string>();
-    const analyzed = new Set(run.documentIds);
     let failures = 0,
       completed = 0;
     for (const documentId of run.documentIds) {
@@ -397,22 +352,9 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         });
       }
     }
-    // Upload runs extract only the new batch. Balance freshness also depends on
-    // the recognized documents already attached to the work.
-    const attached = await deps.works.internal.documents(
-      run.workspaceId,
-      run.workId,
-    );
-    for (const { id, deleted, ocrRevision } of attached) {
-      if (deleted || ocrRevision === null || analyzed.has(id)) continue;
-      signal.throwIfAborted();
-      const { text } = await deps.documents.internal.queries.analysis({
-        workspaceId: run.workspaceId,
-        documentId: id,
-        revision: ocrRevision,
-      });
-      sourceTexts.push({ documentId: id, text });
-    }
+    const attached = unreadable.size
+      ? await deps.works.internal.documents(run.workspaceId, run.workId)
+      : [];
     await continueSession({
       attempt,
       deadline,

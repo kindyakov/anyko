@@ -202,7 +202,8 @@ test('work commands continue while the checklist read is blocked', () =>
           requestKey: crypto.randomUUID(),
         });
         const queued = await until((view) => view.pendingUploadCount === 0);
-        if (!queued.runs.length) await analyze();
+        expect(queued.runs).toEqual([]);
+        await analyze();
         const analyzed = await until(terminal);
         const ocrRevision = analyzed.documents.find(
           ({ id }) => id === source.id,

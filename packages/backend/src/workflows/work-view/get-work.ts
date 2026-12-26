@@ -64,13 +64,7 @@ export const getWork =
       const facts = cleanupPending
         ? emptyFacts(pack.fields)
         : await deps.facts.queries.get(scope, workId, pack.fields);
-      const availability = await workAvailability(
-        deps,
-        scope,
-        workId,
-        sources,
-        pendingUploadCount > 0,
-      );
+      const availability = await workAvailability(deps, scope, workId, sources);
       return {
         work,
         session: cleanupPending
