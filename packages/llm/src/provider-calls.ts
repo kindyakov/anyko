@@ -20,12 +20,13 @@ const usageSchema = z.object({
 });
 
 const toolCall = z.object({
-  index: z.number().optional(),
-  id: z.string().optional(),
+  index: z.number().nullish(),
+  id: z.string().nullish(),
+  type: z.string().optional(),
   function: z
     .object({
-      name: z.string().optional(),
-      arguments: z.string().optional(),
+      name: z.string().nullish(),
+      arguments: z.string().nullish(),
     })
     .optional(),
 });
@@ -49,6 +50,13 @@ const message = z.object({
     .nullish(),
 });
 const requestSchema = z.object({
+  model: z.string().optional(),
+  stream: z.boolean().optional(),
+  max_tokens: tokens.optional(),
+  response_format: z.json().optional(),
+  tool_choice: z.json().optional(),
+  parallel_tool_calls: z.boolean().optional(),
+  reasoning: z.json().optional(),
   messages: z.array(message),
   tools: z
     .array(
@@ -63,13 +71,9 @@ const requestSchema = z.object({
     )
     .optional(),
 });
-const traceRequestSchema = requestSchema.extend({
-  max_tokens: tokens.optional(),
-  reasoning: z.json().optional(),
-  response_format: z.json().optional(),
-});
 const responseChoices = z.array(
   z.object({
+    index: z.number().optional(),
     message: message.nullish(),
     delta: message.nullish(),
     finish_reason: z.string().nullish(),
@@ -99,9 +103,14 @@ interface ProviderResult {
   reasoningTokens: number | null;
 }
 
-/** One start/finish pair per transport call, including SDK retries. */
+export class ProviderHistoryError extends Error {}
+
+/** One start/finish pair per transport call, including SDK retries.
+ * If admission waits for a shared reservation, run beforeSend inside that reservation.
+ */
 export type ProviderCallObserver = (
   input: string | null,
+  beforeSend?: () => Promise<void>,
 ) => Promise<(result: ProviderResult) => Promise<void>>;
 
 function readStreamResponse(raw: string) {
@@ -117,7 +126,6 @@ function readStreamResponse(raw: string) {
 export async function readProviderRequest(
   request: Parameters<typeof fetch>[0],
   init?: RequestInit,
-  diagnostic = false,
 ) {
   const raw: unknown =
     typeof init?.body === 'string'
@@ -125,26 +133,38 @@ export async function readProviderRequest(
       : request instanceof Request
         ? await request.clone().json()
         : null;
-  return (
-    (diagnostic ? traceRequestSchema : requestSchema).safeParse(raw).data ??
-    null
-  );
+  return requestSchema.safeParse(raw).data ?? null;
 }
 
 export function observeProviderFetch(
   transport: typeof fetch,
-  observe: ProviderCallObserver,
+  observe?: ProviderCallObserver,
+  assertCurrent?: () => Promise<void>,
 ): typeof fetch {
   const observed: typeof fetch = Object.assign(
     async (...args: Parameters<typeof fetch>) => {
       const [request, init] = args;
-      const input = await Promise.resolve()
-        .then(async () => {
-          const prompt = await readProviderRequest(request, init);
-          return prompt && JSON.stringify(prompt);
-        })
-        .catch(() => null);
-      const finish = await observe(input);
+      const send = () => transport(request, { ...init, redirect: 'manual' });
+      const signal =
+        init?.signal ??
+        (request instanceof Request ? request.signal : undefined);
+      let checked: Promise<void> | undefined;
+      const beforeSend = () =>
+        (checked ??= Promise.resolve().then(async () => {
+          signal?.throwIfAborted();
+          await assertCurrent?.();
+          signal?.throwIfAborted();
+        }));
+      const finish =
+        observe &&
+        (await observe(
+          await readProviderRequest(request, init)
+            .then((prompt) => prompt && JSON.stringify(prompt))
+            .catch(() => null),
+          beforeSend,
+        ));
+      await beforeSend();
+      if (!finish) return send();
       const started = performance.now();
       const report = async (
         response: Response | undefined,
@@ -152,17 +172,24 @@ export function observeProviderFetch(
         error?: unknown,
       ) => {
         const usage = payloads
-          .flatMap((payload) => (payload.usage ? [payload.usage] : []))
-          .at(-1);
+          .flatMap(({ usage }) => (usage ? [usage] : []))
+          .reverse();
+        const lastKnown = (
+          read: (
+            value: z.infer<typeof usageSchema>,
+          ) => number | null | undefined,
+        ) => usage.map(read).find((value) => value != null) ?? null;
         const choices = payloads.flatMap((payload) => payload.choices);
+        const complete =
+          response?.ok &&
+          error === undefined &&
+          (isProviderStream(response)
+            ? choices.some(({ finish_reason }) => Boolean(finish_reason))
+            : choices.some(({ message }) => Boolean(message)));
         const result: ProviderResult = {
-          status:
-            response?.ok && choices.length && error === undefined
-              ? 'responded'
-              : 'failed',
+          status: complete ? 'responded' : 'failed',
           // Error bodies and provider reasoning are outside the history contract.
-          output:
-            response?.ok && choices.length ? JSON.stringify(choices) : null,
+          output: complete ? JSON.stringify(choices) : null,
           errorCode:
             error instanceof ProviderStreamIdleError
               ? 'LLM_STREAM_IDLE'
@@ -170,46 +197,64 @@ export function observeProviderFetch(
                 ? 'TRANSPORT_ERROR'
                 : !response.ok
                   ? `HTTP_${String(response.status)}`
-                  : !choices.length
+                  : !complete
                     ? 'RESPONSE_UNREADABLE'
                     : null,
           durationMs: Math.round(performance.now() - started),
-          inputTokens: usage?.prompt_tokens ?? null,
-          outputTokens: usage?.completion_tokens ?? null,
-          cachedInputTokens:
-            usage?.prompt_tokens_details?.cached_tokens ?? null,
-          reasoningTokens:
-            usage?.completion_tokens_details?.reasoning_tokens ?? null,
+          inputTokens: lastKnown((entry) => entry.prompt_tokens),
+          outputTokens: lastKnown((entry) => entry.completion_tokens),
+          cachedInputTokens: lastKnown(
+            (entry) => entry.prompt_tokens_details?.cached_tokens,
+          ),
+          reasoningTokens: lastKnown(
+            (entry) => entry.completion_tokens_details?.reasoning_tokens,
+          ),
         };
         try {
           await finish(result);
-        } catch {
-          // A failed history write must not replace the outcome of a dispatched call.
+        } catch (recordingError) {
+          if (
+            complete &&
+            choices.some(
+              ({ message, delta }) =>
+                message?.tool_calls?.length || delta?.tool_calls?.length,
+            )
+          )
+            throw new ProviderHistoryError('LLM_HISTORY_UNAVAILABLE', {
+              cause: recordingError,
+            });
         }
       };
       let response: Response;
       try {
-        response = await transport(...args);
+        response = await send();
       } catch (error) {
-        await report(undefined, [], error);
+        await report(undefined, [], error).catch(() => {});
         throw error;
       }
-      if (response.body && isProviderStream(response))
-        return captureProviderStream(response, (raw, error) =>
-          report(response, readStreamResponse(raw), error),
-        );
-      try {
-        const raw = await response.clone().text();
-        let payloads: ReturnType<typeof parseResponse>[] = [];
-        try {
-          payloads = [parseResponse(JSON.parse(raw))];
-        } catch {
-          // Malformed JSON is an unreadable response, not a transport failure.
-        }
-        await report(response, payloads);
-      } catch (error) {
-        await report(response, [], error);
+      if (response.body && isProviderStream(response)) {
+        return captureProviderStream(response, (raw, error) => {
+          return report(response, readStreamResponse(raw), error);
+        });
       }
+      const body = await response
+        .clone()
+        .text()
+        .then(
+          (raw) => {
+            try {
+              return { payloads: [parseResponse(JSON.parse(raw))] };
+            } catch {
+              return { payloads: [] };
+            }
+          },
+          (error: unknown) => ({ payloads: [], error }),
+        );
+      await report(
+        response,
+        body.payloads,
+        'error' in body ? body.error : undefined,
+      );
       return response;
     },
     { preconnect: transport.preconnect },

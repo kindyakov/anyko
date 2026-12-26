@@ -173,6 +173,7 @@ test('debt claim analysis and chat have no bankruptcy instructions or lookup too
     });
   try {
     await upload(input);
+    await analyze(input);
     expect((await until(input, terminal)).runs[0]).toMatchObject({
       status: 'succeeded',
     });
@@ -593,6 +594,7 @@ test('reprocesses an older PDF, traces its quote to the page and renders only th
       brandDocumentId(document.id),
       crypto.randomUUID(),
     );
+    await analyze(input);
     const view = await until(input, terminal);
     expect(view.documents[0]?.status).toBe('succeeded');
     expect(view.facts.values.personName).toBe(name);
@@ -642,10 +644,17 @@ async function upload(
     },
   );
 }
-const analyze = (input: { workspaceId: string; workId: string }) =>
+const analyze = (
+  input: { workspaceId: string; workId: string },
+  documentIds?: string[],
+) =>
   apiBackend.workHttp.intake.analyzeWork(
     memberScope(input.workspaceId, 'fixture'),
-    { workId: brandWorkId(input.workId), correlationId: crypto.randomUUID() },
+    {
+      workId: brandWorkId(input.workId),
+      correlationId: crypto.randomUUID(),
+      ...(documentIds && { documentIds }),
+    },
   );
 async function rejects(operation: Promise<unknown>, code: string) {
   let failure: unknown;
@@ -722,6 +731,7 @@ test('each debt claim package scopes saved evidence, decisions and the generated
         await production.stop();
       }
       const documentId = brandDocumentId((await upload(input)).id);
+      await analyze(input);
       const analyzed = await until(input, terminal);
       expect(
         analyzed.runs.some(
@@ -902,6 +912,7 @@ test('chat shares the work session, waits for the current turn and retains read-
       },
     ];
     source = await upload(input, 'chat source');
+    await analyze(input);
     await until(input, terminal);
   } finally {
     imageFixture = [];
@@ -1117,6 +1128,7 @@ test('chat shares the work session, waits for the current turn and retains read-
       parse: { status: 'accepted', answer: firstAnswer },
     });
     expect(describeCount).toBe(priorVisionCalls);
+    await analyze(input);
     await until(input, (view) => terminal(view) && view.runs.length === 2);
     const followUp = await send(followUpQuestion);
     const reopened = await waitForChat((timeline) =>
@@ -1267,6 +1279,7 @@ test('chat tool edits one field, records its history, and restores through the w
   chatHook = (turn) => chatModel.chat(turn);
   try {
     const source = await upload(input);
+    await analyze(input);
     const analyzed = await until(input, terminal);
     expect(analyzed.facts.values.personName).toBe('Анна');
     const extractionCalls = extractionCount;
@@ -1608,6 +1621,7 @@ afterAll(async () => {
 test('persistent pipeline extracts facts, caches successful files, generates saved DOCX and denies foreign scope', async () => {
   const input = await create();
   const doc = await upload(input);
+  await analyze(input);
   const view = await until(input, terminal);
   expect(view.runs[0]?.status).toBe('succeeded');
   expect(view.facts.values.personName).toBe('Анна');
@@ -1728,7 +1742,6 @@ test('a shared source pins the latest ready OCR in each work and survives unlink
   const foreign = await create();
   const scope = memberScope(input.workspaceId);
   const foreignDoc = await upload(foreign);
-  await until(foreign, (view) => view.documents[0]?.status === 'succeeded');
   await until(foreign, (view) => view.documents[0]?.status === 'succeeded');
   const intake = apiBackend.workHttp.intake;
   const documents = apiBackend.documentHttp.documents;
@@ -1854,6 +1867,7 @@ test('a shared source pins the latest ready OCR in each work and survives unlink
     ).toEqual(image);
   }
   try {
+    await analyze(target);
     expect((await until(target, terminal)).runs[0]?.status).toBe('succeeded');
     expect(analyzedText).toBe('Имя: Анна. Номер: 42.');
   } finally {
@@ -1919,6 +1933,7 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
       title: 'Другая работа с тем же файлом',
       documentIds: [documentId],
     });
+    await analyze(input);
     const analyzed = await until(input, terminal);
     expect(analyzed.facts.values).toMatchObject({
       personName: 'Анна',
@@ -2085,6 +2100,7 @@ test('global source deletion confirms live links, refuses running works, and kee
     'FORBIDDEN',
   );
   try {
+    await analyze(input);
     await pause.entered();
     expect(
       (await catalog.queries.deletionImpact(scope, documentId)).works.find(
@@ -2100,6 +2116,7 @@ test('global source deletion confirms live links, refuses running works, and kee
     waitForExtraction = undefined;
   }
   const analyzed = await until(input, terminal);
+  await analyze({ ...input, workId: other });
   await until({ ...input, workId: other }, terminal);
   await review.confirmFacts(scope, {
     workId: input.workId,
@@ -2328,6 +2345,7 @@ test('a package generates three individually scoped DOCX files from one snapshot
   );
   const input = { workspaceId: legacy.workspaceId, workId: createdId };
   const doc = await upload(input);
+  await analyze(input);
   const uploaded = await until(input, terminal);
   await apiBackend.workHttp.review.editValues(memberScope(input.workspaceId), {
     workId: brandWorkId(input.workId),
@@ -2439,6 +2457,7 @@ test('manual edits during model execution survive acceptance of the result', asy
   };
   try {
     await upload(input);
+    await analyze(input);
     await entered;
     const view = await apiBackend.workHttp.views.get(
       memberScope(input.workspaceId),
@@ -2467,6 +2486,7 @@ test('provider failure is persisted and a user retry can recover without losing 
   failExtraction = true;
   try {
     await upload(input);
+    await analyze(input);
     const view = await until(input, terminal);
     expect(view.runs[0]?.status).toBe('failed');
     expect(
@@ -2479,7 +2499,7 @@ test('provider failure is persisted and a user retry can recover without losing 
   expect((await until(input, terminal)).facts.values.personName).toBe('Анна');
 });
 
-test('a mixed upload group analyzes readable files and a successful OCR retry joins a later group', async () => {
+test('a selected batch reports failed OCR and recognizes a retried source only in the next explicit analysis', async () => {
   const input = await create();
   const scope = memberScope(input.workspaceId);
   const heldOcr = pauseStep();
@@ -2518,9 +2538,7 @@ test('a mixed upload group analyzes readable files and a successful OCR retry jo
           (item) => item.id === second.id && item.status === 'failed',
         ),
     );
-    await until(input, (view) =>
-      view.runs.some(({ status }) => status === 'running'),
-    );
+    await analyze(input, [first.id, second.id]);
     await heldAgent.entered();
     const third = await upload(input, 'next');
     const waiting = await until(input, (view) =>
@@ -2528,12 +2546,13 @@ test('a mixed upload group analyzes readable files and a successful OCR retry jo
         (item) => item.id === third.id && item.status === 'succeeded',
       ),
     );
-    expect(waiting.pendingUploadCount).toBe(1);
     expect(waiting.runs).toMatchObject([
       { kind: 'analysis', status: 'running' },
     ]);
     expect(requests.map(({ ids }) => ids)).toEqual([[first.id]]);
     heldAgent.release();
+    await until(input, (view) => terminal(view));
+    await analyze(input, [first.id, third.id]);
     await until(input, (view) => view.runs.length === 2 && terminal(view));
     fail = false;
     await apiBackend.documentHttp.documents.commands.retry(
@@ -2541,6 +2560,7 @@ test('a mixed upload group analyzes readable files and a successful OCR retry jo
       brandDocumentId(second.id),
       crypto.randomUUID(),
     );
+    await analyze(input);
     const completed = await until(
       input,
       (view) => view.runs.length === 3 && terminal(view),
@@ -2548,7 +2568,7 @@ test('a mixed upload group analyzes readable files and a successful OCR retry jo
     expect(completed.runs.map(({ status }) => status)).toEqual([
       'succeeded',
       'succeeded',
-      'succeeded',
+      'partial',
     ]);
     const sessionId = completed.session?.id;
     if (!sessionId) throw new Error('EXPECTED_WORK_SESSION');
@@ -2605,6 +2625,7 @@ test('a failed source can be removed after the readable file was analyzed', asyn
           ({ id, status }) => id === bad.id && status === 'failed',
         ),
     );
+    await analyze(input, [good.id]);
     const analyzed = await until(input, terminal);
     expect(analyzed.facts.values.personName).toBe('Анна');
     await apiBackend.workHttp.intake.removeDocument(
@@ -2646,6 +2667,7 @@ test('an all-failed upload group dispatches without repeating a previous analysi
   };
   try {
     const first = await upload(input, 'first');
+    await analyze(input, [first.id]);
     await extraction.entered();
     const second = await upload(input, 'unreadable');
     await until(input, (view) =>
@@ -2662,7 +2684,7 @@ test('an all-failed upload group dispatches without repeating a previous analysi
     expect(failed.runs).toHaveLength(1);
     expect(failed.availability.analyze).toEqual({ available: true });
     failExtraction = false;
-    await analyze(input);
+    await analyze(input, [first.id]);
     const recovered = await until(
       input,
       (view) => view.runs.length === 2 && view.runs[0]?.status === 'succeeded',
@@ -2757,10 +2779,10 @@ test('a legacy unread source without an OCR run closes its group before another 
     where: { ...input, kind: 'work.analysis' },
     select: { documentIds: true },
   });
-  expect(runs.map(({ documentIds }) => documentIds)).toEqual([[next.id]]);
+  expect(runs).toEqual([]);
 }, 15000);
 
-test('a dispatched upload analysis is redelivered with the same run after the queue is lost', async () => {
+test('a dispatched explicit analysis is redelivered with the same run after the queue is lost', async () => {
   const input = await create();
   if (!worker) throw new Error('EXPECTED_RUNNING_WORKER');
   await worker.stop();
@@ -2769,6 +2791,7 @@ test('a dispatched upload analysis is redelivered with the same run after the qu
     queues: 'ocr,maintenance',
   });
   const source = await upload(input, 'before-restart');
+  await analyze(input, [source.id]);
   const enqueued = await until(input, async (view) => {
     const run = view.runs[0];
     if (!run || run.status !== 'queued') return false;
@@ -2806,6 +2829,7 @@ test('a failed file does not stop another file; retry reuses the successful extr
     await ocr.entered();
     await upload(input);
     failDocument = first.id;
+    await analyze(input);
     ocr.release();
     const state = await until(input, terminal);
     expect(state.runs[0]?.status).toBe('partial');
@@ -2842,6 +2866,7 @@ test('deletion during model execution hides derivatives immediately and fences t
   };
   try {
     const doc = await upload(input);
+    await analyze(input);
     await started;
     await apiBackend.workHttp.intake.removeDocument(
       memberScope(input.workspaceId),
@@ -2884,6 +2909,7 @@ test('confirmation survives added sources and repeated analysis; only the new fi
   const input = await create();
   const resource = `${input.workspaceId}:${input.workId}`;
   const first = await upload(input);
+  await analyze(input);
   const initial = await until(input, terminal);
   expect(extractionDocuments.get(resource)).toEqual([first.id]);
   await apiBackend.workHttp.review.confirmFacts(
@@ -2896,6 +2922,7 @@ test('confirmation survives added sources and repeated analysis; only the new fi
   extractedName = 'Ирина';
   try {
     const second = await upload(input);
+    await analyze(input);
     const changed = await until(input, terminal);
     expect(changed.facts.values.personName).toBe('Анна');
     expect(changed.work.confirmedRevision).toBeNull();
@@ -2908,7 +2935,7 @@ test('confirmation survives added sources and repeated analysis; only the new fi
   }
 });
 
-test('new automatic groups retain prior facts and allow a DOCX with an open discrepancy', async () => {
+test('explicit analysis of new attachments retains prior facts and allows a DOCX with an open discrepancy', async () => {
   const input = await create();
   const scope = memberScope(input.workspaceId);
   const workId = brandWorkId(input.workId);
@@ -2937,6 +2964,7 @@ test('new automatic groups retain prior facts and allow a DOCX with an open disc
   };
   try {
     const first = await upload(input);
+    await analyze(input);
     const initial = await until(input, terminal);
     await apiBackend.workHttp.review.editValues(scope, {
       workId,
@@ -2944,6 +2972,7 @@ test('new automatic groups retain prior facts and allow a DOCX with an open disc
       values: { ...initial.facts.values, observations: 'Ручная заметка' },
     });
     const second = await upload(input);
+    await analyze(input);
     const extended = await until(input, terminal);
     expect(extended.session?.id).toBe(initial.session?.id);
     expect(extended.facts.values.documentNumber).toBe('42');
@@ -2954,6 +2983,7 @@ test('new automatic groups retain prior facts and allow a DOCX with an open disc
         .sort(),
     ).toEqual([first.id, second.id].sort());
     const third = await upload(input);
+    await analyze(input);
     const conflict = await until(input, terminal);
     expect(conflict.session?.id).toBe(initial.session?.id);
     expect(conflict.session?.revision).toBe(3);
@@ -3192,6 +3222,7 @@ test('owner deletion fences a running writer, purges the work, and retains its s
     correlationId: crypto.randomUUID(),
     requestKey: crypto.randomUUID(),
   });
+  await analyze(input);
   const analyzed = await until(input, terminal);
   expect(analyzed.facts.values.personName).toBe('Анна');
   const responses = apiBackend.workHttp.idempotency;
@@ -3265,10 +3296,15 @@ test('owner deletion fences a running writer, purges the work, and retains its s
     generationKey = (await db.workArtifact.findFirstOrThrow({ where: ref }))
       .key;
     await rejects(
-      deletion.request(
-        memberScope(input.workspaceId, 'member', ['works.read', 'works.edit']),
-        input.workId,
-        crypto.randomUUID(),
+      Promise.resolve().then(() =>
+        deletion.request(
+          memberScope(input.workspaceId, 'member', [
+            'works.read',
+            'works.edit',
+          ]),
+          input.workId,
+          crypto.randomUUID(),
+        ),
       ),
       'FORBIDDEN',
     );
@@ -3396,10 +3432,76 @@ const fixtureImage = Uint8Array.fromBase64(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=',
 );
 
-test('standalone images use cloud recognition once and work analysis reuses the saved text', async () => {
+test('one explicit command waits for the selected batch and excludes later uploads', async () => {
+  const input = await create();
+  const scope = memberScope(input.workspaceId);
+  const app = fixtureApp(input.workspaceId);
+  const url = `http://localhost/api/v1/workspaces/${input.workspaceId}/works/${input.workId}/analyze`;
+  const resource = `${input.workspaceId}:${input.workId}`;
+  const first = await upload(input, 'first');
+  const secondOcr = pauseStep();
+  try {
+    await until(input, (view) =>
+      view.documents.some(
+        ({ id, status }) => id === first.id && status === 'succeeded',
+      ),
+    );
+    pauseOcr = secondOcr.wait;
+    const second = await upload(input, 'second');
+    await secondOcr.entered();
+    const send = (documentIds: string[], key = crypto.randomUUID()) =>
+      app.handle(
+        new Request(url, {
+          method: 'POST',
+          headers: {
+            origin: apiBackend.workHttp.origin,
+            'content-type': 'application/json',
+            'idempotency-key': key,
+          },
+          body: JSON.stringify({ documentIds }),
+        }),
+      );
+    expect((await send([crypto.randomUUID()])).status).toBe(400);
+    const key = crypto.randomUUID();
+    const response = await send([first.id, second.id], key);
+    expect(response.status).toBe(202);
+    expect(await (await send([first.id, second.id], key)).json()).toEqual(
+      await response.json(),
+    );
+    const later = await upload(input, 'later');
+    const waiting = await apiBackend.workHttp.views.get(
+      scope,
+      brandWorkId(input.workId),
+    );
+    expect(waiting.runs).toMatchObject([{ status: 'queued' }]);
+    expect(extractionDocuments.get(resource)).toBeUndefined();
+    secondOcr.release();
+    const completed = await until(input, terminal);
+    expect(completed.runs).toMatchObject([{ status: 'succeeded' }]);
+    expect(
+      completed.documents.some(
+        ({ id, status }) => id === later.id && status === 'succeeded',
+      ),
+    ).toBe(true);
+    expect(extractionDocuments.get(resource)).toEqual([first.id, second.id]);
+    await analyze(input);
+    await until(input, (view) => terminal(view) && view.runs.length === 2);
+    expect(extractionDocuments.get(resource)).toEqual([
+      first.id,
+      second.id,
+      later.id,
+    ]);
+  } finally {
+    secondOcr.release();
+    pauseOcr = undefined;
+  }
+});
+
+test('upload and OCR retry keep a photo local with a model connection configured', async () => {
   const input = await create();
   const scope = memberScope(input.workspaceId, 'fixture');
   const before = describeCount;
+  const beforeExtraction = extractionCount;
   const image = {
     path: 'images/anyko-source-000.jpg',
     contentType: 'image/jpeg',
@@ -3429,12 +3531,28 @@ test('standalone images use cloud recognition once and work analysis reuses the 
       scope,
       brandDocumentId(document.id),
     );
-    expect(result.markdown).toBe('Заявитель: Анна\nКонтроль: 42');
-    expect(modes).toEqual(['visual-inputs']);
-    expect(describeCount - before).toBe(1);
-
-    expect((await until(input, terminal)).runs[0]?.status).toBe('succeeded');
-    expect(describeCount - before).toBe(1);
+    expect(result.markdown).toBe('Локальный результат');
+    await apiBackend.documentHttp.documents.commands.retry(
+      scope,
+      brandDocumentId(document.id),
+      crypto.randomUUID(),
+    );
+    await until(input, async (view) => {
+      const state = await apiBackend.documentHttp.documents.queries.get(
+        scope,
+        brandDocumentId(document.id),
+      );
+      return (
+        state.processingRevision === 2 &&
+        state.status === 'succeeded' &&
+        view.pendingUploadCount === 0
+      );
+    });
+    const view = await until(input, (item) => item.pendingUploadCount === 0);
+    expect(view.runs).toEqual([]);
+    expect(modes).toEqual([undefined, undefined]);
+    expect(describeCount).toBe(before);
+    expect(extractionCount).toBe(beforeExtraction);
   } finally {
     parseFixture = undefined;
   }
@@ -3566,6 +3684,7 @@ test('rotating the workspace connection during analysis preserves the recorded r
   const visual = holdFirstVisual();
   try {
     await upload(input);
+    await analyze(input);
     await visual.started();
     await runtime.saveSettings(input.workspaceId, rotatedConnection());
     visual.release();
@@ -3588,6 +3707,7 @@ test('revoking the recorded revision stops analysis before another model call ev
   const before = extractionCount;
   try {
     await upload(input);
+    await analyze(input);
     await visual.started();
     await apiBackend.workHttp.settings.revoke(scopes);
     await apiBackend.workHttp.settings.revoke(scopes);
@@ -3719,6 +3839,7 @@ test('rotation followed by revocation stops a run pinned to the old revision bef
   const before = extractionCount;
   try {
     await upload(input);
+    await analyze(input);
     await visual.started();
     await runtime.saveSettings(input.workspaceId, rotatedConnection());
     await apiBackend.workHttp.settings.revoke(scope);
@@ -3780,6 +3901,7 @@ test.each([1, 2])(
       });
     try {
       await upload(input);
+      await analyze(input);
       const result = await until(input, terminal);
       const run = result.runs[0];
       expect(run?.status).toBe('succeeded');
@@ -3817,6 +3939,7 @@ test('deletion during the first visual prevents a second provider request', asyn
   const before = describeCount;
   try {
     const doc = await upload(input);
+    await analyze(input);
     await started;
     await apiBackend.workHttp.intake.removeDocument(
       memberScope(input.workspaceId),
@@ -4047,6 +4170,7 @@ test('Mastra sends the extraction text directly, keeps reconciliation tools, and
       });
     const doc = await upload(input);
     documentId = doc.id;
+    await analyze(input);
     const state = await until(input, terminal);
     expect(state.runs[0]?.status).toBe('succeeded');
     expect(state.facts.values.personName).toBe('Анна');
@@ -4232,6 +4356,7 @@ test('changed extraction declarations invalidate only extraction, and unversione
   };
   try {
     const source = await upload(input);
+    await analyze(input);
     const first = await until(input, terminal);
     const run = first.runs[0];
     expect(run?.status).toBe('succeeded');
@@ -4303,6 +4428,7 @@ test('logical session survives reopening, extends context with a new source, and
   const input = await create();
   const resource = `${input.workspaceId}:${input.workId}`;
   const first = await upload(input);
+  await analyze(input);
   const initial = await until(input, terminal);
   const sessionId = initial.session?.id;
   if (!sessionId) throw Error('Expected saved session');
@@ -4351,6 +4477,7 @@ test('logical session survives reopening, extends context with a new source, and
     };
   };
   try {
+    await analyze(input);
     const next = await until(input, terminal);
     expect(next.session?.id).toBe(sessionId);
     expect(next.session?.revision).toBe(2);
@@ -4371,10 +4498,12 @@ test('logical session survives reopening, extends context with a new source, and
 test('failed context continuation preserves previous facts and marks its old summary stale', async () => {
   const input = await create();
   await upload(input);
+  await analyze(input);
   const before = await until(input, terminal);
   reconcileHook = () => Promise.reject(new LlmError('LLM_UNAVAILABLE'));
   try {
     await upload(input);
+    await analyze(input);
     const next = await until(input, terminal);
     expect(next.runs[0]?.status).toBe('partial');
     expect(next.facts.values.personName).toBe('Анна');
@@ -4438,6 +4567,7 @@ test('invalid reconciliation preserves direct passport facts and a rerun keeps l
   try {
     const passport = await upload(input, 'passport-preserved');
     await upload(input, 'letter-preserved');
+    await analyze(input);
     const first = await until(
       input,
       (view) => terminal(view) && view.documents.length === 2,
@@ -4580,6 +4710,7 @@ test('statement and creditor list keep a newer documented balance after reconcil
   reconcileHook = () => Promise.reject(new LlmError('LLM_INVALID_RESPONSE'));
   try {
     for (const row of certificates) await upload(input, text(row));
+    await analyze(input);
     parsing.release();
     const draft = await until(
       input,
@@ -4694,6 +4825,7 @@ test('manual edit during contextual reasoning retries from fresh facts and fence
   };
   try {
     await upload(input);
+    await analyze(input);
     const state = await until(input, terminal);
     expect(calls).toBe(2);
     expect(state.facts.values.personName).toBe('Ручное имя');
@@ -4729,6 +4861,7 @@ test('deleting during contextual reasoning removes its session, turns, and all r
   };
   try {
     const doc = await upload(input);
+    await analyze(input);
     await started;
     await apiBackend.workHttp.intake.removeDocument(
       memberScope(input.workspaceId),
@@ -4823,7 +4956,11 @@ test.each(
     const { workspaceId, workId } = await create();
     const document =
       state !== 'empty' && (await upload({ workspaceId, workId }));
-    if (state === 'ready') await until({ workspaceId, workId }, terminal);
+    if (state === 'ready')
+      await until(
+        { workspaceId, workId },
+        (view) => view.pendingUploadCount === 0,
+      );
     const owner = memberScope(workspaceId);
     const scope =
       state === 'read-only'
@@ -5046,6 +5183,7 @@ test('bank certificates retain evidence and a manual contract decision, and both
 
   const addCertificate = async (key: keyof typeof certificates) => {
     const source = await upload(input, key);
+    await analyze(input);
     await until(
       input,
       (view) =>
@@ -5293,6 +5431,7 @@ test('employment records and income certificates reach review and the downloaded
 
   const addSource = async (key: keyof typeof documents) => {
     const source = await upload(input, key);
+    await analyze(input);
     await until(
       input,
       (view) =>
@@ -5445,6 +5584,7 @@ test('each EGRN cadastral number follows its property into the facts and the inv
     });
   try {
     const source = await upload(input, 'egrn-number-fixture');
+    await analyze(input);
     const initial = await until(input, terminal);
     expect(initial.runs[0]?.status).toBe('succeeded');
     expect(initial.facts.values.realEstate).toEqual([
@@ -5592,17 +5732,15 @@ test('an EGRN source fills inventory and only confirmed supported files enter th
     const added = [];
     for (const name of Object.keys(texts)) {
       const source = await upload(input, name);
-      await until(
-        input,
-        (view) =>
-          terminal(view) &&
-          view.documents.some(
-            ({ id, status }) => id === source.id && status === 'succeeded',
-          ),
+      await until(input, (view) =>
+        view.documents.some(
+          ({ id, status }) => id === source.id && status === 'succeeded',
+        ),
       );
       added.push(source.id);
     }
     const [extract, expense, , stamp] = added;
+    await analyze(input);
     const initial = await until(input, terminal);
     expect(initial.facts.values.realEstate).toEqual([realEstate]);
     expect(initial.facts.values.propertyDetails).toBeNull();

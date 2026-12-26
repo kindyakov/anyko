@@ -39,7 +39,7 @@ export function TimelineEntry({
   const status = statuses[entry.status];
   const failed = entry.status === 'failed' || entry.status === 'partial';
 
-  // Автоматический анализ — системная отметка в ленте, а не реплика.
+  // Запуск заполнения отображается системной отметкой в ленте.
   if (entry.kind === 'analysis') {
     return (
       <div className="flex items-center gap-2">
@@ -49,7 +49,7 @@ export function TimelineEntry({
           onClick={onDetails}
           className="group text-muted hover:text-ink focus-visible:outline-brand-hot flex max-w-full min-w-0 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.02] py-1 pr-2 pl-3 text-xs transition-colors hover:border-white/15 focus-visible:outline-2"
         >
-          <span className="truncate">Автоматический анализ</span>
+          <span className="truncate">Заполнение по файлам</span>
           <StatusPill tone={status.tone} className="px-2 py-0.5">
             {status.text}
           </StatusPill>

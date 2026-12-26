@@ -465,6 +465,10 @@ test.each(['active', 'dismissed'] as const)(
         for (const filename of initialFiles) await upload(filename);
         await backend.ready();
         worker = await startJobWorker(backend.jobs, { prefix });
+        await api.workHttp.intake.analyzeWork(scope, {
+          workId,
+          correlationId: crypto.randomUUID(),
+        });
         const analyzed = await wait(
           (view) =>
             view.documents.length === initialFiles.length &&
@@ -698,6 +702,10 @@ test.each(['active', 'dismissed'] as const)(
           const before = await read();
           const previous = new Set(before.runs.map(({ id }) => id));
           const extra = await upload('16-supplement.docx');
+          await api.workHttp.intake.analyzeWork(scope, {
+            workId,
+            correlationId: crypto.randomUUID(),
+          });
           const reanalyzed = await wait(
             (view) =>
               view.documents.some(

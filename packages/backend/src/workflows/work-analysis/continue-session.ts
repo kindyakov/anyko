@@ -123,7 +123,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
           factPolicy: input.factPolicy,
           excludedFields: input.excludedFields,
           confirmed: snapshot.work.confirmedRevision === snapshot.work.revision,
-          preserveExisting: run.automaticUpload === true,
+          preserveExisting: true,
           passportIds,
           sourceTexts: input.sourceTexts,
         });
@@ -391,7 +391,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
               factPolicy: input.factPolicy,
               excludedFields: input.excludedFields,
               confirmed: work.confirmedRevision === work.revision,
-              preserveExisting: run.automaticUpload === true,
+              preserveExisting: true,
               candidates,
               passportIds,
               sourceTexts: input.sourceTexts,

@@ -88,7 +88,7 @@ test('a forged session cookie does not grant access to a workspace', async ({
   ).toBeVisible();
 });
 
-test('work goes from list through upload, automatic status and editable facts', async ({
+test('work uploads locally, accepts a fill during OCR and preserves edited facts', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -138,6 +138,9 @@ test('work goes from list through upload, automatic status and editable facts', 
       await page
         .getByLabel('Файлы клиента')
         .setInputFiles(resolve('tests/e2e/fixtures/source.pdf'));
+      await page
+        .getByRole('button', { name: 'Только загрузить', exact: true })
+        .click();
       await expect(row).toContainText('Распознаётся');
       const response = await page.request.get(
         `http://127.0.0.1:3031/__e2e/ocr/cursor/e2e-north/${workId}`,
@@ -152,11 +155,24 @@ test('work goes from list through upload, automatic status and editable facts', 
           ),
         )
         .toBe(cursor);
+      const accepted = page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/analyze') &&
+          response.request().method() === 'POST',
+      );
+      await page
+        .getByRole('button', { name: 'Заполнить', exact: true })
+        .click();
+      expect((await accepted).status()).toBe(202);
+      await expect(
+        page.getByRole('region', { name: 'Следующий шаг' }),
+      ).toContainText('Поручение принято');
       return cursor;
     } finally {
       await page.request.post('http://127.0.0.1:3031/__e2e/ocr/release');
     }
   })();
+  await page.getByRole('tab', { name: /Файлы/ }).click();
   await expect(row).toContainText('Прочитан');
   await expect
     .poll(() =>
@@ -181,7 +197,7 @@ test('work goes from list through upload, automatic status and editable facts', 
   await history.getByRole('tab', { name: 'Журнал' }).click();
   await history
     .getByRole('list', { name: 'Запуски анализа' })
-    .getByRole('button', { name: /Автоматический анализ.*последний/ })
+    .getByRole('button', { name: /Заполнение по файлам.*последний/ })
     .click();
   await history
     .getByRole('button', { name: /Сопоставление · Результат сохранён/ })
@@ -759,6 +775,9 @@ test('uploading matching content offers reuse or a separate source in recognitio
   await creation.getByRole('button', { name: 'Создать и открыть' }).click();
   const workInput = page.getByLabel('Файлы клиента');
   await workInput.setInputFiles(file('E2E 46 не загружен.pdf'));
+  await page
+    .getByRole('button', { name: 'Только загрузить', exact: true })
+    .click();
   await match
     .getByRole('radio', { name: new RegExp(original.replace('.', '\\.')) })
     .check();
@@ -777,6 +796,9 @@ test('uploading matching content offers reuse or a separate source in recognitio
 
   const workCopy = 'E2E 46 копия из работы.pdf';
   await workInput.setInputFiles(file(workCopy));
+  await page
+    .getByRole('button', { name: 'Только загрузить', exact: true })
+    .click();
   await expect(match.getByText('Уже в работе')).toBeVisible();
   const workCreation = wasUploaded('/documents');
   await match.getByRole('button', { name: 'Загрузить отдельно' }).click();
@@ -808,6 +830,9 @@ test('the source stays on its original OCR until the user confirms the update', 
       Buffer.from('\n% revision-47'),
     ]),
   });
+  await page
+    .getByRole('button', { name: 'Только загрузить', exact: true })
+    .click();
   const sources = page.getByRole('region', { name: /Файлы работы/ });
   await expect(
     sources.getByText('Версия распознавания 1', { exact: true }),

@@ -106,9 +106,7 @@ function passThrough(
   let completion: Promise<void> | undefined;
   let cancelled = false;
   const finish = (error?: unknown) =>
-    (completion ??= Promise.resolve()
-      .then(() => onFinish(error))
-      .catch(() => {}));
+    (completion ??= Promise.resolve().then(() => onFinish(error)));
   const cancelReader = (reason: unknown) =>
     reader.cancel(reason).catch(() => {});
   const onAbort = () => {
@@ -137,7 +135,7 @@ function passThrough(
           }
         } catch (error) {
           detach();
-          await finish(error);
+          await finish(error).catch(() => {});
           if (!cancelled) controller.error(error);
         }
       },
@@ -146,7 +144,7 @@ function passThrough(
         detach();
         await Promise.all([
           cancelReader(reason),
-          finish(reason ?? new Error('STREAM_CANCELLED')),
+          finish(reason ?? new Error('STREAM_CANCELLED')).catch(() => {}),
         ]);
       },
     }),

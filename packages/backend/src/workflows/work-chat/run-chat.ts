@@ -139,10 +139,7 @@ export function createWorkChatRun(
             jobId: runId,
             stage: 'chat',
           },
-          observe: async (request) => {
-            await assertCurrent();
-            return observe(request);
-          },
+          observe,
           traceTool: (event) => history.tool({ ...interaction, ...event }),
           modelId: config.extractionModel,
           connection: config.connection,

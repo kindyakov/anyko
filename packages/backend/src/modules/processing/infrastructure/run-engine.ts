@@ -80,6 +80,7 @@ export async function claimRun(
       id: input.id,
       kind: { in: input.kinds },
       status: 'queued',
+      NOT: { outbox: { is: { waitingForSources: true } } },
       OR: [{ documentId: null }, { document: { is: { deletedAt: null } } }],
       ...(input.maxAttempts === undefined
         ? {}
@@ -122,7 +123,7 @@ export function runDelivery(
     >`
       WITH pending AS (
         SELECT o.id FROM "RunOutbox" o JOIN "Run" r ON (r."workspaceId", r.id) = (o."workspaceId", o."runId")
-        WHERE o."deliveredAt" IS NULL AND (o."leaseUntil" IS NULL OR o."leaseUntil" < ${now}) AND r.status = 'queued'
+        WHERE NOT o."waitingForSources" AND o."deliveredAt" IS NULL AND (o."leaseUntil" IS NULL OR o."leaseUntil" < ${now}) AND r.status = 'queued'
         ORDER BY o."createdAt", o.id FOR UPDATE OF o SKIP LOCKED LIMIT 1
       ) UPDATE "RunOutbox" o SET "leaseToken"=${token}, "leaseUntil"=${leaseUntil}
       FROM pending WHERE o.id=pending.id RETURNING o.id,o."workspaceId",o."runId"`;

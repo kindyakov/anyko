@@ -114,31 +114,9 @@ export function createUploadGroupsStore(db: Connection) {
       const group = await db.workUploadGroup.findFirst({
         where: { ...where(workspaceId, workId), dispatchedAt: null },
         orderBy: { id: 'asc' },
-        select: { id: true, actorId: true, closedAt: true },
+        select: { id: true, closedAt: true },
       });
-      if (!group?.closedAt) return null;
-      const documents = await groupDocuments(workspaceId, workId, group.id);
-      const included = documents.some(({ ocrRevision }) => ocrRevision !== null)
-        ? await db.workDocument.findMany({
-            where: {
-              ...where(workspaceId, workId),
-              removed: false,
-              ocrRevision: { not: null },
-              document: { deletedAt: null },
-              OR: [
-                { uploadGroupId: null },
-                { uploadGroupId: { lte: group.id } },
-              ],
-            },
-            orderBy: { documentId: 'asc' },
-            select: { documentId: true },
-          })
-        : [];
-      return {
-        id: group.id,
-        actorId: group.actorId,
-        documentIds: included.map(({ documentId }) => documentId),
-      };
+      return group?.closedAt ? { id: group.id } : null;
     },
     async dispatchUploadGroup(workspaceId: string, workId: string, id: bigint) {
       await db.workUploadGroup.update({

@@ -105,6 +105,7 @@ export const workStepSchema = z.object({
 });
 export const workRunSchema = z.object({
   id: z.uuid(),
+  documentIds: z.array(z.uuid()).optional(),
   inputRevision: z.number().int().optional(),
   kind: z.enum(['analysis', 'generation']),
   status: z.enum([

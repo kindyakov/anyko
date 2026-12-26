@@ -48,7 +48,7 @@ export function RunHistory({
         </Button>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <h3 className="font-heading text-base font-bold">
-            {kind === 'analysis' ? 'Автоматический анализ' : 'Действия агента'}
+            {kind === 'analysis' ? 'Заполнение по файлам' : 'Действия агента'}
           </h3>
           <StatusPill tone={status.tone}>{status.text}</StatusPill>
         </div>

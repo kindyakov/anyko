@@ -113,9 +113,7 @@ test('the strict provider and candidate parser use one row and document columns 
         tools: false,
         structuredOutput: true,
       },
-      undefined,
-      undefined,
-      schema,
+      { outputSchema: schema },
     ),
   });
   const result = await agent.generate('Test document', {

@@ -151,6 +151,26 @@ test('model context minimum has a default and accepts only positive integers', (
   }
 });
 
+test('the per-run provider submission limit is optional and accepts positive integers', () => {
+  expect(
+    parseBackendEnv(backendEnv, worker).worker.modelMaxProviderCalls,
+  ).toBeUndefined();
+  expect(
+    parseBackendEnv(
+      { ...backendEnv, ANYKO_MODEL_MAX_PROVIDER_CALLS: '96' },
+      worker,
+    ).worker.modelMaxProviderCalls,
+  ).toBe(96);
+  for (const value of ['0', '1.5', 'none']) {
+    expect(() =>
+      parseBackendEnv(
+        { ...backendEnv, ANYKO_MODEL_MAX_PROVIDER_CALLS: value },
+        worker,
+      ),
+    ).toThrow('ANYKO_MODEL_MAX_PROVIDER_CALLS');
+  }
+});
+
 test.each([
   ['ANYKO_CHAT_MAX_MODEL_CALLS', 'chatMaxModelCalls', 64],
   ['ANYKO_RECONCILE_MAX_MODEL_CALLS', 'reconcileMaxModelCalls', 64],

@@ -86,8 +86,11 @@ export function createChatAgent(options: {
             structuredOutput: false,
             ...(input.onDelta && { streamIdleTimeoutMs: options.timeoutMs }),
           },
-          input.observe,
-          trace,
+          {
+            observe: input.observe,
+            trace,
+            assertCurrent: () => input.assertCurrent(),
+          },
         ),
         tools: {
           ...createWorkReadTools({
