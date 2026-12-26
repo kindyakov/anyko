@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { WorkView } from '@anyko/contracts/works';
 
 import { ApiError, isUnauthorized } from '@/lib/api/errors';
+import { isUnsettledOutcome } from '@/lib/api/idempotency';
 
 import {
   describeWorkCommandError,
@@ -46,8 +47,12 @@ export function useWorkCommands(
     deletion.isPending;
   const busy = pending || batch.uploading;
   const availability = view.availability;
+  const unconfirmedAnalysis = isUnsettledOutcome(analysis.error)
+    ? analysis.variables
+    : undefined;
   const disabled = {
-    analyze: busy || !availability.analyze.available,
+    analyze:
+      busy || Boolean(unconfirmedAnalysis) || !availability.analyze.available,
     generate: busy || !availability.generate.available,
     confirm: busy || !availability.confirm.available,
     upload: busy || !availability.upload.available,
@@ -63,22 +68,29 @@ export function useWorkCommands(
     if (isUnauthorized(failure)) return;
     setError(describeWorkCommandError(failure));
     if (
-      failure instanceof ApiError &&
-      Object.hasOwn(workCommandReasons, failure.code)
+      isUnsettledOutcome(failure) ||
+      (failure instanceof ApiError &&
+        Object.hasOwn(workCommandReasons, failure.code))
     )
       void invalidateWork(client, workspaceId, workId);
   }
 
-  function analyzeDocuments(documentIds: string[], onSuccess: () => void) {
-    if (!documentIds.length || analysis.isPending) return;
+  function analyzeDocuments(
+    command: NonNullable<typeof analysis.variables>,
+    onSuccess: (runId: string) => void,
+  ) {
+    if (!command.documentIds.length || analysis.isPending) return;
     setError('');
-    analysis.mutate(documentIds, { onSuccess, onError: fail });
-  }
-  function analyzeUploaded(ids: string[], onSuccess: () => void) {
-    analyzeDocuments(ids, () => {
-      batch.markFillAccepted();
-      onSuccess();
+    analysis.mutate(command, {
+      onSuccess: ({ runId }) => {
+        if (command.fromUpload) batch.markFillAccepted(command.documentIds);
+        onSuccess(runId);
+      },
+      onError: fail,
     });
+  }
+  function analyzeUploaded(documentIds: string[], onSuccess: () => void) {
+    analyzeDocuments({ documentIds, fromUpload: true }, onSuccess);
   }
 
   return {
@@ -93,24 +105,34 @@ export function useWorkCommands(
     analyze: (onSuccess: () => void) => {
       if (!disabled.analyze)
         analyzeDocuments(
-          view.documents.map(({ id }) => id),
+          {
+            documentIds: view.documents.map(({ id }) => id),
+            fromUpload: false,
+          },
           onSuccess,
         );
     },
+    retryAnalysis: unconfirmedAnalysis
+      ? (onSuccess: (runId: string) => void) => {
+          if (!busy) analyzeDocuments(unconfirmedAnalysis, onSuccess);
+        }
+      : undefined,
     sourceBatch: {
       uploads: batch.uploads,
       fill: batch.fill,
+      fillDisabled: Boolean(unconfirmedAnalysis),
       select: batch.select,
       clear: batch.clear,
       submit: async (fill: boolean, onSuccess: () => void) => {
-        if (busy) return;
+        if (busy || (fill && unconfirmedAnalysis)) return;
         setError('');
         const uploaded = await batch.submit(fill);
         if (!uploaded?.every(({ state }) => state === 'done')) return;
         if (fill) analyzeUploaded(acceptedUploadIds(uploaded), onSuccess);
       },
       fillAccepted: (onSuccess: () => void) => {
-        if (!busy) analyzeUploaded(acceptedUploadIds(batch.uploads), onSuccess);
+        if (!busy && !unconfirmedAnalysis)
+          analyzeUploaded(acceptedUploadIds(batch.uploads), onSuccess);
       },
     },
     generate: (onSuccess: () => void) => {

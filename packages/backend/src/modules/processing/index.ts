@@ -5,6 +5,7 @@ import type { Tx } from '../../platform/transactions';
 import type { WorkAttempt } from './application/work-attempt';
 import type {
   LocalSourceRevision,
+  RunSourceRevision,
   WorkProcessingStore,
   WorkRuns,
 } from './application/work-ports';
@@ -18,6 +19,7 @@ export type { DocumentArtifacts } from './application/ports';
 export type { WorkAttempt } from './application/work-attempt';
 export {
   type AnalysisCheckpoint,
+  type WorkRunCommandKey,
   stepOutputSchema,
 } from './application/work-ports';
 
@@ -30,6 +32,7 @@ export interface WorkRunStart {
   inputRevision: number;
   documentIds: string[];
   localSourceRevisions?: LocalSourceRevision[];
+  sourceRevisions?: RunSourceRevision[];
   settingsRevision: number | null;
   generationId: GenerationId | null;
   correlationId: string;
@@ -56,6 +59,8 @@ type WorkMaintenance = Pick<
   | 'cancel'
   | 'erase'
   | 'eraseThreads'
+  | 'commandReceipt'
+  | 'rememberCommand'
   | 'waitingAnalyses'
   | 'releaseAnalysis'
   | 'sourceVisuals'

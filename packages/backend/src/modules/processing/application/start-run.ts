@@ -21,6 +21,9 @@ export const startRun =
       ...(input.localSourceRevisions && {
         localSourceRevisions: input.localSourceRevisions,
       }),
+      ...(input.sourceRevisions && {
+        sourceRevisions: input.sourceRevisions,
+      }),
       settingsRevision: input.settingsRevision,
       generationId: input.generationId,
       correlationId: input.correlationId,

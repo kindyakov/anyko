@@ -17,35 +17,49 @@ export function advanceAnalyses(
         await deps.locks.run(
           workLockKey(workspaceId, workId),
           async (signal) => {
-            const sources = await deps.works.internal.documents(
-              workspaceId,
-              workId,
-            );
-            const pending = await Promise.all(
-              documentIds.map(async (documentId) => {
-                const source = sources.find(
-                  (row) => row.id === documentId && !row.deleted,
-                );
-                if (!source || source.ocrRevision !== null) return false;
-                const document = await deps.documents.internal.queries.get({
-                  workspaceId,
-                  documentId,
-                });
-                return (
-                  document.status === 'queued' || document.status === 'running'
-                );
-              }),
-            );
-            if (pending.some(Boolean)) return;
+            const work = await deps.works.internal.get(workspaceId, workId);
+            if (!work) return;
             await deps.uow.run(async (tx) => {
+              const works = deps.works.in(tx).internal;
+              await works.lockRevision(workspaceId, workId, work.revision);
+              const links = await works.documents(workspaceId, workId);
+              const selected =
+                run.sourceRevisions ??
+                documentIds.map((documentId) => ({
+                  documentId,
+                  revision: null,
+                }));
+              const revisions = [];
+              for (const source of selected) {
+                if (source.revision !== null) {
+                  revisions.push(source);
+                  continue;
+                }
+                const link = links.find(
+                  ({ id, deleted }) => id === source.documentId && !deleted,
+                );
+                if (link?.ocrRevision === null) {
+                  const document = await deps.documents.internal.queries.get({
+                    workspaceId,
+                    documentId: source.documentId,
+                  });
+                  if (
+                    document.status === 'queued' ||
+                    document.status === 'running'
+                  )
+                    return;
+                }
+                revisions.push({
+                  documentId: source.documentId,
+                  revision: link?.ocrRevision ?? null,
+                });
+              }
               if (
                 await deps.processing
                   .in(tx)
-                  .internal.releaseAnalysis(workspaceId, id)
+                  .internal.releaseAnalysis(workspaceId, id, revisions)
               )
-                await deps.works
-                  .in(tx)
-                  .internal.event(workspaceId, workId, 'processing.changed');
+                await works.event(workspaceId, workId, 'processing.changed');
             }, signal);
           },
         );

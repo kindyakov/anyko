@@ -274,14 +274,20 @@ export function worksRoutes(
     );
     return { bytes: image.bytes, headers: imageHeaders(image.contentType) };
   });
-  route(app, analyzeWork, async ({ scope, params, body, correlationId }) => {
-    const runId = await intake.analyzeWork(scope, {
-      workId: brandWorkId(params.workId),
-      correlationId,
-      ...(body && { documentIds: body.documentIds }),
-    });
-    return { body: { status: 'queued' as const, runId }, resource: null };
-  });
+  route(
+    app,
+    analyzeWork,
+    async ({ scope, params, body, correlationId, headers }) => {
+      const runId = await intake.analyzeWork(scope, {
+        workId: brandWorkId(params.workId),
+        correlationId,
+        requestKey: headers['idempotency-key'],
+        ...(body && { documentIds: body.documentIds }),
+      });
+      return { body: { status: 'queued' as const, runId }, resource: null };
+    },
+    { idempotency: 'transactional' },
+  );
   route(app, removeWorkDocument, async ({ scope, params }) => {
     await intake.removeDocument(scope, {
       workId: brandWorkId(params.workId),

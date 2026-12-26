@@ -31,8 +31,9 @@ export function createProcessingModule(deps: ProcessingDeps): ProcessingModule {
         sourceVisuals: (...args) => store.sourceVisuals(...args),
         active: (workspaceId, workId) => store.active(workspaceId, workId),
         waitingAnalyses: () => store.waitingAnalyses(),
-        releaseAnalysis: (workspaceId, runId) =>
-          store.releaseAnalysis(workspaceId, runId),
+        releaseAnalysis: (...args) => store.releaseAnalysis(...args),
+        commandReceipt: (key) => store.commandReceipt(key),
+        rememberCommand: (receipt) => store.rememberCommand(receipt),
       },
       commands: { start },
       queries: {

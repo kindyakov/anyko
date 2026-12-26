@@ -41,6 +41,7 @@ export async function changeWork(
     sourceChange?: boolean;
     advance?: 'draft' | 'confirmed';
     event: WorkEventKind;
+    replay?: () => Promise<boolean>;
   },
   prepare: (context: ChangeContext) => PreparedChange | Promise<PreparedChange>,
 ): Promise<void> {
@@ -53,6 +54,7 @@ export async function changeWork(
         input.command,
         await deps.works.queries.sources(scope, workId),
       );
+      if (await input.replay?.()) return;
       if (expectedRevision !== undefined && work.revision !== expectedRevision)
         throw new WorkError('REVISION_CONFLICT');
       // У анализа входные данные и подключение проверяются до занятости работы.

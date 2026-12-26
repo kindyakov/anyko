@@ -54,7 +54,11 @@ export async function withIdempotencyKey<T>(
   }
 }
 
-function isUnsettledOutcome(error: unknown): boolean {
+export function isUnsettledOutcome(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
-  return error.status === undefined || unsettledOutcomeCodes.has(error.code);
+  return (
+    error.status === undefined ||
+    error.status >= 500 ||
+    unsettledOutcomeCodes.has(error.code)
+  );
 }

@@ -46,32 +46,18 @@ export function createWorkAnalysis(deps: WorkDependencies) {
     const parse = async (documentId: string) => {
       await step({ stage: 'parsing', documentId, status: 'running' });
       const { workspaceId, workId } = run;
-      const load = async () => {
-        const source = (
-          await deps.works.internal.documents(workspaceId, workId)
-        ).find((row) => row.id === documentId && !row.deleted);
-        if (!source) throw new DocumentError('NOT_FOUND');
-        const revision = source.ocrRevision;
-        const doc = await deps.documents.internal.queries.get({
-          workspaceId,
-          documentId,
-          revision,
-        });
-        return { revision, status: doc.status };
-      };
-      let source = await load();
-      // Completion may commit between reading the link and the latest status.
-      if (source.status === 'succeeded' && source.revision === null)
-        source = await load();
-      if (source.status !== 'succeeded' || source.revision === null)
-        throw new Error('PARSING_FAILED');
+      const revision = run.sourceRevisions
+        ? run.sourceRevisions.find((source) => source.documentId === documentId)
+            ?.revision
+        : await legacySourceRevision(deps, workspaceId, workId, documentId);
+      if (revision == null) throw new Error('PARSING_FAILED');
       await step({ stage: 'parsing', documentId, status: 'succeeded' });
       const analysis = await deps.documents.internal.queries.analysis({
         workspaceId,
         documentId,
-        revision: source.revision,
+        revision,
       });
-      return { ...analysis, ocrRevision: source.revision };
+      return { ...analysis, ocrRevision: revision };
     };
     const { revision } = await loadConnection(run.settingsRevision);
     const readConnection = () => loadConnection(revision);
@@ -425,4 +411,29 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       current,
     });
   };
+}
+
+// Runs recorded before source snapshots were introduced still use their work links.
+async function legacySourceRevision(
+  deps: Pick<WorkDependencies, 'works' | 'documents'>,
+  workspaceId: string,
+  workId: string,
+  documentId: string,
+): Promise<number | null> {
+  const links = () => deps.works.internal.documents(workspaceId, workId);
+  const link = (await links()).find(
+    (row) => row.id === documentId && !row.deleted,
+  );
+  if (!link) throw new DocumentError('NOT_FOUND');
+  if (link.ocrRevision !== null) return link.ocrRevision;
+  const document = await deps.documents.internal.queries.get({
+    workspaceId,
+    documentId,
+  });
+  // Completion may commit between reading the link and the latest status.
+  if (document.status !== 'succeeded') return null;
+  return (
+    (await links()).find((row) => row.id === documentId && !row.deleted)
+      ?.ocrRevision ?? null
+  );
 }
