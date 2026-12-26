@@ -59,7 +59,8 @@ export function followObligationDecisions(
   if (!decisions) return;
   const accepted = projected.values[field];
   projected.values[field] = saved;
-  if (!Array.isArray(saved)) return;
+  if (Array.isArray(saved) && saved.length === 0) return;
+  const savedRows = Array.isArray(saved) ? saved : [];
   const proposals = inputs.candidates.flatMap((candidate) => {
     if (candidate.field !== field || candidate.origin === 'inference')
       return [];
@@ -71,7 +72,7 @@ export function followObligationDecisions(
       ? validated.map((cells) => ({ cells, evidence: candidate.evidence }))
       : [];
   });
-  const rows = saved.map((row, index) => {
+  const rows = savedRows.map((row, index) => {
     const decision = decisions.rows[index];
     if (!decision) return row;
     const { balanceEvidence, balanceQuote, manual } = decision;
@@ -133,7 +134,7 @@ export function followObligationDecisions(
     return next;
   });
   const known = [
-    ...saved,
+    ...savedRows,
     ...decisions.history.flatMap(({ before, after }) => [before, after]),
   ].filter((row) => row !== null);
   const added = [];
@@ -158,7 +159,7 @@ export function followObligationDecisions(
         });
     }
   }
-  projected.values[field] = rows;
+  projected.values[field] = rows.length ? rows : saved;
   if (added.length)
     projected.obligations = {
       ...projected.obligations,

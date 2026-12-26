@@ -43,11 +43,12 @@ export function previewObligationValues(
   const preview = { ...values };
   for (const key of obligationFields) {
     const rows = edits[key];
-    if (rows !== undefined)
-      preview[key] =
-        rows
-          ?.filter(({ exclusionReason }) => !exclusionReason)
-          .map(({ cells }) => cells) ?? null;
+    if (rows === undefined) continue;
+    const active = rows?.filter(({ exclusionReason }) => !exclusionReason);
+    preview[key] =
+      rows?.length && !active?.length
+        ? null
+        : (active?.map(({ cells }) => cells) ?? null);
   }
   return preview;
 }

@@ -8,6 +8,7 @@ import {
   emptyFacts,
   type FactsStore,
   markSelectedCandidates,
+  type ObligationEdits,
   type WorkFacts,
 } from '..';
 import { memberScope } from '../../../../tests/support/scope';
@@ -97,6 +98,13 @@ function runFacts(
         }),
         packageFields,
         factPolicy: bflFactPolicy,
+      }),
+    edit: (obligations: ObligationEdits, revision: number) =>
+      facts.in(tx).commands.edit(memberScope(ref.workspaceId), {
+        workId: brandWorkId(ref.workId),
+        fields: packageFields,
+        values: {},
+        obligations: { edits: obligations, revision, quotes: new Map() },
       }),
     saved: (fields = packageFields) => facts.queries.forAnalysis(ref, fields),
     confirm: (fields: readonly FieldDefinition[]) =>
@@ -1691,3 +1699,112 @@ test('fills a cited breakdown for the recorded date without replacing a lawyer�
   expect(repeated.values.debts).toEqual(expanded.values.debts);
   expect(repeated.obligations?.debts).toEqual(expanded.obligations?.debts);
 });
+
+test.each([
+  'none',
+  'unknown',
+  'excluded',
+  'legacy exclusion',
+  'none after exclusion',
+] as const)(
+  'projects sourced contracts after saving %s as the group state',
+  async (state) => {
+    const fields = fieldDefinitions
+      .filter(({ key }) => key === 'debts')
+      .map((field) => ({
+        ...field,
+        columns: [
+          ...field.columns,
+          { key: 'creditorRef', label: 'Связь с кредитором', maxLength: 80 },
+        ],
+      }));
+    let facts = runFacts(emptyFacts(fields), fields);
+    const cells = {
+      name: 'АО Синтетический Банк',
+      contractDate: '23.05.2024',
+      amountDate: '18.11.2026',
+      debtStatus: 'Действует',
+      contractNumber: 'QA-VT-51',
+      amount: '2000.00',
+    };
+    const documents = [documentId, otherDocumentId];
+    const candidates = ['QA-VT-51', 'QA-VT-52'].map((contractNumber, index) => {
+      const quote = [
+        'Справка о размере задолженности',
+        cells.name,
+        'Расчёт по состоянию на 18.11.2026.',
+        'Кредитный договор № ' + contractNumber + ' от 23.05.2024.',
+        'Полная задолженность по договору № ' +
+          contractNumber +
+          ' — 2 000,00 руб.',
+      ].join('\n');
+      return {
+        field: 'debts',
+        value: [{ ...cells, contractNumber }],
+        evidence: [
+          {
+            documentId: documents[index] ?? documentId,
+            imagePath: null,
+            quote,
+          },
+        ],
+      };
+    });
+    const excludedLast =
+      state === 'excluded' ||
+      state === 'legacy exclusion' ||
+      state === 'none after exclusion';
+    const explicitAbsence =
+      state === 'none' || state === 'none after exclusion';
+    if (excludedLast) {
+      const row = { id: '01900000-0000-7000-8000-000000000004', cells };
+      await facts.edit({ debts: [row] }, 1);
+      await facts.edit(
+        { debts: [{ ...row, exclusionReason: 'Дублирует закрытый договор' }] },
+        2,
+      );
+      const excluded = await facts.saved();
+      if (state === 'legacy exclusion')
+        facts = runFacts(
+          { ...excluded, values: { ...excluded.values, debts: [] } },
+          fields,
+        );
+      else expect(excluded.values.debts).toBeNull();
+      if (state === 'none after exclusion') await facts.edit({ debts: [] }, 3);
+    } else {
+      await facts.edit({ debts: [] }, 1);
+      if (state === 'unknown') await facts.edit({ debts: null }, 2);
+    }
+    const input = {
+      fields: ['debts'],
+      confirmed: state === 'legacy exclusion',
+      preserveExisting: true,
+      candidates,
+      sourceTexts: candidates.flatMap(({ evidence }) =>
+        evidence.map(({ documentId, quote }) => ({
+          documentId,
+          revision: 1,
+          text: quote,
+        })),
+      ),
+    };
+    await facts.accept(input);
+    const accepted = await facts.saved();
+    const rows = accepted.values.debts;
+    expect(
+      Array.isArray(rows) && rows.map(({ contractNumber }) => contractNumber),
+    ).toEqual(
+      explicitAbsence
+        ? []
+        : state === 'unknown'
+          ? ['QA-VT-51', 'QA-VT-52']
+          : ['QA-VT-52'],
+    );
+    if (excludedLast)
+      expect(accepted.obligations?.debts?.history.at(-1)).toMatchObject({
+        exclusionReason: 'Дублирует закрытый договор',
+        before: { contractNumber: 'QA-VT-51' },
+        after: null,
+      });
+  },
+);

@@ -35,6 +35,22 @@ export function sameObligationCells(a: FieldRow | null, b: FieldRow | null) {
   );
 }
 
+export function obligationCollectionValue(
+  facts: WorkFacts,
+  key: ObligationField,
+) {
+  const value = facts.values[key] ?? null;
+  // Старый редактор сохранял [] после исключения последней строки.
+  if (
+    Array.isArray(value) &&
+    value.length === 0 &&
+    !facts.manual.includes(key) &&
+    facts.obligations?.[key]?.history.at(-1)?.exclusionReason
+  )
+    return null;
+  return value;
+}
+
 export function withObligationRows(
   facts: WorkFacts,
   fields: readonly FieldDefinition[],
@@ -42,9 +58,11 @@ export function withObligationRows(
   const keys = trackedObligationFields(fields);
   if (!keys.length) return facts;
   const obligations = { ...facts.obligations };
+  const values = { ...facts.values };
   for (const key of keys) {
+    const value = obligationCollectionValue(facts, key);
+    if (value === null && Array.isArray(values[key])) values[key] = null;
     if (obligations[key]) continue;
-    const value = facts.values[key];
     if (!Array.isArray(value)) continue;
     obligations[key] = {
       rows: value.map((cells, index) => ({
@@ -55,7 +73,7 @@ export function withObligationRows(
       history: [],
     };
   }
-  return { ...facts, obligations };
+  return { ...facts, values, obligations };
 }
 
 export function filterObligationEvidence(
@@ -240,7 +258,11 @@ function editCollection(
   }
   for (const id of previousIds.keys())
     if (!seen.has(id)) obligationError(key, [], 'required');
-  return { rows, history, value: edits === null ? null : values };
+  return {
+    rows,
+    history,
+    value: edits?.length === 0 || values.length > 0 ? values : null,
+  };
 }
 
 function checkCreditorLinks(
@@ -287,6 +309,7 @@ export function editObligations(
   const obligations = { ...facts.obligations };
   const tracked = trackedObligationFields(fields);
   const edited: ObligationField[] = [];
+  const manual = new Set(facts.manual);
   for (const key of obligationFields) {
     const draft = edits[key];
     if (draft === undefined) continue;
@@ -301,6 +324,8 @@ export function editObligations(
     );
     values[key] = value;
     obligations[key] = { rows, history };
+    if (draft?.length === 0) manual.add(key);
+    else manual.delete(key);
     edited.push(key);
   }
   checkCreditorLinks(values, edited);
@@ -308,8 +333,6 @@ export function editObligations(
     ...facts,
     values,
     obligations,
-    manual: facts.manual.filter(
-      (key) => !edited.some((editedKey) => editedKey === key),
-    ),
+    manual: [...manual],
   };
 }

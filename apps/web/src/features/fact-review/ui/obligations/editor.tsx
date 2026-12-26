@@ -28,6 +28,9 @@ export function ObligationEditor({
 }) {
   const value = facts.obligationRows(fieldKey);
   const rows = value ?? [];
+  const active = facts.values[fieldKey];
+  const activeCount = Array.isArray(active) ? active.length : 0;
+  const absenceRecorded = Array.isArray(active) && activeCount === 0;
   const allRows = facts.obligationFields.flatMap(
     (key) => facts.obligationRows(key) ?? [],
   );
@@ -65,11 +68,11 @@ export function ObligationEditor({
         {field.label}
       </Fieldset.Legend>
       <p className="text-muted text-xs">
-        {value === null
-          ? 'Состав неизвестен'
-          : rows.length
-            ? `Записей в таблице: ${String(rows.length)}`
-            : 'Указано, что обязательств нет'}
+        {absenceRecorded
+          ? 'Указано, что обязательств нет'
+          : activeCount
+            ? `Записей в таблице: ${String(activeCount)}`
+            : 'Состав неизвестен'}
       </p>
       {errors.some(({ path }) => typeof path[2] !== 'number') && (
         <p role="alert" className="text-sm text-rose-200">
@@ -129,7 +132,7 @@ export function ObligationEditor({
           variant="ghost"
           size="sm"
           disabled={disabled || rows.length > 0}
-          aria-pressed={value !== null && !rows.length}
+          aria-pressed={absenceRecorded}
           onClick={() => {
             facts.changeObligations(fieldKey, []);
           }}
