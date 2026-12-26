@@ -42,12 +42,7 @@ export function createWorkChatRun(
     const chat = await deps.agents.internal.chat.get(ref);
     if (!session || !chat || session.id !== chat.sessionId)
       throw new WorkError('NOT_FOUND');
-    const requireActor = requireChatActor(
-      actorScope,
-      workspaceId,
-      chat.userId,
-      chat.mode,
-    );
+    const requireActor = requireChatActor(actorScope, workspaceId, chat.userId);
     await requireActor();
     const assertCurrent = async () => {
       await assertRunCurrent();

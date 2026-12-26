@@ -1,11 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { WorkspaceActorScope } from '../../modules/access';
-import {
-  type ChatMode,
-  type DocumentAgents,
-  fieldWriteTool,
-} from '../../modules/agents';
+import { type DocumentAgents, fieldWriteTool } from '../../modules/agents';
 import type { WorkAttempt } from '../../modules/processing';
 import { WorkError } from '../../modules/works';
 import { AppError, isAppError } from '../../platform/errors';
@@ -19,12 +15,11 @@ export function requireChatActor(
   actorScope: WorkspaceActorScope,
   workspaceId: string,
   userId: string,
-  mode: ChatMode,
 ) {
   return async (tx?: Tx) => {
     const scope = await actorScope(workspaceId, userId, tx);
     if (!scope) throw new AppError('FORBIDDEN', 'forbidden');
-    scope.require(mode === 'edit' ? 'works.edit' : 'works.read');
+    scope.require('works.edit');
     return scope;
   };
 }

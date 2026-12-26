@@ -1242,7 +1242,8 @@ test('a BFL question follows pinned fragments and inspects an original without c
   const input = await create('bfl-bankruptcy-v16');
   const { workspaceId, workId } = input;
   const userId = await createChatActor(workspaceId);
-  const scope = memberScope(workspaceId, userId, ['works.read']);
+  const scope = memberScope(workspaceId, userId);
+  const viewer = memberScope(workspaceId, userId, ['works.read']);
   const { chat, views } = apiBackend.workHttp;
   const latePhrase = 'ПОЗДНИЙ МАТЕРИАЛ МАЯК-208';
   const originalImage =
@@ -1319,7 +1320,15 @@ test('a BFL question follows pinned fragments and inspects an original without c
       requestKey: crypto.randomUUID(),
       correlationId: crypto.randomUUID(),
     };
-    await rejects(chat.send(scope, { ...command, mode: 'edit' }), 'FORBIDDEN');
+    await rejects(chat.send(viewer, command), 'FORBIDDEN');
+    await rejects(chat.send(viewer, { ...command, mode: 'edit' }), 'FORBIDDEN');
+    expect(
+      await chat.list(viewer, { workId, page: 1, pageSize: 15 }),
+    ).toMatchObject({
+      canSend: false,
+      canEdit: false,
+      items: [],
+    });
     let visualCalls = 0;
     type ModelMessage = {
       role: string;

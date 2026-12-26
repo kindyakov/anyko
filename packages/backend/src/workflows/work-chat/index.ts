@@ -91,7 +91,6 @@ export function createWorkChat(
       scope.require(workCommandPolicy.chat.right);
       const { workspaceId } = scope;
       const { workId, userText, correlationId, mode = 'question' } = input;
-      if (mode === 'edit') scope.require('works.edit');
       const command = input.requestKey
         ? await workRunRequest(
             deps.processing,
