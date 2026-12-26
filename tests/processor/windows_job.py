@@ -16,6 +16,8 @@ LAUNCHER = SCRIPT.parents[2]/'infra/windows/launcher.py'
 
 
 def supervisor(marker):
+    # Match the import path of the launcher when it runs as a script.
+    sys.path.insert(0, str(LAUNCHER.parent))
     spec = importlib.util.spec_from_file_location('anyko_windows_launcher', LAUNCHER)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

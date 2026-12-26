@@ -5,7 +5,6 @@ export { SelectedCatalogFiles } from './ui/catalog/selected-catalog-files';
 export { unavailableCatalogFiles } from './model/catalog-selection';
 export {
   recognitionFailureText,
-  recognitionRetryCode,
   describeDocumentError,
 } from './model/error-texts';
 export { DocumentRetryButton } from './ui/retry-button';
