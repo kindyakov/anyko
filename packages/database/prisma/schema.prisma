@@ -504,6 +504,7 @@ model Run {
  settingsRevision Int?
  generationId String?
  documentIds Json?
+ localSourceRevisions Json?
  modelSnapshot Json?
  initiatedBy String
  correlationId String

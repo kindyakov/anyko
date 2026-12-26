@@ -64,6 +64,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
     sources: ContinuationSource[];
     unreadableSources?: { filename: string; errorCode: string }[];
     sourceTexts: readonly FactSourceText[];
+    localSourceTexts: readonly (FactSourceText & { revision: number })[];
     failures: number;
     completed: number;
     signal: AbortSignal;
@@ -71,6 +72,21 @@ export function createWorkContinuation(deps: WorkDependencies) {
   }) => {
     const { attempt: workAttempt, settingsRevision } = input;
     const { run } = workAttempt;
+    const sourceTexts = async (
+      works: Pick<WorkDependencies['works']['internal'], 'documents'>,
+    ) => {
+      if (!input.localSourceTexts.length) return input.sourceTexts;
+      const links = await works.documents(run.workspaceId, run.workId);
+      return [
+        ...input.sourceTexts,
+        ...input.localSourceTexts.filter(({ documentId, revision }) =>
+          links.some(
+            ({ id, deleted, ocrRevision }) =>
+              id === documentId && !deleted && ocrRevision === revision,
+          ),
+        ),
+      ];
+    };
     for (let attempt = 0; attempt < 2; attempt++) {
       const snapshot = await deps.locks.run(
         workLockKey(run.workspaceId, run.workId),
@@ -93,7 +109,8 @@ export function createWorkContinuation(deps: WorkDependencies) {
             await deps.processing
               .in(tx)
               .internal.thread(run.workspaceId, run.workId, threadId);
-            return { work, facts, session, threadId };
+            const texts = await sourceTexts(deps.works.in(tx).internal);
+            return { work, facts, session, threadId, sourceTexts: texts };
           }, signal);
         },
         input.signal,
@@ -125,7 +142,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
           confirmed: snapshot.work.confirmedRevision === snapshot.work.revision,
           preserveExisting: true,
           passportIds,
-          sourceTexts: input.sourceTexts,
+          sourceTexts: snapshot.sourceTexts,
         });
       const assertCurrent = async () => {
         input.signal.throwIfAborted();
@@ -394,7 +411,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
               preserveExisting: true,
               candidates,
               passportIds,
-              sourceTexts: input.sourceTexts,
+              sourceTexts: await sourceTexts(works),
               ...(validOutput && { contextCandidates: validOutput.candidates }),
             });
             if (!acceptedFacts.contextAccepted) validOutput = undefined;

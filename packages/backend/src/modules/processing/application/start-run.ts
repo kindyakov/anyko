@@ -18,6 +18,9 @@ export const startRun =
       inputRevision: input.inputRevision,
       waitForSources: input.waitForSources ?? false,
       documentIds: input.documentIds,
+      ...(input.localSourceRevisions && {
+        localSourceRevisions: input.localSourceRevisions,
+      }),
       settingsRevision: input.settingsRevision,
       generationId: input.generationId,
       correlationId: input.correlationId,

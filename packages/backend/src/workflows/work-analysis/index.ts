@@ -1,4 +1,5 @@
 import { LlmError } from '@anyko/llm';
+import { diagnoseFailure } from '@anyko/logger';
 
 import { visionPromptRevision } from '../../modules/agents';
 import { DocumentError } from '../../modules/documents';
@@ -90,7 +91,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
     const sources: ContinuationSource[] = [];
     const sourceTexts: { documentId: string; text: string }[] = [];
     const unreadable = new Map<string, string>();
-    const analyzed = new Set(run.documentIds);
     let failures = 0,
       completed = 0;
     for (const documentId of run.documentIds) {
@@ -353,21 +353,48 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         });
       }
     }
-    // Balance freshness depends on attached OCR revisions, even when the user
-    // selects a smaller set for this analysis.
-    const attached = await deps.works.internal.documents(
-      run.workspaceId,
-      run.workId,
-    );
-    for (const { id, deleted, ocrRevision } of attached) {
-      if (deleted || ocrRevision === null || analyzed.has(id)) continue;
+    const localSources = run.localSourceRevisions ?? [];
+    const attached =
+      localSources.length || unreadable.size
+        ? await deps.works.internal.documents(run.workspaceId, run.workId)
+        : [];
+    const localSourceTexts: {
+      documentId: string;
+      revision: number;
+      text: string;
+    }[] = [];
+    for (const { documentId, revision } of localSources) {
+      if (
+        !attached.some(
+          ({ id, deleted, ocrRevision }) =>
+            id === documentId && !deleted && ocrRevision === revision,
+        )
+      )
+        continue;
       signal.throwIfAborted();
-      const { text } = await deps.documents.internal.queries.analysis({
-        workspaceId: run.workspaceId,
-        documentId: id,
-        revision: ocrRevision,
-      });
-      sourceTexts.push({ documentId: id, text });
+      try {
+        const { text } = await deps.documents.internal.queries.analysisSource({
+          workspaceId: run.workspaceId,
+          documentId,
+          revision,
+        });
+        localSourceTexts.push({ documentId, revision, text });
+      } catch (error) {
+        signal.throwIfAborted();
+        const failure = diagnoseFailure(error, {
+          code: isAppError(error) ? error.code : 'ANALYSIS_LOCAL_SOURCE_FAILED',
+          message: 'Не удалось прочитать текст дополнительного источника.',
+          operation: 'work.analysis.readLocalSource',
+        });
+        deps.logger.warn({
+          event: 'work_analysis_local_source_unavailable',
+          documentId,
+          jobId: run.id,
+          correlationId: run.correlationId,
+          errorCode: failure.code,
+          failure,
+        });
+      }
     }
     await continueSession({
       attempt,
@@ -391,6 +418,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         })),
       }),
       sourceTexts,
+      localSourceTexts,
       failures,
       completed,
       signal,

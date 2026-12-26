@@ -7,6 +7,7 @@ import { uuidV7 } from '../../../platform/ids';
 import { transactionHandle, type Tx } from '../../../platform/transactions';
 import {
   type ClaimedWorkRun,
+  localSourceRevisionsSchema,
   stepOutputSchema,
   type WorkProcessingStore,
   workRunSchema,
@@ -110,6 +111,9 @@ export function createWorkProcessingStore(
           settingsRevision: input.settingsRevision,
           generationId: input.generationId,
           documentIds: input.documentIds,
+          ...(input.localSourceRevisions && {
+            localSourceRevisions: input.localSourceRevisions,
+          }),
           modelSnapshot: input.modelSnapshot,
           initiatedBy: input.actorId,
           correlationId: input.correlationId,
@@ -146,6 +150,9 @@ export function createWorkProcessingStore(
           settingsRevision: row.settingsRevision,
           generationId: row.generationId,
           documentIds: z.array(z.uuid()).parse(row.documentIds),
+          localSourceRevisions: localSourceRevisionsSchema.parse(
+            row.localSourceRevisions ?? [],
+          ),
           correlationId: row.correlationId,
         },
       };

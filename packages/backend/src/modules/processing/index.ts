@@ -3,7 +3,11 @@ import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
 
 import type { WorkAttempt } from './application/work-attempt';
-import type { WorkProcessingStore, WorkRuns } from './application/work-ports';
+import type {
+  LocalSourceRevision,
+  WorkProcessingStore,
+  WorkRuns,
+} from './application/work-ports';
 
 export {
   claimDocumentAttempt,
@@ -25,6 +29,7 @@ export interface WorkRunStart {
   waitForSources?: boolean;
   inputRevision: number;
   documentIds: string[];
+  localSourceRevisions?: LocalSourceRevision[];
   settingsRevision: number | null;
   generationId: GenerationId | null;
   correlationId: string;

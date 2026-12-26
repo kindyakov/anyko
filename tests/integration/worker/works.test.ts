@@ -4694,85 +4694,146 @@ test('invalid reconciliation preserves direct passport facts and a rerun keeps l
   }
 });
 
-test('a newer attached certificate flags an older balance when only the old file is analyzed', async () => {
-  const input = await create('bfl-bankruptcy-v12');
-  const name = 'АО Синтетический Банк';
-  const certificate = (date: string, balance: string) =>
-    `${name}\nКредитный договор № A-42 от 03.01.2025\nПо состоянию на ${date}\nОбщая задолженность по договору № A-42: ${balance} руб.`;
-  const older = certificate('09.11.2026', '720,50');
-  const newer = certificate('22.11.2026', '800,00');
-  const extracted: string[] = [];
-  const reconciledSources: string[][] = [];
-  let firstAnalysis = true;
-  parseFixture = (bytes) =>
-    Promise.resolve({
-      markdown: new TextDecoder().decode(bytes).slice('%PDF-1.7\n '.length),
-      processorVersion: 'fixture',
-    });
-  extractFixture = ({ document }) => {
-    extracted.push(document.id);
-    return Promise.resolve({
-      candidates: firstAnalysis
-        ? [
-            {
-              field: 'debts',
-              value: [
-                {
-                  name,
-                  contractNumber: 'A-42',
-                  contractDate: '03.01.2025',
-                  amountDate: '09.11.2026',
-                  amount: '720.50',
-                  debtStatus: 'Действует',
-                  type: 'Кредит',
-                },
-              ],
-              evidence: [
-                { documentId: document.id, imagePath: null, quote: older },
-              ],
-            },
-          ]
-        : [],
-      usage: { inputTokens: 1, outputTokens: 1 },
-    });
-  };
-  reconcileHook = ({ documents }) => {
-    reconciledSources.push(documents.map(({ id }) => id));
-    return Promise.resolve({
-      candidates: [],
-      summary: 'Проверен выбранный источник.',
-      usage: { inputTokens: 1, outputTokens: 1 },
-    });
-  };
-  try {
-    const oldSource = await upload(input, older);
-    await analyze(input, [oldSource.id]);
-    const initial = await until(input, terminal);
-    expect(initial.facts.values.debts).toMatchObject([{ amount: '720.50' }]);
+test.each([
+  'ready',
+  'late attachment',
+  'missing frame',
+  'missing OCR text',
+] as const)(
+  'an explicit analysis uses only admitted certificate text (%s)',
+  async (scenario) => {
+    const input = await create('bfl-bankruptcy-v12');
+    const name = 'АО Синтетический Банк';
+    const certificate = (date: string, balance: string) =>
+      `${name}\nКредитный договор № A-42 от 03.01.2025\nПо состоянию на ${date}\nОбщая задолженность по договору № A-42: ${balance} руб.`;
+    const older = certificate('09.11.2026', '720,50');
+    const newer = certificate('22.11.2026', '800,00');
+    const extracted: string[] = [];
+    const reconciledSources: string[][] = [];
+    const analysis = pauseStep();
+    const gate = 'Отдельный исходник для управляемой паузы.';
+    const framePath = 'images/balance-fixture.png';
+    let firstAnalysis = true;
+    parseFixture = (bytes) => {
+      const markdown = new TextDecoder()
+        .decode(bytes)
+        .slice('%PDF-1.7\n '.length);
+      return Promise.resolve({
+        markdown,
+        processorVersion: 'fixture',
+        ...(scenario === 'missing frame' &&
+          markdown === newer && {
+            images: [
+              {
+                path: framePath,
+                bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+                contentType: 'image/png',
+              },
+            ],
+          }),
+      });
+    };
+    extractFixture = async ({ document }) => {
+      extracted.push(document.id);
+      if (document.text.trim() === gate) await analysis.wait();
+      return {
+        candidates: firstAnalysis
+          ? [
+              {
+                field: 'debts',
+                value: [
+                  {
+                    name,
+                    contractNumber: 'A-42',
+                    contractDate: '03.01.2025',
+                    amountDate: '09.11.2026',
+                    amount: '720.50',
+                    debtStatus: 'Действует',
+                    type: 'Кредит',
+                  },
+                ],
+                evidence: [
+                  { documentId: document.id, imagePath: null, quote: older },
+                ],
+              },
+            ]
+          : [],
+        usage: { inputTokens: 1, outputTokens: 1 },
+      };
+    };
+    reconcileHook = ({ documents }) => {
+      reconciledSources.push(documents.map(({ id }) => id));
+      return Promise.resolve({
+        candidates: [],
+        summary: 'Проверен выбранный источник.',
+        usage: { inputTokens: 1, outputTokens: 1 },
+      });
+    };
+    try {
+      const oldSource = await upload(input, older);
+      await analyze(input, [oldSource.id]);
+      const initial = await until(input, terminal);
+      expect(initial.facts.values.debts).toMatchObject([{ amount: '720.50' }]);
 
-    const newSource = await upload(input, newer);
-    await until(input, (view) =>
-      view.documents.some(
-        ({ id, status }) => id === newSource.id && status === 'succeeded',
-      ),
-    );
-    firstAnalysis = false;
-    await analyze(input, [oldSource.id]);
-    const updated = await until(
-      input,
-      (view) => terminal(view) && view.runs.length > initial.runs.length,
-    );
-    expect(updated.facts.values.debts).toBeNull();
-    expect(updated.discrepancyFields).toContain('debts');
-    expect(extracted).toContain(oldSource.id);
-    expect(extracted).not.toContain(newSource.id);
-    expect(reconciledSources.flat()).not.toContain(newSource.id);
-  } finally {
-    parseFixture = undefined;
-    extractFixture = undefined;
-    reconcileHook = undefined;
-  }
-});
+      const addNewer = async () => {
+        const source = await upload(input, newer);
+        await until(input, (view) =>
+          view.documents.some(
+            ({ id, status }) => id === source.id && status === 'succeeded',
+          ),
+        );
+        return source;
+      };
+      firstAnalysis = false;
+      let newSource: Awaited<ReturnType<typeof upload>>;
+      if (scenario === 'late attachment') {
+        const gateSource = await upload(input, gate);
+        await analyze(input, [oldSource.id, gateSource.id]);
+        await analysis.entered();
+        newSource = await addNewer();
+        analysis.release();
+      } else {
+        const previousFiles = new Set(files.keys());
+        newSource = await addNewer();
+        if (scenario === 'missing frame' || scenario === 'missing OCR text') {
+          const path = scenario === 'missing frame' ? framePath : 'result.json';
+          const key = [...files.keys()].find(
+            (key) =>
+              !previousFiles.has(key) &&
+              key.startsWith(`results/${input.workspaceId}/`) &&
+              key.endsWith(`/${path}`),
+          );
+          if (!key || !files.delete(key))
+            throw new Error('EXPECTED_OCR_ARTIFACT');
+        }
+        await analyze(input, [oldSource.id]);
+      }
+      const updated = await until(
+        input,
+        (view) => terminal(view) && view.runs.length > initial.runs.length,
+      );
+      expect(updated.runs[0]?.status).toBe('succeeded');
+      if (scenario === 'late attachment' || scenario === 'missing OCR text') {
+        expect(updated.facts.values.debts).toMatchObject([
+          { amount: '720.50' },
+        ]);
+        expect(updated.discrepancyFields).not.toContain('debts');
+      } else {
+        expect(updated.facts.values.debts).toBeNull();
+        expect(updated.discrepancyFields).toContain('debts');
+      }
+      expect(extracted).toContain(oldSource.id);
+      expect(extracted).not.toContain(newSource.id);
+      expect(reconciledSources.flat()).not.toContain(newSource.id);
+    } finally {
+      analysis.release();
+      parseFixture = undefined;
+      extractFixture = undefined;
+      reconcileHook = undefined;
+    }
+  },
+  30_000,
+);
 
 test('statement and creditor list keep a newer documented balance after reconciliation fails', async () => {
   const input = await create('bfl-bankruptcy-v12');

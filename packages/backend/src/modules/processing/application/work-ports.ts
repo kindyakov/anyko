@@ -129,6 +129,13 @@ export type CachedWorkStep =
   | { stage: 'vision'; sourceDigest: string }
   | { stage: 'extraction'; sourceDigest: string; stageRevision: string };
 
+export const localSourceRevisionsSchema = z.array(
+  z.object({ documentId: z.uuid(), revision: z.number().int().positive() }),
+);
+export type LocalSourceRevision = z.infer<
+  typeof localSourceRevisionsSchema
+>[number];
+
 export interface WorkRunSnapshot {
   id: string;
   attempts: number;
@@ -138,6 +145,7 @@ export interface WorkRunSnapshot {
   inputRevision: number;
   automaticUpload?: boolean;
   documentIds: string[];
+  localSourceRevisions?: LocalSourceRevision[];
   settingsRevision: number | null;
   generationId: string | null;
   correlationId: string;

@@ -35,7 +35,8 @@ export const analyzeWork =
       },
       async ({ work, documents }) => {
         const documentIds = input.documentIds ?? documents.map(({ id }) => id);
-        const selected = documents.filter(({ id }) => documentIds.includes(id));
+        const selectedIds = new Set(documentIds);
+        const selected = documents.filter(({ id }) => selectedIds.has(id));
         if (selected.length !== documentIds.length)
           throw new WorkError('INVALID_WORK_INPUT');
         const settings = await requireAnalysisInputs(
@@ -44,10 +45,27 @@ export const analyzeWork =
           selected,
         );
         return async (tx) => {
+          // A pending OCR result can be pinned before the work row is locked.
+          const pendingLocalSource = documents.some(
+            ({ id, ocrRevision }) =>
+              ocrRevision === null && !selectedIds.has(id),
+          );
+          const links = pendingLocalSource
+            ? await deps.works
+                .in(tx)
+                .internal.documents(scope.workspaceId, input.workId)
+            : documents;
+          const localSourceRevisions = links.flatMap(
+            ({ id, deleted, ocrRevision }) =>
+              !deleted && ocrRevision !== null && !selectedIds.has(id)
+                ? [{ documentId: id, revision: ocrRevision }]
+                : [],
+          );
           runId = await deps.processing.in(tx).commands.start(scope, {
             workId: input.workId,
             inputRevision: work.inputRevision,
             documentIds,
+            localSourceRevisions,
             settingsRevision: settings.revision,
             correlationId: input.correlationId,
             modelSnapshot: {

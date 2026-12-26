@@ -251,7 +251,10 @@ test('BFL retirement retries generated file deletion and keeps retained packages
     });
     expect(tombstone.deletedAt).toBeInstanceOf(Date);
     expect(
-      await db.run.findUniqueOrThrow({ where: { id: queuedRunId } }),
+      await db.run.findUniqueOrThrow({
+        where: { id: queuedRunId },
+        select: { status: true },
+      }),
     ).toMatchObject({ status: 'cancelled' });
     expect(
       await db.idempotencyKey.findFirstOrThrow({ where: { workspaceId } }),
