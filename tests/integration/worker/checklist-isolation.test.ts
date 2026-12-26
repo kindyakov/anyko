@@ -288,6 +288,7 @@ test('work commands continue while the checklist read is blocked', () =>
               const sent = await chat.send(scope, {
                 workId,
                 userText: 'Укажи фамилию Тестова.',
+                mode: 'edit',
                 correlationId: crypto.randomUUID(),
               });
               let turn;
