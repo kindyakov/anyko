@@ -56,14 +56,17 @@ export interface FieldDefinition extends ValueDefinition {
   columns: FieldColumn[];
 }
 
-export function packageValuesSchema(fields: readonly FieldDefinition[]) {
+export function packageValuesSchema(
+  fields: readonly FieldDefinition[],
+  { strictFields = false } = {},
+) {
   const definitions = new Map(fields.map((field) => [field.key, field]));
   return storedFieldValuesSchema.superRefine((values, ctx) => {
     for (const [key, value] of Object.entries(values)) {
       const field = definitions.get(key);
       if (!field) {
         // Legacy clients sent their complete value map, including unused nulls.
-        if (value !== null)
+        if (strictFields || value !== null)
           ctx.addIssue({
             code: 'custom',
             path: [key],

@@ -152,22 +152,23 @@ export function RadioGroupField({
         }}
       >
         {options.map((option, index) => {
-          const radioId = `${labelId}-${String(index)}`;
+          const optionLabelId = `${labelId}-${String(index)}`;
           return (
-            <label
+            <Radio.Root
               key={option.value}
-              htmlFor={radioId}
-              className="group has-[[data-checked]]:border-brand/60 has-[[data-checked]]:bg-brand/[0.07] flex cursor-pointer items-start gap-3.5 rounded-2xl border border-white/10 bg-white/[0.02] p-4 transition-colors hover:border-white/20 has-[[data-checked]]:shadow-[0_0_30px_-12px_#db143c]"
+              value={option.value}
+              aria-labelledby={optionLabelId}
+              nativeButton
+              render={<button type="button" />}
+              className="group data-[checked]:border-brand/60 data-[checked]:bg-brand/[0.07] focus-visible:outline-brand-hot flex cursor-pointer items-start gap-3.5 rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-left transition-colors hover:border-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed data-[checked]:shadow-[0_0_30px_-12px_#db143c]"
             >
-              <Radio.Root
-                id={radioId}
-                value={option.value}
-                className="data-[checked]:border-brand-hot focus-visible:outline-brand-hot mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border border-white/25 focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
+              <span className="group-data-[checked]:border-brand-hot mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border border-white/25">
                 <Radio.Indicator className="bg-brand-hot size-2.5 rounded-full shadow-[0_0_8px_#ff3b62] data-[unchecked]:hidden" />
-              </Radio.Root>
-              <span className="min-w-0">{option.children}</span>
-            </label>
+              </span>
+              <span id={optionLabelId} className="min-w-0">
+                {option.children}
+              </span>
+            </Radio.Root>
           );
         })}
       </RadioGroup>
