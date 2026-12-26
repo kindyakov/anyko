@@ -407,7 +407,7 @@ test('excluding the last recorded obligation leaves its completeness unknown', a
   await user.click(
     screen.getByRole('button', { name: /Все поля и таблицы формой/u }),
   );
-  expect(screen.queryByText('Записей в таблице: 1')).not.toBeNull();
+  expect(screen.getByText('Записей в таблице: 1')).not.toBeNull();
   await user.click(
     screen.getByRole('button', { name: 'Исключить из расчёта' }),
   );
@@ -416,7 +416,7 @@ test('excluding the last recorded obligation leaves its completeness unknown', a
     'Дубликат',
   );
   expect(
-    screen.queryByText('Состав неизвестен', { selector: 'p' }),
+    screen.getByText('Состав неизвестен', { selector: 'p' }),
   ).not.toBeNull();
   expect(
     screen
