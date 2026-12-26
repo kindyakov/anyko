@@ -10,6 +10,7 @@ import type {
   DocumentParser,
   SourceStorage,
 } from '../../../packages/backend/src/modules/documents';
+import { pilotDocxFragments } from '../../fixtures/bfl-acceptance/pilot/docx-fragments';
 
 import { chatModelFetch } from './chat-model';
 import { E2E_QUEUE_PREFIX, parseE2eConfig } from './config';
@@ -45,7 +46,7 @@ function releaseOcr() {
   ocrWaiters.clear();
 }
 const parser: DocumentParser = {
-  async parseDocument(_bytes, _format, attemptId) {
+  async parseDocument(bytes, _format, attemptId) {
     await delay();
     if (ocrHeld) await new Promise<void>((resolve) => ocrWaiters.add(resolve));
     const attempt = await fixtureDb.runAttempt.findUniqueOrThrow({
@@ -58,6 +59,8 @@ const parser: DocumentParser = {
       select: { filename: true },
     });
     if (document.filename === 'fail.pdf') throw new Error('E2E_OCR_FAILURE');
+    if (document.filename === '04-bank-vtb-current.docx')
+      return pilotDocxFragments(bytes);
     const revision = attempt.run?.revision;
     const withFragments = document.filename === 'e2e-ocr-update.pdf';
     const markdown = withFragments

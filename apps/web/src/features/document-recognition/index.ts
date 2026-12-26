@@ -1,4 +1,5 @@
 export { invalidateDocumentCatalog, useRetryDocument } from './api/commands';
+export { documentResultQueryOptions } from './api/queries';
 export { CatalogSelection } from './ui/catalog/catalog-selection';
 export { useUploadMatchChoice } from './ui/catalog/use-upload-match-choice';
 export { SelectedCatalogFiles } from './ui/catalog/selected-catalog-files';

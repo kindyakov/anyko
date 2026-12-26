@@ -25,6 +25,7 @@ export function PreviewPaper({
   document,
   values,
   prepared,
+  managedCollections,
   disabled,
   onChange,
 }: {
@@ -32,6 +33,7 @@ export function PreviewPaper({
   document: DocumentPackage['documents'][number];
   values: FieldValues;
   prepared: ReturnType<typeof prepareTemplate>;
+  managedCollections?: readonly FieldKey[] | undefined;
   disabled: boolean;
   onChange: (key: FieldKey, value: FieldValue) => void;
 }) {
@@ -53,15 +55,16 @@ export function PreviewPaper({
         rows.map((row, i) => (i === index ? { ...row, [key]: next } : row)),
       );
     };
-  const collectionNote = (key: FieldKey, collection: FieldValue) => (
-    <CollectionNote
-      fieldKey={key}
-      fields={pack.fields}
-      collection={collection}
-      disabled={disabled}
-      onChange={onChange}
-    />
-  );
+  const collectionNote = (key: FieldKey, collection: FieldValue) =>
+    managedCollections?.includes(key) ? null : (
+      <CollectionNote
+        fieldKey={key}
+        fields={pack.fields}
+        collection={collection}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    );
   const tokens = (
     p: PreviewParagraph,
     row?: FieldRow,

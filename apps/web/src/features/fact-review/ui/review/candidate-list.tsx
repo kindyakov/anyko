@@ -43,6 +43,7 @@ export function CandidateList({
   values,
   view,
   busy,
+  managedCollections = [],
   jump,
   onApply,
   onOpen,
@@ -51,6 +52,7 @@ export function CandidateList({
   values: FieldValues;
   view: WorkView;
   busy: boolean;
+  managedCollections?: readonly FieldKey[];
   jump: (key: FieldKey) => void;
   onApply: (patch: Partial<FieldValues>) => void;
   onOpen: OpenSource;
@@ -59,6 +61,7 @@ export function CandidateList({
     <ul className="grid gap-3">
       {visible.map(
         ({ field, candidates, conflict, evidenceLost, attention }) => {
+          const managed = managedCollections.includes(field.key);
           const saved = view.facts.values[field.key];
           const current = values[field.key];
           const defaultText = view.package.documents.some(
@@ -190,7 +193,9 @@ export function CandidateList({
                   busy={busy}
                   emptyHint={
                     options.length
-                      ? 'Пусто — выберите вариант ниже'
+                      ? managed
+                        ? 'Пусто — проверьте варианты и заполните таблицу'
+                        : 'Пусто — выберите вариант ниже'
                       : 'Пусто — в файлах значение не найдено'
                   }
                   onConfirmDefault={(text) => {
@@ -210,13 +215,15 @@ export function CandidateList({
                     </div>
                   ))}
                 </CurrentCandidateValue>
-                <ReviewFieldActions
-                  fieldKey={field.key}
-                  values={values}
-                  view={view}
-                  busy={busy}
-                  onApply={onApply}
-                />
+                {!managed && (
+                  <ReviewFieldActions
+                    fieldKey={field.key}
+                    values={values}
+                    view={view}
+                    busy={busy}
+                    onApply={onApply}
+                  />
+                )}
                 {options.length > 0 && (
                   <section
                     className="mt-5 space-y-2.5"
@@ -263,6 +270,17 @@ export function CandidateList({
                             <StatusPill tone="success">
                               Совпадает полностью или частично
                             </StatusPill>
+                          ) : managed ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={busy}
+                              onClick={() => {
+                                jump(field.key);
+                              }}
+                            >
+                              Перейти к таблице
+                            </Button>
                           ) : (
                             <Button
                               size="sm"

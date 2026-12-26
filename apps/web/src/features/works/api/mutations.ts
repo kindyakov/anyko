@@ -15,6 +15,7 @@ import {
   deleteWork,
   editWork,
   editWorkTitle,
+  type ObligationEdits,
 } from '@anyko/contracts/works';
 
 import { invalidateDocumentCatalog } from '@/features/document-recognition';
@@ -28,7 +29,11 @@ import {
 import { workKeys } from './keys';
 
 // Тело сохранения сведений: значения формы и ревизия работы, на которой начаты правки.
-type FactsDraft = { values: FieldValues; revision: number };
+type FactsDraft = {
+  values: FieldValues;
+  revision: number;
+  obligations?: ObligationEdits;
+};
 
 type CreateWorkInput = {
   title: string;

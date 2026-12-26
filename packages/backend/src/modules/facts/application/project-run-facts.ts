@@ -7,6 +7,8 @@ import {
   combineCandidates,
   selectPackageCandidates,
 } from '../domain/candidates';
+import { trackedObligationFields } from '../domain/obligation-draft';
+import { followObligationDecisions } from '../domain/obligation-proposals';
 import { mergeCandidates } from '../domain/values';
 import type { WorkFacts } from '../schemas';
 
@@ -93,6 +95,13 @@ export function projectRunFacts(
         next.values[field] = saved;
     }
   }
+  for (const key of trackedObligationFields(packageFields))
+    followObligationDecisions(existing, next, key, {
+      candidates: selected,
+      definition: packageFields.find(({ key: field }) => field === key),
+      policy: factPolicy,
+      sources: sourceTexts,
+    });
   return {
     next,
     extractionAccepted,

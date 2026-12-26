@@ -10,6 +10,7 @@ import type {
 
 import type { RunProposals } from './application/project-run-facts';
 import type { FactEvidence } from './domain/values';
+import type { ObligationEdits } from './obligation-schema';
 import type { WorkFacts } from './schemas';
 
 export {
@@ -25,6 +26,15 @@ export {
 } from './domain/values';
 export { projectRunFacts } from './application/project-run-facts';
 export type { WorkFacts } from './schemas';
+export {
+  obligationError,
+  trackedObligationFields,
+} from './domain/obligation-draft';
+export {
+  balanceEvidenceKey,
+  obligationEditsSchema,
+  type ObligationEdits,
+} from './obligation-schema';
 
 export interface FactsStore {
   get(workspaceId: string, workId: string): Promise<WorkFacts>;
@@ -60,6 +70,11 @@ interface FactsCommands {
       workId: WorkId;
       values: Partial<FieldValues>;
       fields: readonly FieldDefinition[];
+      obligations?: {
+        edits: ObligationEdits;
+        revision: number;
+        quotes: ReadonlyMap<string, string>;
+      };
     },
   ): Promise<{ before: FieldValues; after: FieldValues }>;
   confirm(

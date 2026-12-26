@@ -5,8 +5,9 @@ import {
   packageAttachment,
 } from '@anyko/document-values/attachments';
 
+import { obligationEditsSchema } from '../../modules/facts';
 import type { DocumentPackage } from '../../modules/templates';
-import { WorkError } from '../../modules/works';
+import { WorkError, type WorkSourceRow } from '../../modules/works';
 import { AppError, fieldErrors } from '../../platform/errors';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -22,6 +23,8 @@ import { changeWork } from '../change-work';
 import { workCommandPolicy } from '../work-command-guards';
 import type { WorkDependencies } from '../work-dependencies';
 import type { WorkPackage } from '../work-package';
+
+import { validateObligationEvidence } from './obligation-evidence';
 
 type EditDeps = Pick<
   WorkDependencies,
@@ -101,6 +104,7 @@ function saveWorkEdit(
   scope: WorkspaceScope,
   input: EditRequest,
   apply: (tx: Tx, pack: WorkPackage) => Promise<void>,
+  validate?: (documents: readonly WorkSourceRow[]) => Promise<void>,
 ) {
   return changeWork(
     deps,
@@ -112,16 +116,31 @@ function saveWorkEdit(
       advance: 'draft',
       event: 'facts.changed',
     },
-    ({ work }) =>
-      (tx) =>
-        apply(tx, deps.resolvePackage(work.packageVersion)),
+    async ({ work, documents }) => {
+      await validate?.(documents);
+      return (tx) => apply(tx, deps.resolvePackage(work.packageVersion));
+    },
   );
 }
 
 export const editValues =
-  (deps: EditDeps) =>
-  async (scope: WorkspaceScope, input: EditRequest & { values: unknown }) => {
+  (deps: EditDeps & Pick<WorkDependencies, 'documents'>) =>
+  async (
+    scope: WorkspaceScope,
+    input: EditRequest & { values: unknown; obligations?: unknown },
+  ) => {
     scope.require(workCommandPolicy.edit.right);
+    const parsed = obligationEditsSchema
+      .optional()
+      .safeParse(input.obligations);
+    if (!parsed.success)
+      throw new AppError('INVALID_WORK_INPUT', 'invalid', {
+        fields: fieldErrors(parsed.error.issues, input.obligations, [
+          'obligations',
+        ]),
+      });
+    const edits = parsed.data;
+    const quotes = new Map<string, string>();
     await saveWorkEdit(
       deps,
       scope,
@@ -141,10 +160,24 @@ export const editValues =
           values,
           description,
         );
-        await deps.facts
-          .in(tx)
-          .commands.edit(scope, { workId: input.workId, values, fields });
+        await deps.facts.in(tx).commands.edit(scope, {
+          workId: input.workId,
+          values,
+          fields,
+          ...(edits && {
+            obligations: { edits, revision: input.revision + 1, quotes },
+          }),
+        });
       },
+      edits &&
+        ((sources) =>
+          validateObligationEvidence(
+            deps.documents,
+            sources,
+            scope,
+            edits,
+            quotes,
+          )),
     );
   };
 

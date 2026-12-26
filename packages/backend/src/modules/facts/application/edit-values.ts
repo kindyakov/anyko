@@ -1,8 +1,15 @@
 import type { FactsStore, FieldValues } from '..';
+import { AppError } from '../../../platform/errors';
 import type { WorkId } from '../../../platform/ids';
 import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
 import type { FieldDefinition } from '../../../profiles/fields';
+import {
+  editObligations,
+  sameObligationCells,
+  trackedObligationFields,
+} from '../domain/obligation-draft';
 import { editFacts } from '../domain/values';
+import type { ObligationEdits } from '../obligation-schema';
 
 // Ручная правка значений: поля, изменённые юристом, помечаются как ручные (правила в editFacts).
 export const editValues =
@@ -13,11 +20,41 @@ export const editValues =
       workId: WorkId;
       values: Partial<FieldValues>;
       fields: readonly FieldDefinition[];
+      obligations?: {
+        edits: ObligationEdits;
+        revision: number;
+        quotes: ReadonlyMap<string, string>;
+      };
     },
   ) => {
     scope.require('works.edit');
     const current = await deps.store.get(scope.workspaceId, input.workId);
-    const next = editFacts(current, input.values, input.fields);
+    const values = { ...input.values };
+    for (const key of trackedObligationFields(input.fields)) {
+      if (!Object.hasOwn(values, key)) continue;
+      const before = current.values[key] ?? null;
+      const after = values[key] ?? null;
+      const unchanged =
+        Array.isArray(before) && Array.isArray(after)
+          ? before.length === after.length &&
+            before.every((row, index) =>
+              sameObligationCells(row, after[index] ?? null),
+            )
+          : before === after;
+      if (!unchanged || input.obligations?.edits[key] !== undefined)
+        throw new AppError('INVALID_WORK_INPUT', 'invalid', {
+          fields: [{ path: ['values', key], code: 'invalid_value' }],
+        });
+      delete values[key];
+    }
+    const edited = input.obligations
+      ? editObligations(current, input.obligations.edits, input.fields, {
+          actorId: scope.userId,
+          revision: input.obligations.revision,
+          quotes: input.obligations.quotes,
+        })
+      : current;
+    const next = editFacts(edited, values, input.fields);
     await deps.store.save(scope.workspaceId, input.workId, next);
     return { before: current.values, after: next.values };
   };

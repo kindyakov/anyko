@@ -6,6 +6,7 @@ import type { FieldDefinition, FieldKey } from './fields';
 export interface FactSourceText {
   documentId: string;
   text: string;
+  revision?: number | undefined;
 }
 
 export interface CourtEvidence {

@@ -33,6 +33,7 @@ import { publishRegisteredPackages } from '../../../packages/backend/src/runtime
 import { requirePackage } from '../../../packages/backend/src/runtime/template-assets';
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
+import { pilotDocxFragments } from '../../fixtures/bfl-acceptance/pilot/docx-fragments';
 
 import { integrationConfig } from './support/composition';
 import {
@@ -6263,3 +6264,200 @@ test('an EGRN source fills inventory and only confirmed supported files enter th
     extractFixture = undefined;
   }
 }, 60000);
+test('saves a linked pilot obligation group and keeps row decisions across revisions', async () => {
+  const input = await create('bfl-bankruptcy-v16');
+  const user = await createChatActor(input.workspaceId);
+  const app = fixtureWorkApp(apiBackend, logger, input.workspaceId, user);
+  const endpoint = `http://localhost/api/v1/workspaces/${input.workspaceId}/works/${input.workId}`;
+  const send = async (data: unknown) =>
+    app.handle(
+      new Request(endpoint + '/fields', {
+        method: 'PATCH',
+        headers: {
+          origin: apiBackend.workHttp.origin,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(data),
+      }),
+    );
+  const read = () =>
+    apiBackend.workHttp.views.get(
+      memberScope(input.workspaceId, user),
+      input.workId,
+    );
+  const source = async (target: typeof input, filename: string) => {
+    const scope = memberScope(target.workspaceId, user);
+    const bytes = await Bun.file(
+      join(import.meta.dir, '../../fixtures/bfl-acceptance/active', filename),
+    ).bytes();
+    const document = await apiBackend.workHttp.intake.uploadDocument(scope, {
+      workId: target.workId,
+      bytes,
+      filename,
+      correlationId: crypto.randomUUID(),
+      requestKey: crypto.randomUUID(),
+    });
+    const parsed = await until(target, (view) =>
+      view.documents.some(
+        ({ id, status }) => id === document.id && status === 'succeeded',
+      ),
+    );
+    const ready = parsed.documents.find(({ id }) => id === document.id);
+    if (!ready?.readyRevision) throw new Error('Expected local DOCX revision');
+    const result = await apiBackend.workHttp.views.result(
+      scope,
+      target.workId,
+      brandDocumentId(document.id),
+      ready.readyRevision,
+    );
+    const fragment = result.fragmentCatalog?.fragments.find(
+      ({ kind, text }) =>
+        kind === 'text' && text?.includes('Полная задолженность'),
+    );
+    if (!fragment) throw new Error('Expected bank fragment');
+    return {
+      documentId: document.id,
+      revision: ready.readyRevision,
+      fragmentId: fragment.id,
+    };
+  };
+  const other = {
+    workspaceId: input.workspaceId,
+    workId: await apiBackend.workHttp.intake.createWork(
+      memberScope(input.workspaceId, user),
+      {
+        packageVersion: 'bfl-bankruptcy-v16',
+        title: 'Вторая тестовая работа',
+      },
+    ),
+  };
+  parseFixture = (bytes) => Promise.resolve(pilotDocxFragments(bytes));
+  const [attached, unrelated] = await (async () => {
+    try {
+      return [
+        await source(input, '04-bank-vtb-current.docx'),
+        await source(other, '05-bank-vtb-earlier.docx'),
+      ];
+    } finally {
+      parseFixture = undefined;
+    }
+  })();
+  const initial = await read();
+  const creditorRef = crypto.randomUUID();
+  const createRow = (contractNumber: string, amount: string) => ({
+    id: crypto.randomUUID(),
+    cells: {
+      creditorRef,
+      name: 'Банк ВТБ',
+      contractNumber,
+      amount,
+      amountDate: '18.11.2026',
+    },
+  });
+  const first = createRow('QA-VT-51', '145006.47');
+  const second = createRow('QA-VT-52', '11500.25');
+  const duplicate = createRow('QA-VT-53', '0.00');
+  const values = { registrationAddress: 'Тула' };
+  const failed = await send({
+    revision: initial.work.revision,
+    values,
+    obligations: {
+      debts: [first, { ...second, cells: { ...second.cells, amount: '-1' } }],
+    },
+  });
+  expect(failed.status).toBe(400);
+  expect(await failed.json()).toMatchObject({
+    error: {
+      code: 'INVALID_WORK_INPUT',
+      fields: [{ path: ['obligations', 'debts', 1, 'cells', 'amount'] }],
+    },
+  });
+  expect((await read()).work.revision).toBe(initial.work.revision);
+  expect((await read()).facts.values.registrationAddress).toBeNull();
+
+  for (const [balanceEvidence, amountDate, path] of [
+    [unrelated, '18.11.2026', ['balanceEvidence']],
+    [
+      { ...attached, revision: attached.revision + 1 },
+      '18.11.2026',
+      ['balanceEvidence'],
+    ],
+    [{ ...attached, fragmentId: 'missing' }, '18.11.2026', ['balanceEvidence']],
+    [attached, '28.10.2026', ['cells', 'amountDate']],
+  ] as const) {
+    const response = await send({
+      revision: initial.work.revision,
+      values,
+      obligations: {
+        debts: [
+          { ...first, balanceEvidence, cells: { ...first.cells, amountDate } },
+        ],
+      },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: { fields: [{ path: ['obligations', 'debts', 0, ...path] }] },
+    });
+  }
+  expect((await read()).work.revision).toBe(initial.work.revision);
+  const saved = await send({
+    revision: initial.work.revision,
+    values,
+    obligations: {
+      debts: [
+        { ...first, balanceEvidence: attached },
+        second,
+        { ...duplicate, exclusionReason: 'Погашен по справке QA-5417' },
+      ],
+      businessDebts: [],
+    },
+  });
+  expect(saved.status).toBe(200);
+  const next = await read();
+  expect(next.facts.values.debts).toMatchObject([first.cells, second.cells]);
+  expect(next.facts.manual).not.toContain('debts');
+
+  const corrected = {
+    ...second,
+    cells: { ...second.cells, contractNumber: 'QA-VT-52-А', amount: null },
+  };
+  expect(
+    (
+      await send({
+        revision: next.work.revision,
+        values: {},
+        obligations: { debts: [corrected, first] },
+      })
+    ).status,
+  ).toBe(200);
+  const after = await read();
+  expect(after.facts.values.debts).toMatchObject([
+    corrected.cells,
+    first.cells,
+  ]);
+  const response = await app.handle(new Request(endpoint));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    facts: {
+      obligations: {
+        debts: {
+          rows: [
+            { id: second.id },
+            { id: first.id, balanceEvidence: attached },
+          ],
+          history: expect.arrayContaining([
+            expect.objectContaining({
+              id: duplicate.id,
+              exclusionReason: 'Погашен по справке QA-5417',
+            }),
+            expect.objectContaining({
+              id: second.id,
+              before: expect.objectContaining(second.cells),
+              after: expect.objectContaining(corrected.cells),
+            }),
+          ]),
+        },
+      },
+    },
+  });
+});

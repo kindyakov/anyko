@@ -16,6 +16,7 @@ type WorkReviewDeps = Pick<
   | 'processing'
   | 'locks'
   | 'agents'
+  | 'documents'
 >;
 
 // Процесс «проверка сведений»: юрист правит и подтверждает сведения работы.

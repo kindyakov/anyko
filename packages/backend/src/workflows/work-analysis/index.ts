@@ -75,7 +75,11 @@ export function createWorkAnalysis(deps: WorkDependencies) {
     );
     const candidates: WorkFacts['candidates'] = [];
     const sources: ContinuationSource[] = [];
-    const sourceTexts: { documentId: string; text: string }[] = [];
+    const sourceTexts: {
+      documentId: string;
+      text: string;
+      revision?: number;
+    }[] = [];
     const unreadable = new Map<string, string>();
     let failures = 0,
       completed = 0;
@@ -85,7 +89,11 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         signal.throwIfAborted();
         await current();
         const source = await parse(documentId);
-        sourceTexts.push({ documentId, text: source.text });
+        sourceTexts.push({
+          documentId,
+          text: source.text,
+          ...(source.ocrRevision && { revision: source.ocrRevision }),
+        });
         // The persisted vision key is also read by chat and older workers.
         const visionDigest = source.images.length
           ? `vision-${String(visionPromptRevision)}:${source.sourceDigest}`

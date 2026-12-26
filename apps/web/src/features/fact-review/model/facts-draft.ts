@@ -3,6 +3,12 @@ import type {
   FieldValue,
   FieldValues,
 } from '@anyko/contracts/catalog';
+import type {
+  ObligationEdit,
+  ObligationEdits,
+  ObligationField,
+  ObligationState,
+} from '@anyko/contracts/works';
 
 import {
   allKeys,
@@ -10,15 +16,19 @@ import {
   sameFieldValue,
   sameFieldValues,
 } from './field-value';
+import { asObligationField } from './obligation-draft';
 
 interface FactsRevision {
   revision: number;
   cleanupPending: boolean;
   server: FieldValues;
+  obligationFields?: readonly ObligationField[];
+  obligations?: ObligationState | undefined;
 }
 
 interface FactsDraft extends FactsRevision {
   editConflicts: readonly FieldKey[];
+  obligationEdits?: ObligationEdits;
 }
 
 export interface FactsFormChange {
@@ -35,6 +45,11 @@ export type FactsDraftEvent =
   | { type: 'revision'; snapshot: FactsRevision }
   | { type: 'saved'; snapshot: FactsRevision }
   | { type: 'change'; changes: Partial<FieldValues> }
+  | {
+      type: 'change-obligations';
+      key: ObligationField;
+      rows: ObligationEdit[] | null;
+    }
   | { type: 'keep-edit'; key: FieldKey }
   | { type: 'take-server'; key: FieldKey }
   | { type: 'discard' };
@@ -47,13 +62,23 @@ export function hasFactsDraftEdits(
   draft: FactsDraft,
   values: FieldValues,
 ): boolean {
-  return !draft.cleanupPending && !sameFieldValues(values, draft.server);
+  return (
+    !draft.cleanupPending &&
+    (!sameFieldValues(values, draft.server) ||
+      Object.keys(draft.obligationEdits ?? {}).length > 0)
+  );
 }
 
 export function draftForSave(draft: FactsDraft, values: FieldValues) {
-  return draft.editConflicts.length
-    ? null
-    : { revision: draft.revision, values };
+  if (draft.editConflicts.length) return null;
+  const ordinary = { ...values };
+  for (const key of draft.obligationFields ?? []) delete ordinary[key];
+  const obligations = draft.obligationEdits;
+  return {
+    revision: draft.revision,
+    values: ordinary,
+    ...(obligations && Object.keys(obligations).length > 0 && { obligations }),
+  };
 }
 
 export function transitionFactsDraft(
@@ -75,6 +100,16 @@ export function transitionFactsDraft(
         if (value !== undefined) next[key] = value;
       return { draft, formChange: { values: next } };
     }
+    case 'change-obligations':
+      return {
+        draft: {
+          ...draft,
+          obligationEdits: {
+            ...draft.obligationEdits,
+            [event.key]: event.rows,
+          },
+        },
+      };
     case 'keep-edit':
       return { draft: resolveEditConflict(draft, event.key) };
     case 'take-server': {
@@ -83,14 +118,17 @@ export function transitionFactsDraft(
         : Object.fromEntries(
             Object.entries(values).filter(([key]) => key !== event.key),
           );
+      const key = asObligationField(event.key);
+      const obligationEdits = { ...draft.obligationEdits };
+      if (key) delete obligationEdits[key];
       return {
-        draft: resolveEditConflict(draft, event.key),
+        draft: { ...resolveEditConflict(draft, event.key), obligationEdits },
         formChange: { values: next },
       };
     }
     case 'discard':
       return {
-        draft: { ...draft, editConflicts: [] },
+        draft: { ...draft, editConflicts: [], obligationEdits: {} },
         formChange: { resetTo: draft.server },
       };
   }
@@ -120,14 +158,35 @@ function applyRevision(
     theirs: snapshot.server,
   });
   // База уже обновлена в предыдущей редакции, но неразрешённый конфликт правки ещё действует.
-  const unresolved = draft.editConflicts.filter(
-    (key) => !sameFieldValue(mine[key], snapshot.server[key]),
+  const obligationEdits = snapshot.cleanupPending
+    ? {}
+    : { ...draft.obligationEdits };
+  const obligationConflicts = (draft.obligationFields ?? []).filter(
+    (key) =>
+      obligationEdits[key] !== undefined &&
+      (!sameFieldValue(draft.server[key], snapshot.server[key]) ||
+        JSON.stringify(draft.obligations?.[key]?.rows) !==
+          JSON.stringify(snapshot.obligations?.[key]?.rows)),
   );
+  const unresolved = draft.editConflicts.filter((key) => {
+    const collection = asObligationField(key);
+    return (
+      (collection && obligationEdits[collection] !== undefined) ||
+      !sameFieldValue(mine[key], snapshot.server[key])
+    );
+  });
   const next = { ...snapshot.server, ...rebased.values };
   return {
     draft: {
       ...snapshot,
-      editConflicts: [...new Set([...unresolved, ...rebased.editConflicts])],
+      obligationEdits,
+      editConflicts: [
+        ...new Set([
+          ...unresolved,
+          ...rebased.editConflicts,
+          ...obligationConflicts,
+        ]),
+      ],
     },
     formChange: {
       resetTo: snapshot.server,

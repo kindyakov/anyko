@@ -1,7 +1,13 @@
 'use client';
 import { Tabs } from '@base-ui/react/tabs';
 import { ArrowLeft, FileText, Minus, Plus, Table2 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   type DocumentPackage,
@@ -39,13 +45,24 @@ interface Props {
   disabled: boolean;
   onChange: (key: FieldKey, value: FieldValue) => void;
   onBack?: () => void;
+  customEditor?: (field: DocumentPackage['fields'][number]) => ReactNode;
+  managedCollections?: readonly FieldKey[];
   /** Bring this field into view and highlight it; a new nonce repeats the jump. */
   focus?: { key: FieldKey; nonce: number } | undefined;
 }
 
 export function PackagePreview(props: Props) {
-  const { pack, values, needsReview, disabled, onChange, onBack, focus } =
-    props;
+  const {
+    pack,
+    values,
+    needsReview,
+    disabled,
+    onChange,
+    onBack,
+    focus,
+    customEditor,
+    managedCollections,
+  } = props;
   const [selected, select] = useState(pack.documents[0]?.version);
   const [handledFocus, setHandledFocus] = useState<
     NonNullable<typeof focus> & { version: string | undefined; inForm: boolean }
@@ -96,10 +113,10 @@ export function PackagePreview(props: Props) {
     setHandledFocus({
       ...focus,
       version: host?.version ?? document?.version,
-      inForm: !host,
+      inForm: !host || Boolean(managedCollections?.includes(focus.key)),
     });
     if (host && host.version !== selected) select(host.version);
-    if (!host) setFormOpen(true);
+    if (!host || managedCollections?.includes(focus.key)) setFormOpen(true);
   }
   const focusKey = focus?.key;
   const focusNonce = focus?.nonce;
@@ -110,7 +127,11 @@ export function PackagePreview(props: Props) {
   useEffect(() => {
     if (!focusKey || focusNonce === undefined || !focusMatchesDraft) return;
     const target =
-      frame.current?.querySelector<HTMLElement>(`[data-field="${focusKey}"]`) ??
+      (handledFocus?.inForm
+        ? null
+        : frame.current?.querySelector<HTMLElement>(
+            `[data-field="${focusKey}"]`,
+          )) ??
       form.current?.querySelector<HTMLElement>(
         `[data-field-editor="${focusKey}"]`,
       );
@@ -126,7 +147,7 @@ export function PackagePreview(props: Props) {
     return () => {
       target.removeAttribute('data-review-highlight');
     };
-  }, [focusKey, focusNonce, focusMatchesDraft]);
+  }, [focusKey, focusNonce, focusMatchesDraft, handledFocus?.inForm]);
   if (!document) return null;
   const scale = zoom === 'fit' ? fit : zoom;
   const zoomIndex = zooms.findIndex((item) => item.value === scale);
@@ -249,6 +270,7 @@ export function PackagePreview(props: Props) {
               document={document}
               values={paperValues}
               prepared={prepared}
+              managedCollections={managedCollections}
               disabled={disabled}
               onChange={onChange}
             />
@@ -290,17 +312,20 @@ export function PackagePreview(props: Props) {
                   Number(b.columns.length > 0) - Number(a.columns.length > 0)
                 );
               })
-              .map((field) => (
-                <FieldEditor
-                  key={field.key}
-                  field={field}
-                  value={paperValues[field.key] ?? null}
-                  disabled={disabled}
-                  onChange={(next) => {
-                    onChange(field.key, next);
-                  }}
-                />
-              ))}
+              .map(
+                (field) =>
+                  customEditor?.(field) ?? (
+                    <FieldEditor
+                      key={field.key}
+                      field={field}
+                      value={paperValues[field.key] ?? null}
+                      disabled={disabled}
+                      onChange={(next) => {
+                        onChange(field.key, next);
+                      }}
+                    />
+                  ),
+              )}
           </div>
         </Disclosure>
       </Tabs.Panel>

@@ -14,15 +14,17 @@ import {
   type ReviewFilter,
 } from '@/features/fact-review/model/review';
 
+import { asObligationField } from '../model/obligation-draft';
+
 import type { FactsForm } from './facts-form';
+import { ObligationEditor } from './obligations/editor';
 import { PackagePreview } from './package-preview';
 import { AttachmentReview } from './review/attachments/attachment-review';
 import { CandidateList } from './review/candidate-list';
 import { EditConflicts } from './review/edit-conflicts';
 import { EmploymentReview } from './review/employment-review';
+import type { OpenSource } from './review/source-fragments';
 import { SessionContext } from './session-context';
-
-type Document = WorkView['documents'][number];
 
 export function WorkReview({
   view,
@@ -33,17 +35,22 @@ export function WorkReview({
   view: WorkView;
   facts: FactsForm;
   busy: boolean;
-  onOpen: (document: Document, page?: number) => void;
+  onOpen: OpenSource;
 }) {
   const { values } = facts;
   const [filter, setFilter] = useState<ReviewFilter>('attention');
   const [panel, setPanel] = useState<'facts' | 'drafts'>('facts');
   const reviewBar = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<{ key: FieldKey; nonce: number }>();
-  const { attention, visible, quick, total, complete } = reviewFields(
-    view,
-    values,
-    filter,
+  const {
+    attention,
+    visible,
+    quick: availableQuick,
+    total,
+    complete,
+  } = reviewFields(view, values, filter);
+  const quick = availableQuick.filter(
+    ({ field }) => !facts.obligationFields.some((key) => key === field.key),
   );
   // Каждый переход получает новый nonce: повторный переход к тому же полю снова его подсвечивает.
   const jump = (key: FieldKey) => {
@@ -205,6 +212,7 @@ export function WorkReview({
             visible={visible}
             values={values}
             view={view}
+            managedCollections={facts.obligationFields}
             onApply={(patch) => {
               facts.change(patch);
             }}
@@ -249,6 +257,21 @@ export function WorkReview({
             needsReview={view.facts.needsReview}
             disabled={busy}
             focus={focus}
+            managedCollections={facts.obligationFields}
+            customEditor={(field) => {
+              const key = asObligationField(field.key);
+              return key && facts.obligationFields.includes(key) ? (
+                <ObligationEditor
+                  key={key}
+                  view={view}
+                  facts={facts}
+                  field={field}
+                  fieldKey={key}
+                  disabled={busy}
+                  onOpen={onOpen}
+                />
+              ) : null;
+            }}
             onBack={() => {
               setFocus(undefined);
               setPanel('facts');

@@ -222,3 +222,117 @@ test('shows both tabs’ addresses on conflict and saves the kept entry only aft
     (await readWork(page, endpoint)).facts.values.registrationAddress,
   ).toBe(mine);
 });
+
+test('saves two obligations of one creditor with their source fragments and keeps the history', async ({
+  page,
+}) => {
+  const { endpoint } = await createPilotWork(page);
+  const filename = '04-bank-vtb-current.docx';
+  await page
+    .getByLabel('Файлы клиента')
+    .setInputFiles('tests/fixtures/bfl-acceptance/active/' + filename);
+  await page
+    .getByRole('button', { name: 'Только загрузить', exact: true })
+    .click();
+  await expect(
+    page.getByText('Версия распознавания 1', { exact: true }),
+  ).toBeVisible();
+  await openDrafts(page);
+  await openFields(page);
+  const field = 'Кредиторы: личные обязательства';
+  const group = page.getByRole('group', { name: field, exact: true });
+  const col = (index: number, label: string) =>
+    group.getByRole('textbox', {
+      name: `${field}, строка ${index}, ${label}`,
+      exact: true,
+    });
+  const select = (index: number, label: string) =>
+    group.getByRole('combobox', {
+      name: `${field}, строка ${index}, ${label}`,
+      exact: true,
+    });
+  const add = async (index: number, number: string, amount: string) => {
+    await group.getByRole('button', { name: 'Добавить обязательство' }).click();
+    await col(index, 'Кредитор / должник').fill('Банк ВТБ');
+    await col(index, 'Номер договора').fill(number);
+    await col(index, 'Всего, руб.').fill(amount);
+    await col(index, 'Дата расчёта суммы').fill('18.11.2026');
+  };
+  const pickEvidence = async (index: number, match: RegExp) => {
+    await select(index, 'документ для расчёта').click();
+    await page.getByRole('option', { name: filename, exact: true }).click();
+    await select(index, 'фрагмент документа').click();
+    await page.getByRole('option', { name: match }).click();
+  };
+  await add(1, 'QA-VT-51', '145006,47');
+  await pickEvidence(1, /145 006,47/u);
+  await add(2, 'QA-VT-52', '11500,25');
+  await select(2, 'связь с кредитором').click();
+  await page.getByRole('option', { name: 'Банк ВТБ · QA-VT-51' }).click();
+  await pickEvidence(2, /11 500,25/u);
+  await add(3, 'QA-VT-53', '0');
+  await group
+    .getByRole('listitem')
+    .filter({ hasText: 'QA-VT-53' })
+    .getByRole('button', { name: 'Исключить из расчёта' })
+    .click();
+  await col(3, 'причина исключения').fill('Договор закрыт по справке QA-5417');
+  await page
+    .getByRole('group', {
+      name: 'Кредиторы: предпринимательские обязательства',
+      exact: true,
+    })
+    .getByRole('button', { name: 'Обязательств нет' })
+    .click();
+  await saveDraft(page);
+  const initial = await readWork(page, endpoint);
+  const personal = initial.facts.obligations?.debts;
+  expect(personal?.rows).toHaveLength(2);
+  expect(personal?.rows[0]?.balanceEvidence).toMatchObject({ revision: 1 });
+  expect(personal?.rows[1]?.balanceEvidence?.fragmentId).not.toBe(
+    personal?.rows[0]?.balanceEvidence?.fragmentId,
+  );
+  expect(initial.facts.values.debts).toMatchObject([
+    {
+      contractNumber: 'QA-VT-51',
+      amount: '145006.47',
+      amountDate: '18.11.2026',
+    },
+    {
+      contractNumber: 'QA-VT-52',
+      amount: '11500.25',
+      amountDate: '18.11.2026',
+    },
+  ]);
+  await expect(page.getByText(/156\s506,72/u).first()).toBeVisible();
+  await group.getByRole('button', { name: 'Поднять строку 2' }).click();
+  await col(1, 'Номер договора').fill('QA-VT-52-А');
+  await col(1, 'Всего, руб.').clear();
+  await expect(group.getByText('Остаток неизвестен')).toBeVisible();
+  await saveDraft(page);
+  const after = await readWork(page, endpoint);
+  expect(after.facts.obligations?.debts?.rows.map(({ id }) => id)).toEqual(
+    personal?.rows.map(({ id }) => id).reverse(),
+  );
+  expect(after.facts.values.debts).toMatchObject([
+    { contractNumber: 'QA-VT-52-А', amount: null, amountDate: '18.11.2026' },
+    {
+      contractNumber: 'QA-VT-51',
+      amount: '145006.47',
+      amountDate: '18.11.2026',
+    },
+  ]);
+  await expect(page.getByText(/156\s506,72/u)).toHaveCount(0);
+  await page.reload();
+  await openDrafts(page);
+  await openFields(page);
+  await expect(col(1, 'Номер договора')).toHaveValue('QA-VT-52-А');
+  await expect(col(2, 'Всего, руб.')).toHaveValue('145006.47');
+  await group.getByRole('button', { name: 'История обязательств' }).click();
+  await expect(
+    group.getByText('Исключено · Договор закрыт по справке QA-5417'),
+  ).toBeVisible();
+  await expect(
+    group.getByText('Номер договора · QA-VT-52 → QA-VT-52-А'),
+  ).toBeVisible();
+});

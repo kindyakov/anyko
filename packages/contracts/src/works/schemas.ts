@@ -11,6 +11,17 @@ import { pageResponseSchema } from '../common';
 import { documentSchema } from '../documents';
 
 import { agentSessionSchema } from './agent-session';
+import {
+  obligationEditsSchema,
+  obligationStateSchema,
+} from './obligation-draft';
+export type {
+  BalanceEvidence,
+  ObligationEdit,
+  ObligationEdits,
+  ObligationField,
+  ObligationState,
+} from './obligation-draft';
 
 export * from './agent-session';
 
@@ -74,6 +85,7 @@ export const factsSchema = z
     needsReview: z.array(fieldKeySchema).optional(),
     candidates: z.array(candidateSchema).max(500),
     discrepancyFields: z.array(fieldKeySchema),
+    obligations: obligationStateSchema.optional(),
   })
   .strict();
 export type WorkFacts = z.infer<typeof factsSchema>;
@@ -248,7 +260,10 @@ export const revisionSchema = z
   .object({ revision: z.number().int().nonnegative() })
   .strict();
 export const editWorkSchema = z.union([
-  revisionSchema.extend({ values: fieldValuesSchema }),
+  revisionSchema.extend({
+    values: fieldValuesSchema,
+    obligations: obligationEditsSchema.optional(),
+  }),
   revisionSchema.extend({
     restore: z.strictObject({ runId: z.uuid(), eventId: z.uuid() }),
   }),
