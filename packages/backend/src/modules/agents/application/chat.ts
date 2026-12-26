@@ -67,7 +67,7 @@ export interface ChatSourceFragment {
   continuationOf?: string;
   reason?: string;
 }
-export interface ChatSourceCatalog {
+interface ChatSourceCatalog {
   revision: number;
   fragments: ChatSourceFragment[];
   truncated: boolean;
