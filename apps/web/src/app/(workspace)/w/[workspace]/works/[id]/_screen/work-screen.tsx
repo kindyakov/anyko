@@ -136,7 +136,13 @@ function WorkBody({
     else if (before === 'processing' && stage.kind === 'review')
       setStep((current) => (current === 'extraction' ? 'review' : current));
   }, [stage]);
+  const [replayedAnalysisId, setReplayedAnalysisId] = useState<string>();
   const showAnalysis = () => {
+    setReplayedAnalysisId(undefined);
+    setStep('extraction');
+  };
+  const showReplayedAnalysis = (runId: string) => {
+    setReplayedAnalysisId(runId);
     setStep('extraction');
   };
   const analyze = () => {
@@ -206,6 +212,17 @@ function WorkBody({
               <Notice tone="danger" role="alert">
                 {commands.error || loadError}
               </Notice>
+            )}
+            {commands.retryAnalysis && (
+              <div>
+                <Button
+                  variant="secondary"
+                  disabled={commands.pending}
+                  onClick={() => commands.retryAnalysis?.(showReplayedAnalysis)}
+                >
+                  Повторить отправку поручения
+                </Button>
+              </div>
             )}
             {commands.reasons.length > 0 && (
               <Notice tone="warning" role="status">
@@ -284,6 +301,7 @@ function WorkBody({
               >
                 <WorkPipeline
                   view={view}
+                  replayedRunId={replayedAnalysisId}
                   analyzeDisabled={commands.disabled.analyze}
                   busy={commands.pending}
                   onOpen={openDocument}

@@ -229,7 +229,10 @@ export function WorkReview({
         )}
       </section>
       {panel === 'drafts' && (
-        <section aria-labelledby="paper-title">
+        <section
+          aria-labelledby="paper-title"
+          className={facts.hasEdits ? 'pb-32' : undefined}
+        >
           <h2
             id="paper-title"
             className="font-heading mb-1 text-xl font-bold tracking-tight"

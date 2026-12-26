@@ -117,9 +117,12 @@ export function PackagePreview(props: Props) {
     if (!target) return;
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.setAttribute('data-review-highlight', '');
-    const input = target.querySelector('textarea');
+    const input = target.querySelector<HTMLElement>(
+      'textarea, [role="combobox"]',
+    );
     input?.focus({ preventScroll: true });
-    input?.setSelectionRange(input.value.length, input.value.length);
+    if (input instanceof HTMLTextAreaElement)
+      input.setSelectionRange(input.value.length, input.value.length);
     return () => {
       target.removeAttribute('data-review-highlight');
     };
@@ -280,10 +283,13 @@ export function PackagePreview(props: Props) {
                   !hasSubmittedAttachments(pack.fields) ||
                   (key !== 'attachments' && key !== 'submittedAttachments'),
               )
-              .sort(
-                (a, b) =>
-                  Number(b.columns.length > 0) - Number(a.columns.length > 0),
-              )
+              .sort((a, b) => {
+                if (Boolean(a.choices) !== Boolean(b.choices))
+                  return a.choices ? -1 : 1;
+                return (
+                  Number(b.columns.length > 0) - Number(a.columns.length > 0)
+                );
+              })
               .map((field) => (
                 <FieldEditor
                   key={field.key}

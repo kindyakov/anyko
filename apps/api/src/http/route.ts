@@ -96,6 +96,9 @@ export type Route = <E extends Endpoint>(
   app: Elysia,
   endpoint: E,
   handler: RouteHandler<E>,
+  options?: E extends { idempotency: 'key' }
+    ? { idempotency: 'transactional' }
+    : never,
 ) => Elysia;
 
 export function createRoute(env: RouteEnv): Route {
@@ -107,7 +110,7 @@ export function createRoute(env: RouteEnv): Route {
     });
     return `${apiPrefix}${filled}`;
   };
-  return function route(app, endpoint, handler) {
+  return function route(app, endpoint, handler, options) {
     env.endpoints?.add(endpoint);
     app.route(
       endpoint.method,
@@ -150,6 +153,13 @@ export function createRoute(env: RouteEnv): Route {
             return await respond(endpoint, value, set);
           }
           if (!state.scope) throw new Error('KEYED_ROUTE_WITHOUT_SCOPE');
+          // The workflow records acceptance together with its effects and checks current access on replay.
+          if (options?.idempotency === 'transactional') {
+            const { body } = (await handler(context)) as KeyedResponse<
+              ResponseOf<typeof endpoint>
+            >;
+            return await respond(endpoint, body, set);
+          }
           // Повтор с тем же ключом, областью, командой и входом отдаёт сохранённый ответ, сценарий
           // не запускается. Отпечаток — от разобранного входа, поэтому порядок полей не важен.
           const stored = await env.idempotency.run(

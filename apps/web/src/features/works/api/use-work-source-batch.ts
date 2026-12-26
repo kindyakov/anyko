@@ -35,8 +35,12 @@ export function useWorkSourceBatch(workspaceId: string, view: WorkView) {
     uploading,
     fill,
     clear,
-    markFillAccepted: () => {
-      setUploads((items) => items.filter(({ state }) => state === 'failed'));
+    markFillAccepted: (documentIds: readonly string[]) => {
+      setUploads((items) =>
+        items.filter(
+          ({ documentId }) => !documentId || !documentIds.includes(documentId),
+        ),
+      );
       setFill(false);
     },
     matchDialog: match.dialog,

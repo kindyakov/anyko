@@ -132,7 +132,12 @@ export function useAnalyzeWork(workspaceId: string, workId: string) {
   const client = useQueryClient();
   const [keys] = useState(() => new Map<string, IdempotencyKey>());
   return useMutation({
-    mutationFn: async (documentIds: string[]) => {
+    mutationFn: async ({
+      documentIds,
+    }: {
+      documentIds: string[];
+      fromUpload: boolean;
+    }) => {
       const sorted = documentIds.toSorted();
       const signature = sorted.join(',');
       const key = keys.get(signature) ?? createIdempotencyKey();

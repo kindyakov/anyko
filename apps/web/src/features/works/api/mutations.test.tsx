@@ -70,13 +70,19 @@ test.each([
 
     let failure: unknown;
     await result.current.analyze
-      .mutateAsync([workId])
+      .mutateAsync({ documentIds: [workId], fromUpload: false })
       .catch((error: unknown) => {
         failure = error;
       });
     expect(failure).toMatchObject({ code });
-    await result.current.analyze.mutateAsync([workId]);
-    await result.current.analyze.mutateAsync([workId]);
+    await result.current.analyze.mutateAsync({
+      documentIds: [workId],
+      fromUpload: false,
+    });
+    await result.current.analyze.mutateAsync({
+      documentIds: [workId],
+      fromUpload: false,
+    });
 
     const analyzed = exchanges.filter((item) => item.method === 'POST');
     expect(analyzed.map((item) => item.url)).toEqual([

@@ -3525,29 +3525,77 @@ const fixtureImage = Uint8Array.fromBase64(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=',
 );
 
-test('one explicit command waits for the selected batch and excludes later uploads', async () => {
+test('a lost analysis reply replays one command with the five accepted sources and pinned OCR', async () => {
   const input = await create();
   const scope = memberScope(input.workspaceId);
   const app = fixtureApp(input.workspaceId);
+  const account = apiBackend.workHttp;
   const url = `http://localhost/api/v1/workspaces/${input.workspaceId}/works/${input.workId}/analyze`;
   const resource = `${input.workspaceId}:${input.workId}`;
-  const first = await upload(input, 'first');
-  const secondOcr = pauseStep();
+  const waitingOcr = pauseStep();
+  const reading = pauseStep();
+  const previous = await account.views.get(scope, input.workId);
+  await account.generation.startGeneration(scope, {
+    workId: input.workId,
+    revision: previous.work.revision,
+    correlationId: crypto.randomUUID(),
+  });
+  const generated = (await until(input, terminal)).generations[0];
+  const file = generated?.files[0];
+  if (!generated || !file) throw new Error('EXPECTED_PUBLISHED_FILE');
+  const download = () =>
+    account.generation.downloadResult(scope, {
+      workId: input.workId,
+      generationId: brandGenerationId(generated.id),
+      fileId: brandFileId(file.id),
+    });
+  const { bytes } = await download();
+  let firstRevision = 0;
+  const originalOcr = 'Имя: Анна. Номер: 42.';
+  const replacementOcr = 'Имя: Мария. Номер: 23.';
+  parseFixture = async (data) => {
+    const marker = new TextDecoder().decode(data);
+    if (marker.endsWith('wait-ocr')) await waitingOcr.wait();
+    return {
+      markdown:
+        marker.endsWith('first') && ++firstRevision === 2
+          ? replacementOcr
+          : originalOcr,
+      processorVersion: 'fixture',
+      images: [],
+    };
+  };
   try {
+    const first = await upload(input, 'first');
     await until(input, (view) =>
       view.documents.some(
-        ({ id, status }) => id === first.id && status === 'succeeded',
+        ({ id, processingRevision, status }) =>
+          id === first.id && processingRevision === 1 && status === 'succeeded',
       ),
     );
-    pauseOcr = secondOcr.wait;
-    const second = await upload(input, 'second');
-    await secondOcr.entered();
-    const send = (documentIds: string[], key = crypto.randomUUID()) =>
-      app.handle(
+    const documentId = brandDocumentId(first.id);
+    const recognition = apiBackend.documentHttp.documents;
+    await recognition.commands.retry(scope, documentId, crypto.randomUUID());
+    await until(input, async () => {
+      const current = await recognition.queries.get(scope, documentId);
+      return current.processingRevision === 2 && current.status === 'succeeded';
+    });
+    const batch = [first.id];
+    for (const marker of ['wait-ocr', 'third', 'fourth', 'fifth']) {
+      const file = await upload(input, marker);
+      batch.push(file.id);
+    }
+    await waitingOcr.entered();
+    const send = (
+      documentIds: string[],
+      key = crypto.randomUUID(),
+      http = app,
+    ) =>
+      http.handle(
         new Request(url, {
           method: 'POST',
           headers: {
-            origin: apiBackend.workHttp.origin,
+            origin: account.origin,
             'content-type': 'application/json',
             'idempotency-key': key,
           },
@@ -3555,40 +3603,124 @@ test('one explicit command waits for the selected batch and excludes later uploa
         }),
       );
     expect((await send([crypto.randomUUID()])).status).toBe(400);
-    const key = crypto.randomUUID();
-    const response = await send([first.id, second.id], key);
-    expect(response.status).toBe(202);
-    expect(await (await send([first.id, second.id], key)).json()).toEqual(
-      await response.json(),
-    );
-    const later = await upload(input, 'later');
-    const waiting = await apiBackend.workHttp.views.get(
-      scope,
-      brandWorkId(input.workId),
-    );
-    expect(waiting.runs).toMatchObject([{ status: 'queued' }]);
-    expect(extractionDocuments.get(resource)).toBeUndefined();
-    secondOcr.release();
-    const completed = await until(input, terminal);
-    expect(completed.runs).toMatchObject([{ status: 'succeeded' }]);
-    expect(
-      completed.documents.some(
-        ({ id, status }) => id === later.id && status === 'succeeded',
-      ),
-    ).toBe(true);
-    expect(extractionDocuments.get(resource)).toEqual([first.id, second.id]);
-    await analyze(input);
-    await until(input, (view) => terminal(view) && view.runs.length === 2);
-    expect(extractionDocuments.get(resource)).toEqual([
-      first.id,
-      second.id,
-      later.id,
+    const keys = [crypto.randomUUID(), crypto.randomUUID()];
+    const replies = await Promise.all(keys.map((key) => send(batch, key)));
+    expect(replies.map(({ status }) => status).sort((a, b) => a - b)).toEqual([
+      202, 409,
     ]);
+    const acceptedIndex = replies.findIndex(({ status }) => status === 202);
+    const key = keys[acceptedIndex];
+    if (!key) throw new Error('EXPECTED_ACCEPTED_COMMAND');
+    // Keep only the request key. The handler committed, but its response body was lost.
+    await replies[acceptedIndex]?.body?.cancel();
+    expect(await replies[1 - acceptedIndex]?.json()).toMatchObject({
+      error: { code: 'WORK_BUSY' },
+    });
+    const later = [
+      (await upload(input, 'late-sixth')).id,
+      (await upload(input, 'late-seventh')).id,
+    ];
+    const waiting = await account.views.get(scope, input.workId);
+    expect(
+      waiting.runs.filter(({ kind }) => kind === 'analysis'),
+    ).toMatchObject([{ status: 'queued', documentIds: batch }]);
+    expect(extractionDocuments.get(resource)).toBeUndefined();
+
+    const extractedTexts: string[] = [];
+    waitForExtraction = async ({ document }) => {
+      if (document.id !== first.id) return;
+      extractedTexts.push(document.text);
+      await reading.wait();
+    };
+    waitingOcr.release();
+    await reading.entered();
+    const running = await account.views.get(scope, input.workId);
+    expect(running.runs.find(({ kind }) => kind === 'analysis')?.status).toBe(
+      'running',
+    );
+    expect((await download()).bytes).toEqual(bytes);
+    await rejects(
+      account.generation.startGeneration(scope, {
+        workId: input.workId,
+        revision: running.work.revision,
+        correlationId: crypto.randomUUID(),
+      }),
+      'WORK_BUSY',
+    );
+    reading.release();
+    const completed = await until(input, terminal);
+    const analyses = completed.runs.filter(({ kind }) => kind === 'analysis');
+    expect(analyses).toMatchObject([
+      { status: 'succeeded', documentIds: batch },
+    ]);
+    expect(completed.generations.map(({ id }) => id)).toEqual([generated.id]);
+    expect(
+      completed.documents.filter(({ id }) => later.includes(id)),
+    ).toMatchObject([{ status: 'succeeded' }, { status: 'succeeded' }]);
+    expect(extractionDocuments.get(resource)).toEqual(batch);
+    expect(extractedTexts).toEqual([originalOcr]);
+    const acceptedId = analyses[0]?.id;
+    if (!acceptedId) throw new Error('EXPECTED_ANALYSIS');
+    expect(
+      (
+        await db.run.findUniqueOrThrow({
+          where: { id: acceptedId },
+          select: { sourceRevisions: true },
+        })
+      ).sourceRevisions,
+    ).toEqual(batch.map((documentId) => ({ documentId, revision: 1 })));
+    await db.idempotencyKey.deleteMany({
+      where: { workspaceId: input.workspaceId },
+    });
+
+    const replay = await send(batch, key);
+    expect(replay.status).toBe(202);
+    expect(await replay.json()).toEqual({
+      runId: acceptedId,
+      status: 'queued',
+    });
+    const conflict = await send([...batch, ...later], key);
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({
+      error: { code: 'IDEMPOTENCY_CONFLICT' },
+    });
+    const reader = fixtureWorkApp(
+      apiBackend,
+      logger,
+      input.workspaceId,
+      'reader',
+      ['works.read'],
+    );
+    expect((await send(batch, key, reader)).status).toBe(403);
+    const afterReplay = await account.views.get(scope, input.workId);
+    expect(
+      afterReplay.runs.filter(({ kind }) => kind === 'analysis'),
+    ).toMatchObject([{ id: acceptedId, status: 'succeeded' }]);
+
+    await analyze(input);
+    await until(input, (view) => terminal(view) && view.runs.length === 3);
+    expect(extractionDocuments.get(resource)).toEqual([
+      ...batch,
+      ...later.slice().sort(),
+    ]);
+
+    await account.intake.removeDocument(scope, {
+      workId: input.workId,
+      documentId,
+    });
+    await until(input, ({ cleanupPending }) => !cleanupPending);
+    const unavailable = await send(batch, key);
+    expect(unavailable.status).toBe(404);
+    expect(await unavailable.json()).toMatchObject({
+      error: { code: 'NOT_FOUND' },
+    });
   } finally {
-    secondOcr.release();
-    pauseOcr = undefined;
+    waitingOcr.release();
+    reading.release();
+    parseFixture = undefined;
+    waitForExtraction = undefined;
   }
-});
+}, 30_000);
 
 test('upload and OCR retry keep a photo local with a model connection configured', async () => {
   const input = await create();
