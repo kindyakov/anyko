@@ -41,9 +41,12 @@ test('processing comments do not prevent an idle abort or lose the partial provi
   const transport = observeProviderFetch(
     watchProviderStream(upstream, 60),
     () =>
-      Promise.resolve((result) => {
-        recorded = result;
-        return Promise.resolve();
+      Promise.resolve({
+        finish: (result) => {
+          recorded = result;
+          return Promise.resolve();
+        },
+        release: () => Promise.resolve(),
       }),
   );
   try {
@@ -161,9 +164,12 @@ test('idle watchdog also covers a non-streaming body after headers', async () =>
   const transport = observeProviderFetch(
     watchProviderStream(upstream, 60),
     () =>
-      Promise.resolve((result) => {
-        history = result;
-        return Promise.resolve();
+      Promise.resolve({
+        finish: (result) => {
+          history = result;
+          return Promise.resolve();
+        },
+        release: () => Promise.resolve(),
       }),
   );
   const response = await transport('https://fixture.invalid/chat/completions');

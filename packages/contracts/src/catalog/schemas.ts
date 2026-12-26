@@ -52,10 +52,13 @@ export const documentTemplateSchema = z.object({
   blocks: z.array(previewBlockSchema),
   filling: z
     .object({
-      functionId: z.literal('bfl-v1'),
+      functionId: z.enum(['bfl-v1', 'bfl-v2']),
       layout: z.enum(['statement', 'inventory', 'creditors']),
       splitAttachments: z.boolean().optional(),
       monthlyIncomeWording: z.boolean().optional(),
+      transactionWording: z
+        .object({ yes: z.string(), no: z.string() })
+        .optional(),
     })
     .optional(),
   placeholders: z
@@ -97,6 +100,9 @@ export const documentPackageSchema = z.object({
       label: z.string(),
       multiline: z.boolean(),
       kind: z.enum(['text', 'rows']),
+      choices: z
+        .array(z.object({ value: z.string(), label: z.string() }))
+        .optional(),
       valueType: z
         .enum(['inn', 'snils', 'passport', 'address', 'date', 'money'])
         .optional(),

@@ -33,6 +33,7 @@ import {
   generateWork,
   getWork,
   getWorkAgentHistory,
+  getWorkChecklist,
   getWorkDeletion,
   getWorkDocumentImage,
   getWorkDocumentResult,
@@ -139,6 +140,9 @@ export function worksRoutes(
   });
   route(app, getWork, async ({ scope, params }) =>
     presentWork(await views.get(scope, brandWorkId(params.workId))),
+  );
+  route(app, getWorkChecklist, ({ scope, params }) =>
+    views.checklist(scope, brandWorkId(params.workId)),
   );
   route(app, listWorkAnalysisRuns, async ({ scope, params, query }) => {
     const page = await views.listAgentHistoryRuns(
@@ -270,12 +274,13 @@ export function worksRoutes(
     );
     return { bytes: image.bytes, headers: imageHeaders(image.contentType) };
   });
-  route(app, analyzeWork, async ({ scope, params, correlationId }) => {
-    await intake.analyzeWork(scope, {
+  route(app, analyzeWork, async ({ scope, params, body, correlationId }) => {
+    const runId = await intake.analyzeWork(scope, {
       workId: brandWorkId(params.workId),
       correlationId,
+      ...(body && { documentIds: body.documentIds }),
     });
-    return { body: { status: 'queued' as const }, resource: null };
+    return { body: { status: 'queued' as const, runId }, resource: null };
   });
   route(app, removeWorkDocument, async ({ scope, params }) => {
     await intake.removeDocument(scope, {

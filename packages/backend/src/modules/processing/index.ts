@@ -3,7 +3,11 @@ import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
 
 import type { WorkAttempt } from './application/work-attempt';
-import type { WorkProcessingStore, WorkRuns } from './application/work-ports';
+import type {
+  LocalSourceRevision,
+  WorkProcessingStore,
+  WorkRuns,
+} from './application/work-ports';
 
 export {
   claimDocumentAttempt,
@@ -22,8 +26,10 @@ export {
 export interface WorkRunStart {
   workId: WorkId;
   kind: 'analysis' | 'generation' | 'chat';
+  waitForSources?: boolean;
   inputRevision: number;
   documentIds: string[];
+  localSourceRevisions?: LocalSourceRevision[];
   settingsRevision: number | null;
   generationId: GenerationId | null;
   correlationId: string;
@@ -50,7 +56,8 @@ type WorkMaintenance = Pick<
   | 'cancel'
   | 'erase'
   | 'eraseThreads'
-  | 'latestAnalysisRecovery'
+  | 'waitingAnalyses'
+  | 'releaseAnalysis'
   | 'sourceVisuals'
 >;
 export interface ProcessingPorts {
@@ -58,11 +65,6 @@ export interface ProcessingPorts {
   readonly queries: ProcessingQueries;
   readonly internal: WorkMaintenance & {
     active(workspaceId: string, workId: string): Promise<boolean>;
-    startUploadAnalysis(
-      workspaceId: string,
-      actorId: string,
-      input: Omit<WorkRunStart, 'kind' | 'generationId'>,
-    ): Promise<void>;
   };
 }
 export interface ProcessingModule extends ProcessingPorts {

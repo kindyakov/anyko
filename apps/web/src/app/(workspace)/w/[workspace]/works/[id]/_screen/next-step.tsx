@@ -105,14 +105,18 @@ export function NextStep({
         return {
           tone: 'progress',
           title: stage.first
-            ? 'Готовим файлы к извлечению'
-            : `Новых файлов: ${String(stage.pending)} — сведения будут дополнены`,
-          text: 'Извлечение начнётся автоматически, когда файлы распознаются.',
+            ? 'Файлы работы'
+            : stage.pending
+              ? `Новые файлы ещё не учтены · ${String(stage.pending)}`
+              : 'Файлы обновились',
+          text: 'Можно заполнить сведения вручную или поручить заполнение Anyko.',
         };
       case 'processing':
         return {
           tone: 'progress',
-          title: `Anyko извлекает сведения · этапов ${String(stage.done)} из ${String(stage.total)}`,
+          title: stage.waiting
+            ? 'Поручение принято · ожидаем распознавание'
+            : `Anyko извлекает сведения · этапов ${String(stage.done)} из ${String(stage.total)}`,
           text: 'Можно закрыть страницу — обработка продолжится на сервере.',
           ...(step !== 'extraction' && {
             actions: go('extraction', 'Смотреть процесс', false),

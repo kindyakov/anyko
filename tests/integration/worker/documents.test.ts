@@ -782,26 +782,13 @@ test('document formats survive source storage and queue delivery independently o
     });
     documents.push({ document, format: item.format });
   }
-  await api.workHttp.settings.save(memberScope(own), {
-    baseURL: 'http://127.0.0.1:1/v1',
-    visionModel: 'fixture-vision',
-    extractionModel: 'fixture-extraction',
-    apiKey: crypto.randomUUID(),
-  });
   const worker = await startDocumentWorker({
     queueName: `document-formats-${crypto.randomUUID()}`,
     agents: {
       ready: () => Promise.resolve(),
       stop: () => Promise.resolve(),
       eraseThread: () => Promise.resolve(),
-      describe: ({ bytes, modelId, purpose }) => {
-        expect(modelId).toBe('fixture-vision');
-        expect(purpose).toBe('transcription');
-        return Promise.resolve({
-          description: new TextDecoder().decode(bytes),
-          usage: { inputTokens: 4, outputTokens: 3 },
-        });
-      },
+      describe: () => Promise.reject(new Error('UNEXPECTED_VISION')),
       extract: () => Promise.reject(new Error('UNEXPECTED_EXTRACTION')),
       reconcile: () => Promise.reject(new Error('UNEXPECTED_RECONCILIATION')),
       chat: () => Promise.reject(new Error('UNEXPECTED_CHAT')),
@@ -809,19 +796,10 @@ test('document formats survive source storage and queue delivery independently o
     parser: {
       eraseAttempt: () => Promise.resolve(),
       parseDocument(_bytes, format, _attemptId, mode) {
-        expect(mode).toBe(format === 'docx' ? undefined : 'visual-inputs');
+        expect(mode).toBeUndefined();
         return Promise.resolve({
           markdown: `Extracted ${format}`,
           processorVersion: 'test-format-parser',
-          ...(mode && {
-            images: [
-              {
-                path: 'images/anyko-source-000.jpg',
-                contentType: 'image/jpeg',
-                bytes: new TextEncoder().encode(`Extracted ${format}`),
-              },
-            ],
-          }),
         });
       },
     },

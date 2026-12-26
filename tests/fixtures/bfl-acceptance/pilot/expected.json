@@ -1,0 +1,16 @@
+{
+  "source": "active/04-bank-vtb-current.docx",
+  "certificate": "QA-5417",
+  "asOf": "18.11.2026",
+  "paragraphs": "4–9 (включая заголовок)",
+  "activeContracts": [
+    { "number": "QA-VT-51", "amountRub": "145006.47" },
+    { "number": "QA-VT-52", "amountRub": "11500.25" }
+  ],
+  "bankTotalRub": "156506.72",
+  "closedContract": "QA-VT-53",
+  "earlierSource": "active/05-bank-vtb-earlier.docx",
+  "earlierAsOf": "28.10.2026",
+  "supersededAmountRub": "151000.00",
+  "interestBreakdown": null
+}

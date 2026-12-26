@@ -12,6 +12,7 @@ import { startJobWorker } from '@anyko/worker/queues';
 
 import type { DocumentAgents } from '../../../packages/backend/src/modules/agents';
 import {
+  brandDocumentId,
   brandFileId,
   brandGenerationId,
 } from '../../../packages/backend/src/platform/ids';
@@ -23,6 +24,7 @@ import {
 } from '../../../packages/backend/src/runtime';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
+import { verifyRestoredCopy } from './support/bfl-restored-copy';
 import { integrationConfig } from './support/composition';
 import { withWorkerTestDatabase } from './support/isolated-database';
 
@@ -464,6 +466,10 @@ test.each(['active', 'dismissed'] as const)(
         for (const filename of initialFiles) await upload(filename);
         await backend.ready();
         worker = await startJobWorker(backend.jobs, { prefix });
+        await api.workHttp.intake.analyzeWork(scope, {
+          workId,
+          correlationId: crypto.randomUUID(),
+        });
         const analyzed = await wait(
           (view) =>
             view.documents.length === initialFiles.length &&
@@ -682,9 +688,46 @@ test.each(['active', 'dismissed'] as const)(
         }
         await generate('confirmed');
         if (name === 'active') {
+          if (!live && process.env.ANYKO_BFL_RECOVERY === '1') {
+            const filename = 'mixed-text-photo.pdf';
+            const bytes = await Bun.file(
+              join(fixtureRoot, 'pilot', filename),
+            ).bytes();
+            const checksum = digest(bytes);
+            sources.set(checksum, 'Synthetic mixed document: text and photo');
+            const mixed = await api.workHttp.intake.uploadDocument(scope, {
+              workId,
+              filename,
+              bytes,
+              correlationId: crypto.randomUUID(),
+              requestKey: crypto.randomUUID(),
+            });
+            await wait(
+              (view) =>
+                !view.pendingUploadCount &&
+                view.documents.some(
+                  ({ id, status }) => id === mixed.id && status === 'succeeded',
+                ),
+            );
+            await verifyRestoredCopy({
+              api,
+              scope,
+              workId,
+              blobs,
+              databaseUrl,
+              redisUrl,
+              logger,
+              agents: offline.agents,
+              original: { id: brandDocumentId(mixed.id), checksum },
+            });
+          }
           const before = await read();
           const previous = new Set(before.runs.map(({ id }) => id));
           const extra = await upload('16-supplement.docx');
+          await api.workHttp.intake.analyzeWork(scope, {
+            workId,
+            correlationId: crypto.randomUUID(),
+          });
           const reanalyzed = await wait(
             (view) =>
               view.documents.some(

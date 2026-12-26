@@ -504,6 +504,7 @@ model Run {
  settingsRevision Int?
  generationId String?
  documentIds Json?
+ localSourceRevisions Json?
  modelSnapshot Json?
  initiatedBy String
  correlationId String
@@ -558,6 +559,7 @@ model RunOutbox {
  deliveredAt DateTime?
  leaseUntil DateTime?
  leaseToken String?
+ waitingForSources Boolean @default(false)
  createdAt DateTime @default(now())
  @@index([deliveredAt,leaseUntil])
  @@unique([workspaceId,runId])

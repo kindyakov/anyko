@@ -4,10 +4,7 @@ import type { WorkStore } from '..';
 
 export function createChecklistStore(
   db: Pick<Database, 'workChecklistLink'>,
-): Pick<
-  WorkStore,
-  'checklistLinks' | 'saveChecklistLink' | 'replaceChecklistSuggestions'
-> {
+): Pick<WorkStore, 'checklistLinks' | 'saveChecklistLink'> {
   return {
     checklistLinks: (workspaceId, workId) =>
       db.workChecklistLink.findMany({
@@ -36,21 +33,6 @@ export function createChecklistStore(
         create: { workspaceId, workId, ...link },
         update,
       });
-    },
-    async replaceChecklistSuggestions(workspaceId, workId, documentIds, links) {
-      await db.workChecklistLink.deleteMany({
-        where: {
-          workspaceId,
-          workId,
-          documentId: { in: documentIds },
-          decision: { in: ['found', 'review'] },
-        },
-      });
-      if (links.length)
-        await db.workChecklistLink.createMany({
-          data: links.map((link) => ({ workspaceId, workId, ...link })),
-          skipDuplicates: true,
-        });
     },
   };
 }

@@ -7,11 +7,11 @@ import { uuidV7 } from '../../../platform/ids';
 import { transactionHandle, type Tx } from '../../../platform/transactions';
 import {
   type ClaimedWorkRun,
+  localSourceRevisionsSchema,
   stepOutputSchema,
   type WorkProcessingStore,
   workRunSchema,
 } from '../application/work-ports';
-import { restoreOutcomeUncertain } from '../domain/recovery-hold';
 
 import {
   activeAttempt,
@@ -60,32 +60,44 @@ export function createWorkProcessingStore(
     if (change.count !== 1) throw new Error('STALE_WORK_ATTEMPT');
   };
   return {
-    async latestAnalysisRecovery(workspaceId, workId) {
-      const row = await db.run.findFirst({
-        where: { workspaceId, workId, kind: 'work.analysis' },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    async waitingAnalyses() {
+      const rows = await db.run.findMany({
+        where: {
+          kind: 'work.analysis',
+          status: 'queued',
+          outbox: { waitingForSources: true },
+          work: { deletedAt: null },
+        },
         select: {
-          status: true,
-          errorCode: true,
-          inputRevision: true,
+          id: true,
+          workspaceId: true,
+          workId: true,
           documentIds: true,
-          automaticUpload: true,
         },
       });
-      if (
-        !row ||
-        row.errorCode === restoreOutcomeUncertain ||
-        row.inputRevision === null ||
-        !['partial', 'failed', 'cancelled'].includes(row.status)
-      )
-        return null;
-      const documentIds = z.array(z.uuid()).safeParse(row.documentIds);
-      if (!documentIds.success) return null;
-      return {
-        inputRevision: row.inputRevision,
-        automaticUpload: row.automaticUpload,
-        documentIds: documentIds.data,
-      };
+      return rows.flatMap(({ workId, documentIds, ...row }) =>
+        workId
+          ? [
+              {
+                ...row,
+                workId,
+                documentIds: z.array(z.uuid()).parse(documentIds),
+              },
+            ]
+          : [],
+      );
+    },
+    async releaseAnalysis(workspaceId, runId) {
+      const changed = await db.runOutbox.updateMany({
+        where: {
+          workspaceId,
+          runId,
+          waitingForSources: true,
+          run: { status: 'queued' },
+        },
+        data: { waitingForSources: false },
+      });
+      return changed.count === 1;
     },
     async start(input) {
       await db.run.create({
@@ -99,10 +111,18 @@ export function createWorkProcessingStore(
           settingsRevision: input.settingsRevision,
           generationId: input.generationId,
           documentIds: input.documentIds,
+          ...(input.localSourceRevisions && {
+            localSourceRevisions: input.localSourceRevisions,
+          }),
           modelSnapshot: input.modelSnapshot,
           initiatedBy: input.actorId,
           correlationId: input.correlationId,
-          outbox: { create: { id: deps.newId() } },
+          outbox: {
+            create: {
+              id: deps.newId(),
+              waitingForSources: input.waitForSources ?? false,
+            },
+          },
         },
       });
     },
@@ -130,6 +150,9 @@ export function createWorkProcessingStore(
           settingsRevision: row.settingsRevision,
           generationId: row.generationId,
           documentIds: z.array(z.uuid()).parse(row.documentIds),
+          localSourceRevisions: localSourceRevisionsSchema.parse(
+            row.localSourceRevisions ?? [],
+          ),
           correlationId: row.correlationId,
         },
       };

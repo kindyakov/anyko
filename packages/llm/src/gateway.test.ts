@@ -193,7 +193,7 @@ test('credentials and unsafe endpoint schemes are rejected before a network requ
 test('call recording separates a failed attempt from its retry and keeps only reported usage', async () => {
   const records: {
     input: string | null;
-    result: Parameters<Awaited<ReturnType<ProviderCallObserver>>>[0];
+    result: Parameters<Awaited<ReturnType<ProviderCallObserver>>['finish']>[0];
   }[] = [];
   const credential = 'fixture-provider-secret';
   const reasoning = 'fixture-private-reasoning';
@@ -226,9 +226,12 @@ test('call recording separates a failed attempt from its retry and keeps only re
       { preconnect: fetch.preconnect },
     ),
     (input) =>
-      Promise.resolve((result) => {
-        records.push({ input, result });
-        return Promise.resolve();
+      Promise.resolve({
+        finish: (result) => {
+          records.push({ input, result });
+          return Promise.resolve();
+        },
+        release: () => Promise.resolve(),
       }),
   );
   const request = {
@@ -287,7 +290,16 @@ test('history retains answers without usage and reads usage sent in a separate s
   };
   const frames = [
     { choices: [{ delta: { content: 'Видимый ответ' } }] },
-    { usage: { prompt_tokens: 2, completion_tokens: 4 } },
+    { choices: [{ delta: {}, finish_reason: 'stop' }] },
+    {
+      usage: { prompt_tokens: 2, prompt_tokens_details: { cached_tokens: 1 } },
+    },
+    {
+      usage: {
+        completion_tokens: 4,
+        completion_tokens_details: { reasoning_tokens: 2 },
+      },
+    },
   ]
     .map((frame) => `data: ${JSON.stringify(frame)}\n\n`)
     .join('');
@@ -297,8 +309,9 @@ test('history retains answers without usage and reads usage sent in a separate s
       headers: { 'content-type': 'text/event-stream' },
     }),
   ];
-  const records: Parameters<Awaited<ReturnType<ProviderCallObserver>>>[0][] =
-    [];
+  const records: Parameters<
+    Awaited<ReturnType<ProviderCallObserver>>['finish']
+  >[0][] = [];
   const tracked = observeProviderFetch(
     Object.assign(
       () => {
@@ -309,9 +322,12 @@ test('history retains answers without usage and reads usage sent in a separate s
       { preconnect: fetch.preconnect },
     ),
     () =>
-      Promise.resolve((result) => {
-        records.push(result);
-        return Promise.resolve();
+      Promise.resolve({
+        finish: (result) => {
+          records.push(result);
+          return Promise.resolve();
+        },
+        release: () => Promise.resolve(),
       }),
   );
   await tracked('https://fixture.invalid');
@@ -333,6 +349,8 @@ test('history retains answers without usage and reads usage sent in a separate s
     errorCode: null,
     inputTokens: 2,
     outputTokens: 4,
+    cachedInputTokens: 1,
+    reasoningTokens: 2,
   });
 });
 
@@ -355,9 +373,12 @@ test('a failed history completion preserves the provider response and transport 
       { preconnect: fetch.preconnect },
     ),
     () =>
-      Promise.resolve(() => {
-        completionWrites++;
-        return Promise.reject(historyError);
+      Promise.resolve({
+        finish: () => {
+          completionWrites++;
+          return Promise.reject(historyError);
+        },
+        release: () => Promise.resolve(),
       }),
   );
 

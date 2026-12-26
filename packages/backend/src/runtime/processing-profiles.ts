@@ -50,7 +50,7 @@ function registeredProfiles(additional: readonly ProcessingProfile[]) {
       packages: bflPackageDescriptions,
       allowsProductionPublication: true,
       factPolicy: bflFactPolicy,
-      fillingFunctions: ['bfl-v1'],
+      fillingFunctions: ['bfl-v1', 'bfl-v2'],
       agentPolicy: bflAgentPolicy,
       templateBytes: bflTemplateBytes,
     },
@@ -225,15 +225,11 @@ function resolveAnalysis(
       ? {
           ...policy,
           extraction: () => instructions.extraction,
-          reconciliation: (_available, checklist) =>
-            checklist
-              ? instructions.reconciliationWithChecklist
-              : instructions.reconciliation,
+          reconciliation: () => instructions.reconciliation,
           chat: () => instructions.chat,
           ...(instructions.filledFieldReview && {
             filledFieldReview: instructions.filledFieldReview,
           }),
-          ...(instructions.checklist && { checklist: instructions.checklist }),
         }
       : policy,
   };

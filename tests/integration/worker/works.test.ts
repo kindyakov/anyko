@@ -8,17 +8,12 @@ import { PostgresStore } from '@mastra/pg';
 import { strFromU8, unzipSync } from 'fflate';
 import { z } from 'zod';
 
-import { rightCatalog } from '@anyko/backend/scope';
-import {
-  getWorkAgentHistory,
-  workResponseSchema,
-} from '@anyko/contracts/works';
+import { getWorkAgentHistory } from '@anyko/contracts/works';
 import { createDatabase, createDatabasePool } from '@anyko/database';
 import { LlmError } from '@anyko/llm';
 import { createLogger } from '@anyko/logger';
 import { startJobWorker } from '@anyko/worker/queues';
 
-import { createApp } from '../../../apps/api/src/http/app';
 import type { DocumentAgents } from '../../../packages/backend/src/modules/agents';
 import { createDocumentAgents } from '../../../packages/backend/src/modules/agents/infrastructure/mastra';
 import type {
@@ -45,6 +40,7 @@ import {
   registerDebtClaim,
   unregisterDebtClaim,
 } from './support/debt-claim';
+import { fixtureWorkApp } from './support/work-app';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (
@@ -177,6 +173,7 @@ test('debt claim analysis and chat have no bankruptcy instructions or lookup too
     });
   try {
     await upload(input);
+    await analyze(input);
     expect((await until(input, terminal)).runs[0]).toMatchObject({
       status: 'succeeded',
     });
@@ -393,194 +390,6 @@ const terminal = (view: WorkView) =>
   !!view.runs.length &&
   view.runs.every((run) => !['queued', 'running'].includes(run.status));
 
-test('the source checklist preserves scoped manual decisions when the work is analysed again', async () => {
-  const input = await create('bfl-bankruptcy-v12');
-  const { workspaceId, workId } = input;
-  const scope = memberScope(workspaceId);
-  const app = fixtureApp(workspaceId);
-  const workUrl = `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}`;
-  const read = async () => {
-    const response = await app.handle(new Request(workUrl));
-    expect(response.status).toBe(200);
-    return workResponseSchema.parse(await response.json()).checklist ?? [];
-  };
-  const set = (
-    key: string,
-    documentId: string,
-    decision: 'confirmed' | 'rejected',
-    ocrRevision: number | null,
-  ) =>
-    app.handle(
-      new Request(`${workUrl}/checklist-items/${key}/documents/${documentId}`, {
-        method: 'PUT',
-        headers: {
-          origin: apiBackend.workHttp.origin,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ decision, ocrRevision }),
-      }),
-    );
-  const before = await read();
-  expect(before.filter(({ key }) => key === 'debt-certificate')).toHaveLength(
-    1,
-  );
-  expect(before.find(({ key }) => key === 'passport')?.status).toBe('missing');
-  expect(before.find(({ key }) => key === 'marriage')?.status).toBe('clarify');
-  expect(
-    (await set('passport', crypto.randomUUID(), 'confirmed', null)).status,
-  ).toBe(404);
-
-  const quote = 'АО Синтетический Банк\nДоговор № A-42 от 03.01.2025';
-  const obligation = {
-    name: 'АО Синтетический Банк',
-    contractNumber: 'A-42',
-    contractDate: '03.01.2025',
-    amountDate: '08.11.2026',
-    debtStatus: 'Действует',
-    amount: '42.00',
-  };
-  extractFixture = ({ document }) =>
-    Promise.resolve({
-      candidates:
-        document.text.includes(quote) && document.id === certificateId
-          ? [
-              {
-                field: 'debts',
-                value: [
-                  {
-                    name: obligation.name,
-                    contractNumber: obligation.contractNumber,
-                    contractDate: obligation.contractDate,
-                  },
-                ],
-                evidence: [{ documentId: document.id, imagePath: null, quote }],
-              },
-            ]
-          : [],
-      usage: { inputTokens: 7, outputTokens: 9 },
-    });
-  let certificateId: string | undefined;
-  const certificateUpload = pauseStep();
-  parseFixture = async () => {
-    await certificateUpload.wait();
-    return {
-      markdown: quote,
-      processorVersion: 'checklist-fixture',
-    };
-  };
-  let hasChecklistSuggestions = true;
-  reconcileHook = ({ documents, checklistRequirements }) => {
-    expect(
-      checklistRequirements?.some(({ key }) => key === 'debt-certificate'),
-    ).toBe(true);
-    return Promise.resolve({
-      summary: 'Проверены исходники',
-      candidates: [],
-      usage: { inputTokens: 7, outputTokens: 9 },
-      ...(hasChecklistSuggestions && {
-        checklistSuggestions: [
-          ...documents.flatMap(({ id }) => [
-            {
-              requirementKey: 'debt-certificate',
-              documentId: id,
-              quote,
-              imagePath: null,
-              decision: 'found' as const,
-            },
-            {
-              requirementKey: 'bank-statement',
-              documentId: id,
-              quote,
-              imagePath: null,
-              decision: 'review' as const,
-            },
-          ]),
-        ],
-      }),
-    });
-  };
-  try {
-    const first = await upload(input, 'first checklist input');
-    certificateId = first.id;
-    certificateUpload.release();
-    const second = await upload(input, 'second checklist input');
-    const view = await until(
-      input,
-      (state) =>
-        terminal(state) &&
-        state.checklist.find(({ key }) => key === 'debt-certificate')?.sources
-          .length === 2,
-    );
-    const current = view.documents.find(
-      ({ id }) => id === first.id,
-    )?.processingRevision;
-    if (!current) throw new Error('CHECKLIST_SOURCE_NOT_RECOGNISED');
-    const beforeEdits = await apiBackend.workHttp.views.get(scope, workId);
-    await apiBackend.workHttp.review.editValues(scope, {
-      workId,
-      revision: beforeEdits.work.revision,
-      values: {
-        ...beforeEdits.facts.values,
-        debts: [obligation, { ...obligation, contractNumber: 'B-42' }],
-      },
-    });
-    expect(
-      (await set('debt-certificate', first.id, 'confirmed', current + 1))
-        .status,
-    ).toBe(409);
-    expect(
-      (await set('debt-certificate', first.id, 'confirmed', current)).status,
-    ).toBe(200);
-    expect(
-      (await set('bank-statement', first.id, 'rejected', current)).status,
-    ).toBe(200);
-    hasChecklistSuggestions = false;
-    await analyze(input);
-    await until(input, terminal);
-    const checklist = await read();
-    const debts = checklist.find(({ key }) => key === 'debt-certificate');
-    expect(debts?.status).toBe('confirmed');
-    expect(debts?.contracts).toMatchObject([
-      { contractNumber: 'A-42', status: 'confirmed', documentIds: [first.id] },
-      { contractNumber: 'B-42', status: 'missing', documentIds: [] },
-    ]);
-    expect(
-      debts?.sources.find(({ documentId }) => documentId === first.id),
-    ).toMatchObject({
-      status: 'confirmed',
-      quote,
-    });
-    expect(
-      debts?.sources.find(({ documentId }) => documentId === second.id),
-    ).toMatchObject({
-      status: 'found',
-      quote,
-    });
-    expect(
-      checklist.find(({ key }) => key === 'bank-statement')?.sources,
-    ).toMatchObject([{ documentId: second.id, status: 'review' }]);
-    expect(checklist.find(({ key }) => key === 'marriage')?.status).toBe(
-      'clarify',
-    );
-    await apiBackend.workHttp.intake.removeDocument(scope, {
-      workId,
-      documentId: brandDocumentId(first.id),
-    });
-    await until(
-      input,
-      (state) => !state.cleanupPending && state.documents.length === 1,
-    );
-    expect(
-      (await read()).find(({ key }) => key === 'debt-certificate')?.sources,
-    ).toMatchObject([{ documentId: second.id, status: 'found' }]);
-  } finally {
-    certificateUpload.release();
-    parseFixture = undefined;
-    extractFixture = undefined;
-    reconcileHook = undefined;
-  }
-});
-
 test('a bankruptcy statement can be formed, downloaded and the work confirmed without source files', async () => {
   const input = await create('bfl-bankruptcy-v12');
   const scope = memberScope(input.workspaceId);
@@ -588,9 +397,6 @@ test('a bankruptcy statement can be formed, downloaded and the work confirmed wi
   const { workId } = input;
   const empty = await views.get(scope, workId);
   expect(empty.documents).toEqual([]);
-  expect(empty.checklist.every(({ sources }) => sources.length === 0)).toBe(
-    true,
-  );
   expect(empty.availability.generate).toEqual({ available: true });
   await generation.startGeneration(scope, {
     workId,
@@ -626,7 +432,6 @@ test('one persisted package date reaches all four printed positions and previous
   const { views, review, generation } = apiBackend.workHttp;
   const initial = await views.get(scope, workId);
   expect(initial.facts.values.documentDate).toBeNull();
-  expect(initial.checklist.some(({ key }) => key === 'passport')).toBe(true);
   await review.editValues(scope, {
     workId,
     revision: initial.work.revision,
@@ -789,6 +594,7 @@ test('reprocesses an older PDF, traces its quote to the page and renders only th
       brandDocumentId(document.id),
       crypto.randomUUID(),
     );
+    await analyze(input);
     const view = await until(input, terminal);
     expect(view.documents[0]?.status).toBe('succeeded');
     expect(view.facts.values.personName).toBe(name);
@@ -838,10 +644,17 @@ async function upload(
     },
   );
 }
-const analyze = (input: { workspaceId: string; workId: string }) =>
+const analyze = (
+  input: { workspaceId: string; workId: string },
+  documentIds?: string[],
+) =>
   apiBackend.workHttp.intake.analyzeWork(
     memberScope(input.workspaceId, 'fixture'),
-    { workId: brandWorkId(input.workId), correlationId: crypto.randomUUID() },
+    {
+      workId: brandWorkId(input.workId),
+      correlationId: crypto.randomUUID(),
+      ...(documentIds && { documentIds }),
+    },
   );
 async function rejects(operation: Promise<unknown>, code: string) {
   let failure: unknown;
@@ -857,7 +670,7 @@ async function rejects(operation: Promise<unknown>, code: string) {
 test('each debt claim package scopes saved evidence, decisions and the generated DOCX', async () => {
   expect(
     (await apiBackend.workHttp.views.packages()).map(({ version }) => version),
-  ).toEqual(['bfl-bankruptcy-v15']);
+  ).toEqual(['bfl-bankruptcy-v15', 'bfl-bankruptcy-v16']);
   const bfl = await create('bfl-bankruptcy-v12');
   const bflView = await apiBackend.workHttp.views.get(
     memberScope(bfl.workspaceId),
@@ -918,6 +731,7 @@ test('each debt claim package scopes saved evidence, decisions and the generated
         await production.stop();
       }
       const documentId = brandDocumentId((await upload(input)).id);
+      await analyze(input);
       const analyzed = await until(input, terminal);
       expect(
         analyzed.runs.some(
@@ -1067,6 +881,63 @@ async function createChatActor(workspaceId: string) {
   return id;
 }
 
+test('pilot chat cannot record a major transaction answer, but the lawyer can', async () => {
+  const input = await create('bfl-bankruptcy-v16');
+  const { workspaceId, workId } = input;
+  const userId = await createChatActor(workspaceId);
+  const scope = memberScope(workspaceId, userId);
+  const { chat, review } = apiBackend.workHttp;
+  chatHook = async (turn) => {
+    expect(turn.manualFields).toEqual(['majorTransactionsAnswer']);
+    await turn.writeField(
+      { field: 'majorTransactionsAnswer', value: 'no' },
+      'synthetic-unsupported-answer',
+      turn.signal,
+    );
+    await turn.writeField(
+      { field: 'firstName', value: 'Синтетика' },
+      'synthetic-name',
+      turn.signal,
+    );
+    return {
+      answer: 'Проверены материалы.',
+      usage: { inputTokens: 7, outputTokens: 4 },
+    };
+  };
+  try {
+    const { runId } = await chat.send(scope, {
+      workId,
+      userText: 'Укажи имя Синтетика и проверь материалы.',
+      correlationId: crypto.randomUUID(),
+    });
+    const afterChat = await until(input, async () => {
+      const { items } = await chat.list(scope, {
+        workId,
+        page: 1,
+        pageSize: 15,
+      });
+      const turn = items.find(
+        (item) => item.kind === 'chat' && item.runId === runId,
+      );
+      return !!turn && !['queued', 'running'].includes(turn.status);
+    });
+    expect(afterChat.facts.values.majorTransactionsAnswer ?? null).toBeNull();
+    expect(afterChat.facts.values.firstName).toBe('Синтетика');
+    await review.editValues(scope, {
+      workId,
+      revision: afterChat.work.revision,
+      values: { ...afterChat.facts.values, majorTransactionsAnswer: 'no' },
+    });
+    expect(
+      (await apiBackend.workHttp.views.get(scope, workId)).facts.values
+        .majorTransactionsAnswer,
+    ).toBe('no');
+  } finally {
+    chatHook = undefined;
+    await db.user.delete({ where: { id: userId } });
+  }
+});
+
 test('chat shares the work session, waits for the current turn and retains read-only replies', async () => {
   const input = await create();
   const userId = await createChatActor(input.workspaceId);
@@ -1098,6 +969,7 @@ test('chat shares the work session, waits for the current turn and retains read-
       },
     ];
     source = await upload(input, 'chat source');
+    await analyze(input);
     await until(input, terminal);
   } finally {
     imageFixture = [];
@@ -1313,6 +1185,7 @@ test('chat shares the work session, waits for the current turn and retains read-
       parse: { status: 'accepted', answer: firstAnswer },
     });
     expect(describeCount).toBe(priorVisionCalls);
+    await analyze(input);
     await until(input, (view) => terminal(view) && view.runs.length === 2);
     const followUp = await send(followUpQuestion);
     const reopened = await waitForChat((timeline) =>
@@ -1342,187 +1215,6 @@ test('chat shares the work session, waits for the current turn and retains read-
     chatHook = undefined;
     await chatModel.stop();
     await rm(traceDirectory, { recursive: true, force: true });
-    await db.user.delete({ where: { id: userId } });
-  }
-});
-
-test('chat links and unlinks a checklist source, records both changes, and rejects an unavailable source', async () => {
-  const input = await create('bfl-bankruptcy-v12');
-  const { workspaceId, workId } = input;
-  const userId = await createChatActor(workspaceId);
-  const app = fixtureApp(workspaceId, userId);
-  const workUrl = `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}`;
-  const request = (path: string, userText?: string) =>
-    app.handle(
-      new Request(workUrl + path, {
-        method: userText ? 'POST' : 'GET',
-        headers: {
-          origin: apiBackend.workHttp.origin,
-          'content-type': 'application/json',
-          'idempotency-key': crypto.randomUUID(),
-        },
-        body: userText ? JSON.stringify({ userText }) : null,
-      }),
-    );
-  const source = await upload(input, 'checklist chat source');
-  const initial = await until(input, terminal);
-  const file = initial.documents.find(({ id }) => id === source.id);
-  if (!file) throw new Error('CHECKLIST_SOURCE_NOT_FOUND');
-  const unavailable = crypto.randomUUID();
-  const requirementKey = 'debt-certificate';
-  const requirement = initial.checklist.find(
-    ({ key }) => key === requirementKey,
-  );
-  if (!requirement) throw new Error('CHECKLIST_REQUIREMENT_NOT_FOUND');
-  const read = async () => {
-    const response = await request('');
-    expect(response.status).toBe(200);
-    return workResponseSchema.parse(await response.json());
-  };
-  const chatModel = createDocumentAgents({
-    pool: actualPool,
-    fetch: Object.assign(
-      async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
-        const body = (await new Request(url, init).json()) as {
-          messages: { role: string; content?: string }[];
-          tools?: { function: { name: string } }[];
-        };
-        expect(body.tools?.map(({ function: fn }) => fn.name)).toContain(
-          'setChecklistLink',
-        );
-        const lastUser = [...body.messages]
-          .reverse()
-          .find(({ role }) => role === 'user');
-        const content = z
-          .object({ message: z.string(), context: z.unknown() })
-          .parse(JSON.parse(lastUser?.content ?? '{}'));
-        expect(JSON.stringify(content.context)).toContain(requirementKey);
-        const hasResult = body.messages.at(-1)?.role === 'tool';
-        const args = {
-          requirementKey:
-            content.message === 'Неизвестный пункт'
-              ? 'unknown'
-              : requirementKey,
-          documentId:
-            content.message === 'Другой файл' ? unavailable : source.id,
-          decision:
-            content.message === 'Сними отметку' ? 'rejected' : 'confirmed',
-        };
-        return Response.json({
-          id: 'fixture-checklist-edit',
-          object: 'chat.completion',
-          created: 1,
-          model: 'fixture',
-          choices: [
-            {
-              index: 0,
-              finish_reason: hasResult ? 'stop' : 'tool_calls',
-              message: hasResult
-                ? { role: 'assistant', content: 'Обработано.' }
-                : {
-                    role: 'assistant',
-                    content: null,
-                    tool_calls: [
-                      {
-                        id: 'checklist-edit',
-                        type: 'function',
-                        function: {
-                          name: 'setChecklistLink',
-                          arguments: JSON.stringify(args),
-                        },
-                      },
-                    ],
-                  },
-            },
-          ],
-        });
-      },
-      { preconnect: fetch.preconnect },
-    ),
-  });
-  chatHook = (turn) => chatModel.chat(turn);
-  try {
-    const send = async (userText: string, status: string) => {
-      const response = await request('/messages', userText);
-      expect(response.status).toBe(202);
-      const { runId } = z
-        .object({ runId: z.uuid() })
-        .parse(await response.json());
-      let turnStatus: string | undefined;
-      for (let poll = 0; poll < 300; poll++) {
-        const timeline = await request('/messages?pageSize=15');
-        expect(timeline.status).toBe(200);
-        const { items } = z
-          .object({
-            items: z.array(z.object({ runId: z.uuid(), status: z.string() })),
-          })
-          .parse(await timeline.json());
-        turnStatus = items.find((item) => item.runId === runId)?.status;
-        if (turnStatus && !['queued', 'running'].includes(turnStatus)) break;
-        await Bun.sleep(50);
-      }
-      expect(turnStatus).toBe(status);
-      const history = await request(
-        '/runs/' + runId + '/agent-history?pageSize=10',
-      );
-      expect(history.status).toBe(200);
-      const { items } = getWorkAgentHistory.response.schema.parse(
-        await history.json(),
-      );
-      return items.filter(({ kind }) => kind === 'tool');
-    };
-    const links = async () =>
-      (await read()).checklist?.find(({ key }) => key === requirementKey)
-        ?.sources;
-    expect(await links()).toEqual([]);
-    const confirmed = await send('Поставь отметку', 'succeeded');
-    expect(confirmed).toHaveLength(1);
-    expect(confirmed[0]).toMatchObject({
-      checklistChange: {
-        requirementKey,
-        requirementLabel: requirement.label,
-        documentId: source.id,
-        filename: file.filename,
-        before: null,
-        after: 'confirmed',
-      },
-    });
-    expect(await links()).toMatchObject([
-      { documentId: source.id, status: 'confirmed' },
-    ]);
-    await send('Поставь отметку повторно', 'succeeded');
-    expect(await links()).toMatchObject([
-      { documentId: source.id, status: 'confirmed' },
-    ]);
-    const rejected = await send('Сними отметку', 'succeeded');
-    expect(rejected).toHaveLength(1);
-    expect(rejected[0]).toMatchObject({
-      checklistChange: {
-        requirementKey,
-        documentId: source.id,
-        filename: file.filename,
-        before: 'confirmed',
-        after: 'rejected',
-      },
-    });
-    expect(await links()).toEqual([]);
-    expect((await read()).documents.some(({ id }) => id === source.id)).toBe(
-      true,
-    );
-    expect(await send('Другой файл', 'failed')).toMatchObject([
-      { status: 'failed', errorCode: 'NOT_FOUND', checklistChange: null },
-    ]);
-    expect(await send('Неизвестный пункт', 'failed')).toMatchObject([
-      {
-        status: 'failed',
-        errorCode: 'INVALID_WORK_INPUT',
-        checklistChange: null,
-      },
-    ]);
-    expect(await links()).toEqual([]);
-  } finally {
-    chatHook = undefined;
-    await chatModel.stop();
     await db.user.delete({ where: { id: userId } });
   }
 });
@@ -1644,6 +1336,7 @@ test('chat tool edits one field, records its history, and restores through the w
   chatHook = (turn) => chatModel.chat(turn);
   try {
     const source = await upload(input);
+    await analyze(input);
     const analyzed = await until(input, terminal);
     expect(analyzed.facts.values.personName).toBe('Анна');
     const extractionCalls = extractionCount;
@@ -1847,108 +1540,6 @@ test('chat tool edits one field, records its history, and restores through the w
   }
 });
 
-test('chat recovery cannot acknowledge a checklist confirmation superseded by a manual rejection', async () => {
-  const input = await create('bfl-bankruptcy-v12');
-  const { workspaceId, workId } = input;
-  const userId = await createChatActor(workspaceId);
-  const scope = memberScope(workspaceId, userId);
-  const { chat, review, views } = apiBackend.workHttp;
-  const source = await upload(input, 'recovered checklist source');
-  const view = await until(input, terminal);
-  const ocrRevision = view.documents.find(
-    ({ id }) => id === source.id,
-  )?.processingRevision;
-  if (!ocrRevision) throw new Error('CHECKLIST_SOURCE_NOT_RECOGNISED');
-  const args = {
-    requirementKey: 'passport',
-    documentId: source.id,
-    decision: 'confirmed',
-  } as const;
-  const beforeRestart = pauseStep();
-  let replay: unknown;
-  let recovered: unknown;
-  let deliveries = 0;
-  chatHook = async (turn) => {
-    if (!turn.checklist) throw new Error('EXPECTED_CHECKLIST_TOOL');
-    deliveries++;
-    if (deliveries === 1) {
-      expect(
-        await turn.checklist.write(args, 'first-confirm', turn.signal),
-      ).toMatchObject({ after: 'confirmed' });
-      await beforeRestart.wait();
-    } else {
-      recovered = turn.checklist.applied;
-      replay = await turn.checklist.write(
-        args,
-        'replayed-confirm',
-        turn.signal,
-      );
-    }
-    return {
-      answer: 'Готово.',
-      usage: { inputTokens: null, outputTokens: null },
-    };
-  };
-  try {
-    if (!worker) throw new Error('EXPECTED_RUNNING_WORKER');
-    const { runId } = await chat.send(scope, {
-      workId,
-      userText: 'Подтверди паспорт.',
-      correlationId: crypto.randomUUID(),
-    });
-    await beforeRestart.entered();
-    await review.editChecklistLink(scope, {
-      ...args,
-      workId,
-      documentId: brandDocumentId(source.id),
-      ocrRevision,
-      decision: 'rejected',
-    });
-    const draining = worker.stop();
-    await db.run.update({
-      where: { id: runId },
-      data: { leaseUntil: new Date(0) },
-    });
-    beforeRestart.release();
-    await draining;
-    await workerBackend.jobs.reconcile();
-    worker = await startJobWorker(workerBackend.jobs, {
-      prefix: workerPrefix + '-checklist-restarted',
-    });
-
-    const deadline = Date.now() + 15_000;
-    for (;;) {
-      const { items } = await chat.list(scope, {
-        workId,
-        page: 1,
-        pageSize: 15,
-      });
-      const entry = items.find((item) => item.runId === runId);
-      if (entry && !['queued', 'running'].includes(entry.status)) {
-        expect(entry).toMatchObject({
-          status: 'partial',
-          errorCode: 'REVISION_CONFLICT',
-          answer: null,
-        });
-        break;
-      }
-      if (Date.now() >= deadline) throw new Error('CHAT_RECOVERY_TIMEOUT');
-      await Bun.sleep(50);
-    }
-    expect(deliveries).toBe(2);
-    expect(recovered).toEqual([]);
-    expect(replay).toEqual({ errorCode: 'REVISION_CONFLICT' });
-    const after = await views.get(scope, workId);
-    expect(
-      after.checklist.find(({ key }) => key === 'passport')?.sources,
-    ).toEqual([]);
-  } finally {
-    beforeRestart.release();
-    chatHook = undefined;
-    await db.user.delete({ where: { id: userId } });
-  }
-}, 30_000);
-
 test('recovery of a chat turn does not reapply a field value superseded before restart', async () => {
   const { workspaceId, workId } = await create();
   const userId = await createChatActor(workspaceId);
@@ -2087,6 +1678,7 @@ afterAll(async () => {
 test('persistent pipeline extracts facts, caches successful files, generates saved DOCX and denies foreign scope', async () => {
   const input = await create();
   const doc = await upload(input);
+  await analyze(input);
   const view = await until(input, terminal);
   expect(view.runs[0]?.status).toBe('succeeded');
   expect(view.facts.values.personName).toBe('Анна');
@@ -2207,7 +1799,6 @@ test('a shared source pins the latest ready OCR in each work and survives unlink
   const foreign = await create();
   const scope = memberScope(input.workspaceId);
   const foreignDoc = await upload(foreign);
-  await until(foreign, (view) => view.documents[0]?.status === 'succeeded');
   await until(foreign, (view) => view.documents[0]?.status === 'succeeded');
   const intake = apiBackend.workHttp.intake;
   const documents = apiBackend.documentHttp.documents;
@@ -2333,6 +1924,7 @@ test('a shared source pins the latest ready OCR in each work and survives unlink
     ).toEqual(image);
   }
   try {
+    await analyze(target);
     expect((await until(target, terminal)).runs[0]?.status).toBe('succeeded');
     expect(analyzedText).toBe('Имя: Анна. Номер: 42.');
   } finally {
@@ -2398,6 +1990,7 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
       title: 'Другая работа с тем же файлом',
       documentIds: [documentId],
     });
+    await analyze(input);
     const analyzed = await until(input, terminal);
     expect(analyzed.facts.values).toMatchObject({
       personName: 'Анна',
@@ -2564,6 +2157,7 @@ test('global source deletion confirms live links, refuses running works, and kee
     'FORBIDDEN',
   );
   try {
+    await analyze(input);
     await pause.entered();
     expect(
       (await catalog.queries.deletionImpact(scope, documentId)).works.find(
@@ -2579,6 +2173,7 @@ test('global source deletion confirms live links, refuses running works, and kee
     waitForExtraction = undefined;
   }
   const analyzed = await until(input, terminal);
+  await analyze({ ...input, workId: other });
   await until({ ...input, workId: other }, terminal);
   await review.confirmFacts(scope, {
     workId: input.workId,
@@ -2807,6 +2402,7 @@ test('a package generates three individually scoped DOCX files from one snapshot
   );
   const input = { workspaceId: legacy.workspaceId, workId: createdId };
   const doc = await upload(input);
+  await analyze(input);
   const uploaded = await until(input, terminal);
   await apiBackend.workHttp.review.editValues(memberScope(input.workspaceId), {
     workId: brandWorkId(input.workId),
@@ -2918,6 +2514,7 @@ test('manual edits during model execution survive acceptance of the result', asy
   };
   try {
     await upload(input);
+    await analyze(input);
     await entered;
     const view = await apiBackend.workHttp.views.get(
       memberScope(input.workspaceId),
@@ -2946,6 +2543,7 @@ test('provider failure is persisted and a user retry can recover without losing 
   failExtraction = true;
   try {
     await upload(input);
+    await analyze(input);
     const view = await until(input, terminal);
     expect(view.runs[0]?.status).toBe('failed');
     expect(
@@ -2958,7 +2556,7 @@ test('provider failure is persisted and a user retry can recover without losing 
   expect((await until(input, terminal)).facts.values.personName).toBe('Анна');
 });
 
-test('a mixed upload group analyzes readable files and a successful OCR retry joins a later group', async () => {
+test('a selected batch reports failed OCR and recognizes a retried source only in the next explicit analysis', async () => {
   const input = await create();
   const scope = memberScope(input.workspaceId);
   const heldOcr = pauseStep();
@@ -2997,9 +2595,7 @@ test('a mixed upload group analyzes readable files and a successful OCR retry jo
           (item) => item.id === second.id && item.status === 'failed',
         ),
     );
-    await until(input, (view) =>
-      view.runs.some(({ status }) => status === 'running'),
-    );
+    await analyze(input, [first.id, second.id]);
     await heldAgent.entered();
     const third = await upload(input, 'next');
     const waiting = await until(input, (view) =>
@@ -3007,12 +2603,13 @@ test('a mixed upload group analyzes readable files and a successful OCR retry jo
         (item) => item.id === third.id && item.status === 'succeeded',
       ),
     );
-    expect(waiting.pendingUploadCount).toBe(1);
     expect(waiting.runs).toMatchObject([
       { kind: 'analysis', status: 'running' },
     ]);
     expect(requests.map(({ ids }) => ids)).toEqual([[first.id]]);
     heldAgent.release();
+    await until(input, (view) => terminal(view));
+    await analyze(input, [first.id, third.id]);
     await until(input, (view) => view.runs.length === 2 && terminal(view));
     fail = false;
     await apiBackend.documentHttp.documents.commands.retry(
@@ -3020,6 +2617,7 @@ test('a mixed upload group analyzes readable files and a successful OCR retry jo
       brandDocumentId(second.id),
       crypto.randomUUID(),
     );
+    await analyze(input);
     const completed = await until(
       input,
       (view) => view.runs.length === 3 && terminal(view),
@@ -3027,7 +2625,7 @@ test('a mixed upload group analyzes readable files and a successful OCR retry jo
     expect(completed.runs.map(({ status }) => status)).toEqual([
       'succeeded',
       'succeeded',
-      'succeeded',
+      'partial',
     ]);
     const sessionId = completed.session?.id;
     if (!sessionId) throw new Error('EXPECTED_WORK_SESSION');
@@ -3084,6 +2682,7 @@ test('a failed source can be removed after the readable file was analyzed', asyn
           ({ id, status }) => id === bad.id && status === 'failed',
         ),
     );
+    await analyze(input, [good.id]);
     const analyzed = await until(input, terminal);
     expect(analyzed.facts.values.personName).toBe('Анна');
     await apiBackend.workHttp.intake.removeDocument(
@@ -3125,6 +2724,7 @@ test('an all-failed upload group dispatches without repeating a previous analysi
   };
   try {
     const first = await upload(input, 'first');
+    await analyze(input, [first.id]);
     await extraction.entered();
     const second = await upload(input, 'unreadable');
     await until(input, (view) =>
@@ -3141,7 +2741,7 @@ test('an all-failed upload group dispatches without repeating a previous analysi
     expect(failed.runs).toHaveLength(1);
     expect(failed.availability.analyze).toEqual({ available: true });
     failExtraction = false;
-    await analyze(input);
+    await analyze(input, [first.id]);
     const recovered = await until(
       input,
       (view) => view.runs.length === 2 && view.runs[0]?.status === 'succeeded',
@@ -3236,10 +2836,10 @@ test('a legacy unread source without an OCR run closes its group before another 
     where: { ...input, kind: 'work.analysis' },
     select: { documentIds: true },
   });
-  expect(runs.map(({ documentIds }) => documentIds)).toEqual([[next.id]]);
+  expect(runs).toEqual([]);
 }, 15000);
 
-test('a dispatched upload analysis is redelivered with the same run after the queue is lost', async () => {
+test('a dispatched explicit analysis is redelivered with the same run after the queue is lost', async () => {
   const input = await create();
   if (!worker) throw new Error('EXPECTED_RUNNING_WORKER');
   await worker.stop();
@@ -3248,6 +2848,7 @@ test('a dispatched upload analysis is redelivered with the same run after the qu
     queues: 'ocr,maintenance',
   });
   const source = await upload(input, 'before-restart');
+  await analyze(input, [source.id]);
   const enqueued = await until(input, async (view) => {
     const run = view.runs[0];
     if (!run || run.status !== 'queued') return false;
@@ -3285,6 +2886,7 @@ test('a failed file does not stop another file; retry reuses the successful extr
     await ocr.entered();
     await upload(input);
     failDocument = first.id;
+    await analyze(input);
     ocr.release();
     const state = await until(input, terminal);
     expect(state.runs[0]?.status).toBe('partial');
@@ -3321,6 +2923,7 @@ test('deletion during model execution hides derivatives immediately and fences t
   };
   try {
     const doc = await upload(input);
+    await analyze(input);
     await started;
     await apiBackend.workHttp.intake.removeDocument(
       memberScope(input.workspaceId),
@@ -3363,6 +2966,7 @@ test('confirmation survives added sources and repeated analysis; only the new fi
   const input = await create();
   const resource = `${input.workspaceId}:${input.workId}`;
   const first = await upload(input);
+  await analyze(input);
   const initial = await until(input, terminal);
   expect(extractionDocuments.get(resource)).toEqual([first.id]);
   await apiBackend.workHttp.review.confirmFacts(
@@ -3375,6 +2979,7 @@ test('confirmation survives added sources and repeated analysis; only the new fi
   extractedName = 'Ирина';
   try {
     const second = await upload(input);
+    await analyze(input);
     const changed = await until(input, terminal);
     expect(changed.facts.values.personName).toBe('Анна');
     expect(changed.work.confirmedRevision).toBeNull();
@@ -3387,7 +2992,7 @@ test('confirmation survives added sources and repeated analysis; only the new fi
   }
 });
 
-test('new automatic groups retain prior facts and allow a DOCX with an open discrepancy', async () => {
+test('explicit analysis of new attachments retains prior facts and allows a DOCX with an open discrepancy', async () => {
   const input = await create();
   const scope = memberScope(input.workspaceId);
   const workId = brandWorkId(input.workId);
@@ -3416,6 +3021,7 @@ test('new automatic groups retain prior facts and allow a DOCX with an open disc
   };
   try {
     const first = await upload(input);
+    await analyze(input);
     const initial = await until(input, terminal);
     await apiBackend.workHttp.review.editValues(scope, {
       workId,
@@ -3423,6 +3029,7 @@ test('new automatic groups retain prior facts and allow a DOCX with an open disc
       values: { ...initial.facts.values, observations: 'Ручная заметка' },
     });
     const second = await upload(input);
+    await analyze(input);
     const extended = await until(input, terminal);
     expect(extended.session?.id).toBe(initial.session?.id);
     expect(extended.facts.values.documentNumber).toBe('42');
@@ -3433,6 +3040,7 @@ test('new automatic groups retain prior facts and allow a DOCX with an open disc
         .sort(),
     ).toEqual([first.id, second.id].sort());
     const third = await upload(input);
+    await analyze(input);
     const conflict = await until(input, terminal);
     expect(conflict.session?.id).toBe(initial.session?.id);
     expect(conflict.session?.revision).toBe(3);
@@ -3566,30 +3174,7 @@ test('numbered search filters the whole workspace and counts only matching revis
 });
 
 function fixtureApp(workspaceId: string, userId = 'fixture') {
-  const { workHttp, documentHttp } = apiBackend;
-  const access = {
-    ...workHttp.access,
-    session: () =>
-      Promise.resolve({
-        user: {
-          id: userId,
-          name: 'Fixture',
-          email: 'fixture@example.test',
-        },
-        memberships: [
-          {
-            workspace: { id: workspaceId, name: 'Workspace' },
-            rights: [...rightCatalog],
-          },
-        ],
-      }),
-  };
-  return createApp({
-    environment: 'test',
-    logger,
-    workHttp: { ...workHttp, access },
-    documentHttp: { ...documentHttp, access },
-  });
+  return fixtureWorkApp(apiBackend, logger, workspaceId, userId);
 }
 
 test.each(['work document', 'standalone recognition'])(
@@ -3694,6 +3279,7 @@ test('owner deletion fences a running writer, purges the work, and retains its s
     correlationId: crypto.randomUUID(),
     requestKey: crypto.randomUUID(),
   });
+  await analyze(input);
   const analyzed = await until(input, terminal);
   expect(analyzed.facts.values.personName).toBe('Анна');
   const responses = apiBackend.workHttp.idempotency;
@@ -3767,10 +3353,15 @@ test('owner deletion fences a running writer, purges the work, and retains its s
     generationKey = (await db.workArtifact.findFirstOrThrow({ where: ref }))
       .key;
     await rejects(
-      deletion.request(
-        memberScope(input.workspaceId, 'member', ['works.read', 'works.edit']),
-        input.workId,
-        crypto.randomUUID(),
+      Promise.resolve().then(() =>
+        deletion.request(
+          memberScope(input.workspaceId, 'member', [
+            'works.read',
+            'works.edit',
+          ]),
+          input.workId,
+          crypto.randomUUID(),
+        ),
       ),
       'FORBIDDEN',
     );
@@ -3898,10 +3489,76 @@ const fixtureImage = Uint8Array.fromBase64(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=',
 );
 
-test('standalone images use cloud recognition once and work analysis reuses the saved text', async () => {
+test('one explicit command waits for the selected batch and excludes later uploads', async () => {
+  const input = await create();
+  const scope = memberScope(input.workspaceId);
+  const app = fixtureApp(input.workspaceId);
+  const url = `http://localhost/api/v1/workspaces/${input.workspaceId}/works/${input.workId}/analyze`;
+  const resource = `${input.workspaceId}:${input.workId}`;
+  const first = await upload(input, 'first');
+  const secondOcr = pauseStep();
+  try {
+    await until(input, (view) =>
+      view.documents.some(
+        ({ id, status }) => id === first.id && status === 'succeeded',
+      ),
+    );
+    pauseOcr = secondOcr.wait;
+    const second = await upload(input, 'second');
+    await secondOcr.entered();
+    const send = (documentIds: string[], key = crypto.randomUUID()) =>
+      app.handle(
+        new Request(url, {
+          method: 'POST',
+          headers: {
+            origin: apiBackend.workHttp.origin,
+            'content-type': 'application/json',
+            'idempotency-key': key,
+          },
+          body: JSON.stringify({ documentIds }),
+        }),
+      );
+    expect((await send([crypto.randomUUID()])).status).toBe(400);
+    const key = crypto.randomUUID();
+    const response = await send([first.id, second.id], key);
+    expect(response.status).toBe(202);
+    expect(await (await send([first.id, second.id], key)).json()).toEqual(
+      await response.json(),
+    );
+    const later = await upload(input, 'later');
+    const waiting = await apiBackend.workHttp.views.get(
+      scope,
+      brandWorkId(input.workId),
+    );
+    expect(waiting.runs).toMatchObject([{ status: 'queued' }]);
+    expect(extractionDocuments.get(resource)).toBeUndefined();
+    secondOcr.release();
+    const completed = await until(input, terminal);
+    expect(completed.runs).toMatchObject([{ status: 'succeeded' }]);
+    expect(
+      completed.documents.some(
+        ({ id, status }) => id === later.id && status === 'succeeded',
+      ),
+    ).toBe(true);
+    expect(extractionDocuments.get(resource)).toEqual([first.id, second.id]);
+    await analyze(input);
+    await until(input, (view) => terminal(view) && view.runs.length === 2);
+    expect(extractionDocuments.get(resource)).toEqual([
+      first.id,
+      second.id,
+      later.id,
+    ]);
+  } finally {
+    secondOcr.release();
+    pauseOcr = undefined;
+  }
+});
+
+test('upload and OCR retry keep a photo local with a model connection configured', async () => {
   const input = await create();
   const scope = memberScope(input.workspaceId, 'fixture');
   const before = describeCount;
+  const beforeExtraction = extractionCount;
   const image = {
     path: 'images/anyko-source-000.jpg',
     contentType: 'image/jpeg',
@@ -3931,12 +3588,28 @@ test('standalone images use cloud recognition once and work analysis reuses the 
       scope,
       brandDocumentId(document.id),
     );
-    expect(result.markdown).toBe('Заявитель: Анна\nКонтроль: 42');
-    expect(modes).toEqual(['visual-inputs']);
-    expect(describeCount - before).toBe(1);
-
-    expect((await until(input, terminal)).runs[0]?.status).toBe('succeeded');
-    expect(describeCount - before).toBe(1);
+    expect(result.markdown).toBe('Локальный результат');
+    await apiBackend.documentHttp.documents.commands.retry(
+      scope,
+      brandDocumentId(document.id),
+      crypto.randomUUID(),
+    );
+    await until(input, async (view) => {
+      const state = await apiBackend.documentHttp.documents.queries.get(
+        scope,
+        brandDocumentId(document.id),
+      );
+      return (
+        state.processingRevision === 2 &&
+        state.status === 'succeeded' &&
+        view.pendingUploadCount === 0
+      );
+    });
+    const view = await until(input, (item) => item.pendingUploadCount === 0);
+    expect(view.runs).toEqual([]);
+    expect(modes).toEqual([undefined, undefined]);
+    expect(describeCount).toBe(before);
+    expect(extractionCount).toBe(beforeExtraction);
   } finally {
     parseFixture = undefined;
   }
@@ -4068,6 +3741,7 @@ test('rotating the workspace connection during analysis preserves the recorded r
   const visual = holdFirstVisual();
   try {
     await upload(input);
+    await analyze(input);
     await visual.started();
     await runtime.saveSettings(input.workspaceId, rotatedConnection());
     visual.release();
@@ -4090,6 +3764,7 @@ test('revoking the recorded revision stops analysis before another model call ev
   const before = extractionCount;
   try {
     await upload(input);
+    await analyze(input);
     await visual.started();
     await apiBackend.workHttp.settings.revoke(scopes);
     await apiBackend.workHttp.settings.revoke(scopes);
@@ -4221,6 +3896,7 @@ test('rotation followed by revocation stops a run pinned to the old revision bef
   const before = extractionCount;
   try {
     await upload(input);
+    await analyze(input);
     await visual.started();
     await runtime.saveSettings(input.workspaceId, rotatedConnection());
     await apiBackend.workHttp.settings.revoke(scope);
@@ -4282,6 +3958,7 @@ test.each([1, 2])(
       });
     try {
       await upload(input);
+      await analyze(input);
       const result = await until(input, terminal);
       const run = result.runs[0];
       expect(run?.status).toBe('succeeded');
@@ -4319,6 +3996,7 @@ test('deletion during the first visual prevents a second provider request', asyn
   const before = describeCount;
   try {
     const doc = await upload(input);
+    await analyze(input);
     await started;
     await apiBackend.workHttp.intake.removeDocument(
       memberScope(input.workspaceId),
@@ -4549,6 +4227,7 @@ test('Mastra sends the extraction text directly, keeps reconciliation tools, and
       });
     const doc = await upload(input);
     documentId = doc.id;
+    await analyze(input);
     const state = await until(input, terminal);
     expect(state.runs[0]?.status).toBe('succeeded');
     expect(state.facts.values.personName).toBe('Анна');
@@ -4734,6 +4413,7 @@ test('changed extraction declarations invalidate only extraction, and unversione
   };
   try {
     const source = await upload(input);
+    await analyze(input);
     const first = await until(input, terminal);
     const run = first.runs[0];
     expect(run?.status).toBe('succeeded');
@@ -4805,6 +4485,7 @@ test('logical session survives reopening, extends context with a new source, and
   const input = await create();
   const resource = `${input.workspaceId}:${input.workId}`;
   const first = await upload(input);
+  await analyze(input);
   const initial = await until(input, terminal);
   const sessionId = initial.session?.id;
   if (!sessionId) throw Error('Expected saved session');
@@ -4853,6 +4534,7 @@ test('logical session survives reopening, extends context with a new source, and
     };
   };
   try {
+    await analyze(input);
     const next = await until(input, terminal);
     expect(next.session?.id).toBe(sessionId);
     expect(next.session?.revision).toBe(2);
@@ -4873,10 +4555,12 @@ test('logical session survives reopening, extends context with a new source, and
 test('failed context continuation preserves previous facts and marks its old summary stale', async () => {
   const input = await create();
   await upload(input);
+  await analyze(input);
   const before = await until(input, terminal);
   reconcileHook = () => Promise.reject(new LlmError('LLM_UNAVAILABLE'));
   try {
     await upload(input);
+    await analyze(input);
     const next = await until(input, terminal);
     expect(next.runs[0]?.status).toBe('partial');
     expect(next.facts.values.personName).toBe('Анна');
@@ -4940,6 +4624,7 @@ test('invalid reconciliation preserves direct passport facts and a rerun keeps l
   try {
     const passport = await upload(input, 'passport-preserved');
     await upload(input, 'letter-preserved');
+    await analyze(input);
     const first = await until(
       input,
       (view) => terminal(view) && view.documents.length === 2,
@@ -5008,6 +4693,147 @@ test('invalid reconciliation preserves direct passport facts and a rerun keeps l
     reconcileHook = undefined;
   }
 });
+
+test.each([
+  'ready',
+  'late attachment',
+  'missing frame',
+  'missing OCR text',
+] as const)(
+  'an explicit analysis uses only admitted certificate text (%s)',
+  async (scenario) => {
+    const input = await create('bfl-bankruptcy-v12');
+    const name = 'АО Синтетический Банк';
+    const certificate = (date: string, balance: string) =>
+      `${name}\nКредитный договор № A-42 от 03.01.2025\nПо состоянию на ${date}\nОбщая задолженность по договору № A-42: ${balance} руб.`;
+    const older = certificate('09.11.2026', '720,50');
+    const newer = certificate('22.11.2026', '800,00');
+    const extracted: string[] = [];
+    const reconciledSources: string[][] = [];
+    const analysis = pauseStep();
+    const gate = 'Отдельный исходник для управляемой паузы.';
+    const framePath = 'images/balance-fixture.png';
+    let firstAnalysis = true;
+    parseFixture = (bytes) => {
+      const markdown = new TextDecoder()
+        .decode(bytes)
+        .slice('%PDF-1.7\n '.length);
+      return Promise.resolve({
+        markdown,
+        processorVersion: 'fixture',
+        ...(scenario === 'missing frame' &&
+          markdown === newer && {
+            images: [
+              {
+                path: framePath,
+                bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+                contentType: 'image/png',
+              },
+            ],
+          }),
+      });
+    };
+    extractFixture = async ({ document }) => {
+      extracted.push(document.id);
+      if (document.text.trim() === gate) await analysis.wait();
+      return {
+        candidates: firstAnalysis
+          ? [
+              {
+                field: 'debts',
+                value: [
+                  {
+                    name,
+                    contractNumber: 'A-42',
+                    contractDate: '03.01.2025',
+                    amountDate: '09.11.2026',
+                    amount: '720.50',
+                    debtStatus: 'Действует',
+                    type: 'Кредит',
+                  },
+                ],
+                evidence: [
+                  { documentId: document.id, imagePath: null, quote: older },
+                ],
+              },
+            ]
+          : [],
+        usage: { inputTokens: 1, outputTokens: 1 },
+      };
+    };
+    reconcileHook = ({ documents }) => {
+      reconciledSources.push(documents.map(({ id }) => id));
+      return Promise.resolve({
+        candidates: [],
+        summary: 'Проверен выбранный источник.',
+        usage: { inputTokens: 1, outputTokens: 1 },
+      });
+    };
+    try {
+      const oldSource = await upload(input, older);
+      await analyze(input, [oldSource.id]);
+      const initial = await until(input, terminal);
+      expect(initial.facts.values.debts).toMatchObject([{ amount: '720.50' }]);
+
+      const addNewer = async () => {
+        const source = await upload(input, newer);
+        await until(input, (view) =>
+          view.documents.some(
+            ({ id, status }) => id === source.id && status === 'succeeded',
+          ),
+        );
+        return source;
+      };
+      firstAnalysis = false;
+      let newSource: Awaited<ReturnType<typeof upload>>;
+      if (scenario === 'late attachment') {
+        const gateSource = await upload(input, gate);
+        await analyze(input, [oldSource.id, gateSource.id]);
+        await analysis.entered();
+        newSource = await addNewer();
+        analysis.release();
+      } else {
+        const previousFiles = new Set(files.keys());
+        newSource = await addNewer();
+        if (scenario === 'missing frame' || scenario === 'missing OCR text') {
+          const path = scenario === 'missing frame' ? framePath : 'result.json';
+          const key = [...files.keys()].find(
+            (key) =>
+              !previousFiles.has(key) &&
+              key.startsWith(`results/${input.workspaceId}/`) &&
+              key.endsWith(`/${path}`),
+          );
+          if (!key || !files.delete(key))
+            throw new Error('EXPECTED_OCR_ARTIFACT');
+        }
+        await analyze(input, [oldSource.id]);
+      }
+      const updated = await until(
+        input,
+        (view) => terminal(view) && view.runs.length > initial.runs.length,
+      );
+      expect(updated.runs[0]?.status).toBe('succeeded');
+      if (scenario === 'late attachment' || scenario === 'missing OCR text') {
+        expect(updated.facts.values.debts).toMatchObject([
+          { amount: '720.50' },
+        ]);
+        expect(updated.discrepancyFields).not.toContain('debts');
+      } else {
+        expect(updated.facts.values.debts).toBeNull();
+        expect(updated.discrepancyFields).toContain('debts');
+      }
+      expect(extracted).toContain(oldSource.id);
+      expect(extracted).not.toContain(newSource.id);
+      expect(reconciledSources.flat()).not.toContain(newSource.id);
+    } finally {
+      analysis.release();
+      parseFixture = undefined;
+      extractFixture = undefined;
+      reconcileHook = undefined;
+    }
+  },
+  30_000,
+);
 
 test('statement and creditor list keep a newer documented balance after reconciliation fails', async () => {
   const input = await create('bfl-bankruptcy-v12');
@@ -5082,6 +4908,7 @@ test('statement and creditor list keep a newer documented balance after reconcil
   reconcileHook = () => Promise.reject(new LlmError('LLM_INVALID_RESPONSE'));
   try {
     for (const row of certificates) await upload(input, text(row));
+    await analyze(input);
     parsing.release();
     const draft = await until(
       input,
@@ -5196,6 +5023,7 @@ test('manual edit during contextual reasoning retries from fresh facts and fence
   };
   try {
     await upload(input);
+    await analyze(input);
     const state = await until(input, terminal);
     expect(calls).toBe(2);
     expect(state.facts.values.personName).toBe('Ручное имя');
@@ -5231,6 +5059,7 @@ test('deleting during contextual reasoning removes its session, turns, and all r
   };
   try {
     const doc = await upload(input);
+    await analyze(input);
     await started;
     await apiBackend.workHttp.intake.removeDocument(
       memberScope(input.workspaceId),
@@ -5325,7 +5154,11 @@ test.each(
     const { workspaceId, workId } = await create();
     const document =
       state !== 'empty' && (await upload({ workspaceId, workId }));
-    if (state === 'ready') await until({ workspaceId, workId }, terminal);
+    if (state === 'ready')
+      await until(
+        { workspaceId, workId },
+        (view) => view.pendingUploadCount === 0,
+      );
     const owner = memberScope(workspaceId);
     const scope =
       state === 'read-only'
@@ -5548,6 +5381,7 @@ test('bank certificates retain evidence and a manual contract decision, and both
 
   const addCertificate = async (key: keyof typeof certificates) => {
     const source = await upload(input, key);
+    await analyze(input);
     await until(
       input,
       (view) =>
@@ -5795,6 +5629,7 @@ test('employment records and income certificates reach review and the downloaded
 
   const addSource = async (key: keyof typeof documents) => {
     const source = await upload(input, key);
+    await analyze(input);
     await until(
       input,
       (view) =>
@@ -5947,6 +5782,7 @@ test('each EGRN cadastral number follows its property into the facts and the inv
     });
   try {
     const source = await upload(input, 'egrn-number-fixture');
+    await analyze(input);
     const initial = await until(input, terminal);
     expect(initial.runs[0]?.status).toBe('succeeded');
     expect(initial.facts.values.realEstate).toEqual([
@@ -6094,17 +5930,15 @@ test('an EGRN source fills inventory and only confirmed supported files enter th
     const added = [];
     for (const name of Object.keys(texts)) {
       const source = await upload(input, name);
-      await until(
-        input,
-        (view) =>
-          terminal(view) &&
-          view.documents.some(
-            ({ id, status }) => id === source.id && status === 'succeeded',
-          ),
+      await until(input, (view) =>
+        view.documents.some(
+          ({ id, status }) => id === source.id && status === 'succeeded',
+        ),
       );
       added.push(source.id);
     }
     const [extract, expense, , stamp] = added;
+    await analyze(input);
     const initial = await until(input, terminal);
     expect(initial.facts.values.realEstate).toEqual([realEstate]);
     expect(initial.facts.values.propertyDetails).toBeNull();

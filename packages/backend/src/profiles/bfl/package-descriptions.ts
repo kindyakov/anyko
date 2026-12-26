@@ -6,6 +6,7 @@ import { documentPackageSchema } from '../template-schema';
 import { bflAgentPolicy } from './agent-policy';
 import { bflAnalysisPlan } from './analysis-plan';
 import { fieldDefinitions } from './fields';
+import { describePilot } from './packages/bfl-bankruptcy/versions/v16';
 import {
   checklistInstructions,
   filledFieldReviewInstructions,
@@ -176,6 +177,7 @@ export const defaultBflPackage = describe(
 
 export const bflPackageDescriptions = [
   defaultBflPackage,
+  describePilot(defaultBflPackage),
   v14,
   describe('bfl-bankruptcy-v12', revisedTemplates, {
     cadastral: false,

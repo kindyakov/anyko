@@ -1,4 +1,5 @@
 import { LlmError } from '@anyko/llm';
+import { diagnoseFailure } from '@anyko/logger';
 
 import { visionPromptRevision } from '../../modules/agents';
 import { DocumentError } from '../../modules/documents';
@@ -16,20 +17,6 @@ import {
 import { locateEvidence } from './locate-evidence';
 import { addUsage, callModel } from './model-call';
 import { digest, workAnalysisRevision } from './revision';
-
-const delay = (signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('Cancelled', 'AbortError'));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', abort);
-      resolve();
-    }, 500);
-    signal.addEventListener('abort', abort, { once: true });
-    if (signal.aborted) abort();
-  });
 
 // Анализ работы: разбор документов, описание изображений, извлечение кандидатов и сверка сессии.
 // Каждый шаг пишется в запуск; вызовы модели выполняются вне UnitOfWork.
@@ -73,36 +60,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         return { revision, status: doc.status };
       };
       let source = await load();
-      if (
-        !run.automaticUpload &&
-        source.status === 'failed' &&
-        source.revision === null
-      ) {
-        try {
-          await deps.documents.internal.commands.retry({
-            workspaceId,
-            documentId,
-            actorId: 'work-pipeline',
-            correlationId: run.correlationId,
-          });
-        } catch (error) {
-          if (
-            !(error instanceof DocumentError) ||
-            error.code !== 'RETRY_CONFLICT'
-          )
-            throw error;
-        }
-        source = await load();
-      }
-      while (
-        !run.automaticUpload &&
-        (source.status === 'queued' || source.status === 'running')
-      ) {
-        signal.throwIfAborted();
-        await current();
-        await delay(signal);
-        source = await load();
-      }
       // Completion may commit between reading the link and the latest status.
       if (source.status === 'succeeded' && source.revision === null)
         source = await load();
@@ -132,10 +89,8 @@ export function createWorkAnalysis(deps: WorkDependencies) {
     );
     const candidates: WorkFacts['candidates'] = [];
     const sources: ContinuationSource[] = [];
-    const checklistSources: ContinuationSource[] = [];
     const sourceTexts: { documentId: string; text: string }[] = [];
     const unreadable = new Map<string, string>();
-    const analyzed = new Set(run.documentIds);
     let failures = 0,
       completed = 0;
     for (const documentId of run.documentIds) {
@@ -256,7 +211,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
           ...(source.pdfOcr && { pdfOcr: source.pdfOcr }),
           visuals: output.visuals,
         };
-        if (policy.checklist) checklistSources.push(prepared);
         if (pilotPlan) {
           sources.push(prepared);
           completed++;
@@ -399,21 +353,48 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         });
       }
     }
-    // Upload runs extract only the new batch. Balance freshness also depends on
-    // the recognized documents already attached to the work.
-    const attached = await deps.works.internal.documents(
-      run.workspaceId,
-      run.workId,
-    );
-    for (const { id, deleted, ocrRevision } of attached) {
-      if (deleted || ocrRevision === null || analyzed.has(id)) continue;
+    const localSources = run.localSourceRevisions ?? [];
+    const attached =
+      localSources.length || unreadable.size
+        ? await deps.works.internal.documents(run.workspaceId, run.workId)
+        : [];
+    const localSourceTexts: {
+      documentId: string;
+      revision: number;
+      text: string;
+    }[] = [];
+    for (const { documentId, revision } of localSources) {
+      if (
+        !attached.some(
+          ({ id, deleted, ocrRevision }) =>
+            id === documentId && !deleted && ocrRevision === revision,
+        )
+      )
+        continue;
       signal.throwIfAborted();
-      const { text } = await deps.documents.internal.queries.analysis({
-        workspaceId: run.workspaceId,
-        documentId: id,
-        revision: ocrRevision,
-      });
-      sourceTexts.push({ documentId: id, text });
+      try {
+        const { text } = await deps.documents.internal.queries.analysisSource({
+          workspaceId: run.workspaceId,
+          documentId,
+          revision,
+        });
+        localSourceTexts.push({ documentId, revision, text });
+      } catch (error) {
+        signal.throwIfAborted();
+        const failure = diagnoseFailure(error, {
+          code: isAppError(error) ? error.code : 'ANALYSIS_LOCAL_SOURCE_FAILED',
+          message: 'Не удалось прочитать текст дополнительного источника.',
+          operation: 'work.analysis.readLocalSource',
+        });
+        deps.logger.warn({
+          event: 'work_analysis_local_source_unavailable',
+          documentId,
+          jobId: run.id,
+          correlationId: run.correlationId,
+          errorCode: failure.code,
+          failure,
+        });
+      }
     }
     await continueSession({
       attempt,
@@ -429,7 +410,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       packageFields: pack.description.fields,
       candidates,
       sources,
-      checklistSources,
       ...(unreadable.size && {
         unreadableSources: [...unreadable].map(([id, errorCode]) => ({
           filename:
@@ -438,6 +418,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         })),
       }),
       sourceTexts,
+      localSourceTexts,
       failures,
       completed,
       signal,

@@ -30,13 +30,13 @@ type Candidate = z.infer<typeof candidateSchema>;
 
 export interface AgentPolicy {
   filledFieldReview?: string;
-  checklist?: string;
   extraction?: (fields: readonly FieldDefinition[]) => string;
   reconciliation?: (
     fields: readonly FieldDefinition[],
     withChecklist: boolean,
   ) => string;
   chat?: (fields: readonly FieldDefinition[]) => string;
+  chatManualFields?: (packageVersion: string) => readonly FieldKey[];
   modelFields?: {
     serverFields: readonly FieldKey[];
     serverColumns: readonly string[];

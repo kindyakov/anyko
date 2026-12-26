@@ -6,6 +6,7 @@ import {
   type DocumentAgents,
   type FieldDefinition,
 } from '../../modules/agents';
+import type { DocumentAnalysis } from '../../modules/documents';
 import {
   candidatesForContext,
   projectRunFacts,
@@ -26,10 +27,6 @@ import { analysisContextRevision } from '../work-execution/run-state';
 import { guardWorkRevision, workLockKey } from '../work-guards';
 
 import { attachmentAnalysis } from './attachment-analysis';
-import {
-  type ChecklistAnalysisSource,
-  validateChecklistSuggestions,
-} from './checklist-suggestions';
 import { passportSourceIds } from './identity-sources';
 import { locateEvidence } from './locate-evidence';
 import { addUsage, callModel } from './model-call';
@@ -37,7 +34,12 @@ import { runFilledFieldReview } from './review-filled-fields';
 import { digest } from './revision';
 import { runStepwiseAnalysis } from './stepwise-analysis';
 
-export interface ContinuationSource extends ChecklistAnalysisSource {
+export interface ContinuationSource {
+  id: string;
+  ocrRevision: number;
+  text: string;
+  pdfOcr?: DocumentAnalysis['pdfOcr'];
+  visuals: { path: string; description: string }[];
   filename: string;
   digest: string;
 }
@@ -60,9 +62,9 @@ export function createWorkContinuation(deps: WorkDependencies) {
     excludedFields?: ReadonlySet<FieldKey> | undefined;
     candidates: WorkFacts['candidates'];
     sources: ContinuationSource[];
-    checklistSources: ContinuationSource[];
     unreadableSources?: { filename: string; errorCode: string }[];
     sourceTexts: readonly FactSourceText[];
+    localSourceTexts: readonly (FactSourceText & { revision: number })[];
     failures: number;
     completed: number;
     signal: AbortSignal;
@@ -70,15 +72,27 @@ export function createWorkContinuation(deps: WorkDependencies) {
   }) => {
     const { attempt: workAttempt, settingsRevision } = input;
     const { run } = workAttempt;
+    const sourceTexts = async (
+      works: Pick<WorkDependencies['works']['internal'], 'documents'>,
+    ) => {
+      if (!input.localSourceTexts.length) return input.sourceTexts;
+      const links = await works.documents(run.workspaceId, run.workId);
+      return [
+        ...input.sourceTexts,
+        ...input.localSourceTexts.filter(({ documentId, revision }) =>
+          links.some(
+            ({ id, deleted, ocrRevision }) =>
+              id === documentId && !deleted && ocrRevision === revision,
+          ),
+        ),
+      ];
+    };
     for (let attempt = 0; attempt < 2; attempt++) {
       const snapshot = await deps.locks.run(
         workLockKey(run.workspaceId, run.workId),
         async (signal) => {
           const work = await input.current();
           const threadId = deps.newId();
-          const requirements = await deps.templateRequirements(
-            work.packageVersion,
-          );
           return workAttempt.write(async (tx) => {
             await guardWorkRevision(
               deps.works.in(tx).internal,
@@ -95,7 +109,8 @@ export function createWorkContinuation(deps: WorkDependencies) {
             await deps.processing
               .in(tx)
               .internal.thread(run.workspaceId, run.workId, threadId);
-            return { work, facts, session, threadId, requirements };
+            const texts = await sourceTexts(deps.works.in(tx).internal);
+            return { work, facts, session, threadId, sourceTexts: texts };
           }, signal);
         },
         input.signal,
@@ -125,9 +140,9 @@ export function createWorkContinuation(deps: WorkDependencies) {
           factPolicy: input.factPolicy,
           excludedFields: input.excludedFields,
           confirmed: snapshot.work.confirmedRevision === snapshot.work.revision,
-          preserveExisting: run.automaticUpload === true,
+          preserveExisting: true,
           passportIds,
-          sourceTexts: input.sourceTexts,
+          sourceTexts: snapshot.sourceTexts,
         });
       const assertCurrent = async () => {
         input.signal.throwIfAborted();
@@ -138,20 +153,20 @@ export function createWorkContinuation(deps: WorkDependencies) {
         )
           throw new Error('CONTEXT_REVISION_CHANGED');
       };
-      const readFrom =
-        (sources: ContinuationSource[]) =>
-        async (documentId: string, imagePath: string | null) => {
-          await assertCurrent();
-          const source = sources.find((source) => source.id === documentId);
-          const text =
-            imagePath === null
-              ? source?.text
-              : source?.visuals.find((visual) => visual.path === imagePath)
-                  ?.description;
-          if (text === undefined) throw new Error('SOURCE_NOT_ALLOWED');
-          return text;
-        };
-      const readSource = readFrom(input.sources);
+      const readSource = async (
+        documentId: string,
+        imagePath: string | null,
+      ) => {
+        await assertCurrent();
+        const source = input.sources.find((source) => source.id === documentId);
+        const text =
+          imagePath === null
+            ? source?.text
+            : source?.visuals.find((visual) => visual.path === imagePath)
+                ?.description;
+        if (text === undefined) throw new Error('SOURCE_NOT_ALLOWED');
+        return text;
+      };
       let output:
         | (Awaited<ReturnType<typeof deps.agents.model.reconcile>> & {
             pilot?: Awaited<ReturnType<typeof runStepwiseAnalysis>>;
@@ -201,9 +216,6 @@ export function createWorkContinuation(deps: WorkDependencies) {
           connection: config.connection,
           fields: input.fields,
           policy: input.policy,
-          checklistRequirements: input.policy.checklist
-            ? []
-            : snapshot.requirements,
           workRevision: snapshot.work.revision,
           previousContext: snapshot.session.context,
           facts: snapshot.facts,
@@ -316,83 +328,6 @@ export function createWorkContinuation(deps: WorkDependencies) {
         input.signal.throwIfAborted();
         await input.current();
       }
-      const checkChecklist = deps.agents.model.checkChecklist;
-      const checklistInstructions = input.policy.checklist;
-      let checklist:
-        | Awaited<ReturnType<NonNullable<DocumentAgents['checkChecklist']>>>
-        | undefined;
-      let checklistError: string | undefined;
-      let checklistCause: unknown;
-      if (
-        checkChecklist &&
-        checklistInstructions &&
-        snapshot.requirements.length &&
-        input.checklistSources.length
-      ) {
-        const checklistInteraction = {
-          stage: 'checklist' as const,
-          interactionId: deps.newId(),
-        };
-        try {
-          const remaining = input.deadline - Date.now() - 15_000;
-          if (remaining <= 0) throw new LlmError('LLM_TIMEOUT');
-          await assertCurrent();
-          const config = await input.readConnection();
-          const signal = AbortSignal.any([
-            input.signal,
-            AbortSignal.timeout(remaining),
-          ]);
-          checklist = await callModel({
-            logger: deps.logger,
-            callId: checklistInteraction.interactionId,
-            runId: run.id,
-            correlationId: run.correlationId,
-            stage: checklistInteraction.stage,
-            provider: config.connection.id,
-            model: config.extractionModel,
-            execute: () =>
-              checkChecklist({
-                instructions: checklistInstructions,
-                observe: history.observe({
-                  ...checklistInteraction,
-                  provider: config.connection.id,
-                  model: config.extractionModel,
-                }),
-                traceTool: (event) =>
-                  history.tool({ ...checklistInteraction, ...event }),
-                trace: {
-                  correlationId: run.correlationId,
-                  jobId: run.id,
-                  stage: checklistInteraction.stage,
-                },
-                connection: config.connection,
-                modelId: config.extractionModel,
-                enableReasoning: config.extractionEnableReasoning,
-                requirements: snapshot.requirements,
-                documents: input.checklistSources.map(
-                  ({ id, filename, text, visuals }) => ({
-                    id,
-                    filename,
-                    text,
-                    images: visuals.map(({ path }) => path),
-                  }),
-                ),
-                signal,
-                assertCurrent,
-                readSource: readFrom(input.checklistSources),
-              }),
-          });
-        } catch (error) {
-          input.signal.throwIfAborted();
-          await input.readConnection();
-          await input.current();
-          checklistError =
-            error instanceof LlmError
-              ? error.code
-              : 'CHECKLIST_ANALYSIS_FAILED';
-          checklistCause = error;
-        }
-      }
       const projected =
         input.policy.filledFieldReview && output?.pilot && !output.pilot.failure
           ? projectFacts(output.candidates)
@@ -473,10 +408,10 @@ export function createWorkContinuation(deps: WorkDependencies) {
               factPolicy: input.factPolicy,
               excludedFields: input.excludedFields,
               confirmed: work.confirmedRevision === work.revision,
-              preserveExisting: run.automaticUpload === true,
+              preserveExisting: true,
               candidates,
               passportIds,
-              sourceTexts: input.sourceTexts,
+              sourceTexts: await sourceTexts(works),
               ...(validOutput && { contextCandidates: validOutput.candidates }),
             });
             if (!acceptedFacts.contextAccepted) validOutput = undefined;
@@ -494,56 +429,6 @@ export function createWorkContinuation(deps: WorkDependencies) {
                     errorCode: fieldReview.errorCode,
                   }),
               });
-            const suggestions = !contextChanged
-              ? (checklist?.suggestions ?? validOutput?.checklistSuggestions)
-              : undefined;
-            let checklistApplied = false;
-            if (suggestions && snapshot.requirements.length) {
-              const documents = await works.documents(
-                run.workspaceId,
-                run.workId,
-              );
-              const checkedIds = new Set(checklist?.checkedDocumentIds);
-              const scope = checklist ? input.checklistSources : input.sources;
-              const sources = scope.filter(
-                (source) =>
-                  (!checklist || checkedIds.has(source.id)) &&
-                  documents.some(
-                    (row) =>
-                      !row.deleted &&
-                      row.id === source.id &&
-                      row.ocrRevision === source.ocrRevision,
-                  ),
-              );
-              const { links, rejectedDocumentIds } =
-                validateChecklistSuggestions(
-                  snapshot.requirements,
-                  sources,
-                  suggestions,
-                );
-              if (
-                checklist &&
-                (sources.length !== scope.length || rejectedDocumentIds.size)
-              )
-                checklistError = 'CHECKLIST_ANALYSIS_INCOMPLETE';
-              const checkedSources = sources
-                .map(({ id }) => id)
-                .filter((id) => !rejectedDocumentIds.has(id));
-              if (
-                checkedSources.length &&
-                (!suggestions.length || links.length)
-              ) {
-                await works.replaceChecklistSuggestions(
-                  run.workspaceId,
-                  run.workId,
-                  checkedSources,
-                  links.filter(
-                    ({ documentId }) => !rejectedDocumentIds.has(documentId),
-                  ),
-                );
-                checklistApplied = true;
-              }
-            }
             await sessions.history.outcome(historyRef, {
               ...interaction,
               status: validOutput ? 'accepted' : 'rejected',
@@ -618,9 +503,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
               });
             }
             const reviewError =
-              validOutput?.pilot?.failure?.errorCode ??
-              checklistError ??
-              fieldReview?.errorCode;
+              validOutput?.pilot?.failure?.errorCode ?? fieldReview?.errorCode;
             await attemptWrite.step({
               stage: 'reconciliation',
               status: validOutput && !reviewError ? 'succeeded' : 'failed',
@@ -633,15 +516,15 @@ export function createWorkContinuation(deps: WorkDependencies) {
                         'CONTEXT_RECONCILIATION_FAILED'),
                   }
                 : {
-                    usage: [checklist?.usage, fieldReview?.usage]
-                      .filter((usage) => usage !== undefined)
-                      .reduce(addUsage, validOutput.usage),
+                    usage: fieldReview?.usage
+                      ? addUsage(validOutput.usage, fieldReview.usage)
+                      : validOutput.usage,
                     ...(reviewError && { errorCode: reviewError }),
                   }),
             });
             await attemptWrite.finish({
               status:
-                input.completed === 0 && !checklistApplied
+                input.completed === 0
                   ? 'failed'
                   : input.failures || !validOutput || reviewError
                     ? 'partial'
@@ -654,13 +537,6 @@ export function createWorkContinuation(deps: WorkDependencies) {
         input.signal,
       );
       if (accepted) {
-        if (checklistError)
-          logWorkFailure(deps.logger, run, checklistCause, {
-            code: checklistError,
-            message: 'Не удалось полностью проверить комплектность исходников.',
-            operation: 'work.analysis.checklist',
-            state: 'partial',
-          });
         if (fieldReview?.errorCode)
           logWorkFailure(deps.logger, run, fieldReview.cause, {
             code: fieldReview.errorCode,

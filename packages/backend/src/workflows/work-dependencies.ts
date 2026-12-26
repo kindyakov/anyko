@@ -10,7 +10,6 @@ import type {
 import type { FactsModule } from '../modules/facts';
 import type { GenerationModule } from '../modules/generation';
 import type { ProcessingIo, ProcessingModule } from '../modules/processing';
-import type { ReadTemplateRequirements } from '../modules/templates';
 import type { WorksModule } from '../modules/works';
 import type { UnitOfWork } from '../platform/transactions';
 
@@ -26,7 +25,6 @@ export interface WorkDependencies {
   works: WorksModule;
   facts: FactsModule;
   generation: GenerationModule;
-  templateRequirements: ReadTemplateRequirements;
   processing: ProcessingModule;
   connections: ConnectionsModule;
   agents: AgentsModule;

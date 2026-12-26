@@ -8,7 +8,6 @@ export const startRun =
   async (
     scope: { workspaceId: string; userId: string },
     input: WorkRunStart,
-    automaticUpload = false,
   ) => {
     const id = deps.newId();
     await deps.store.start({
@@ -17,8 +16,11 @@ export const startRun =
       workId: input.workId,
       kind: input.kind,
       inputRevision: input.inputRevision,
-      automaticUpload,
+      waitForSources: input.waitForSources ?? false,
       documentIds: input.documentIds,
+      ...(input.localSourceRevisions && {
+        localSourceRevisions: input.localSourceRevisions,
+      }),
       settingsRevision: input.settingsRevision,
       generationId: input.generationId,
       correlationId: input.correlationId,

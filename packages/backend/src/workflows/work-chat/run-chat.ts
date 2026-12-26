@@ -96,18 +96,14 @@ export function createWorkChatRun(
       provider: config.connection.id,
       model: config.extractionModel,
     });
-    const requirements = await deps.templateRequirements(work.packageVersion);
-    const checklistSources = links.filter(({ deleted }) => !deleted);
+    const manualFields = policy.chatManualFields?.(work.packageVersion);
     const writer = await prepareChatWriter(deps, {
       attempt,
       requireActor,
       initialRevision: work.revision,
       sessionId: session.id,
       interactionId: interaction.interactionId,
-      fields,
-      checklistSources: new Map(
-        checklistSources.map(({ id, ocrRevision }) => [id, ocrRevision]),
-      ),
+      fields: fields.filter(({ key }) => !manualFields?.includes(key)),
       assertCurrent: assertRunCurrent,
     });
     const progress =
@@ -144,10 +140,7 @@ export function createWorkChatRun(
             jobId: runId,
             stage: 'chat',
           },
-          observe: async (request) => {
-            await assertCurrent();
-            return observe(request);
-          },
+          observe,
           traceTool: (event) => history.tool({ ...interaction, ...event }),
           modelId: config.extractionModel,
           connection: config.connection,
@@ -162,21 +155,8 @@ export function createWorkChatRun(
           signal,
           ...(progress && { onDelta: progress.push }),
           appliedFields: writer.appliedFields,
+          ...(manualFields?.length && { manualFields }),
           writeField: writer.writeField,
-          ...(requirements.length > 0 && {
-            checklist: {
-              requirements: requirements.map(({ key, label }) => ({
-                key,
-                label,
-              })),
-              sources: checklistSources.map(({ id, filename }) => ({
-                id,
-                filename,
-              })),
-              applied: writer.appliedChecklist,
-              write: writer.writeChecklist,
-            },
-          }),
           assertCurrent,
           listSourceImages: async (documentId) =>
             (await sourceFor(documentId)).visuals.map(({ path }) => path),

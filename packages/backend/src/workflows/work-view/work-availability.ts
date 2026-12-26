@@ -9,7 +9,6 @@ import {
   requireIdleWork,
   requireRemovalSource,
   requireUploadCapacity,
-  selectAnalysisRecovery,
   workCommandPolicy,
   workCommandSources,
   WorkInputBlock,
@@ -32,7 +31,6 @@ export async function workAvailability(
   scope: WorkspaceScope,
   workId: WorkId,
   sources: WorkSources,
-  uploadPending: boolean,
 ): Promise<Record<Command, Availability>> {
   let active: Promise<boolean> | undefined;
   const decide = async (command: Command): Promise<Availability> => {
@@ -47,14 +45,6 @@ export async function workAvailability(
           scope.workspaceId,
           documents,
         );
-        if (uploadPending)
-          await selectAnalysisRecovery(
-            deps.processing.internal,
-            scope.workspaceId,
-            workId,
-            documents,
-            true,
-          );
       }
       if (command === 'upload' || command === 'attach')
         requireUploadCapacity(documents);

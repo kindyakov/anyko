@@ -238,6 +238,7 @@ test('a key-mode command without a valid key is refused before the request', asy
   // @ts-expect-error -- режим key без ключа не типизируется; рантайм проверяет то же самое
   const withoutKey = callApi(analyzeWork, {
     params: { workspaceId: workspace, workId },
+    body: { documentIds: [documentId] },
   });
   expect(String(await failureOf(withoutKey))).toContain('Idempotency-Key');
   expect(
@@ -245,6 +246,7 @@ test('a key-mode command without a valid key is refused before the request', asy
       await failureOf(
         callApi(analyzeWork, {
           params: { workspaceId: workspace, workId },
+          body: { documentIds: [documentId] },
           idempotencyKey: 'not-a-uuid',
         }),
       ),
@@ -315,6 +317,7 @@ test('the call types reject calls that the contract does not allow', () => {
     endpointUrl(getWork, { params: { workspaceId: workspace } });
     void callApi(analyzeWork, {
       params: { workspaceId: workspace, workId },
+      body: { documentIds: [documentId] },
       idempotencyKey: newIdempotencyKey(),
     });
     void callApi(getSession);

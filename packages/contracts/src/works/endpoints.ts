@@ -26,6 +26,7 @@ import {
   editWorkSchema,
   queuedStatusSchema,
   revisionSchema,
+  workChecklistResponseSchema,
   workDeletionResponseSchema,
   workDocumentSelectionSchema,
   workListStatusSchema,
@@ -315,11 +316,14 @@ export const getWorkDocumentImage = endpoint({
 });
 
 export const analyzeWork = endpoint({
-  summary: 'Запускает анализ исходных документов работы',
+  summary: 'Принимает поручение по выбранным исходным документам работы',
   method: 'POST',
   path: '/workspaces/:workspaceId/works/:workId/analyze',
   params: workParams,
-  response: json(queuedStatusSchema),
+  body: json(
+    z.strictObject({ documentIds: workDocumentSelectionSchema }).optional(),
+  ),
+  response: json(z.object({ status: z.literal('queued'), runId: z.uuid() })),
   status: 202,
   errors: [
     'FORBIDDEN',
@@ -373,6 +377,17 @@ export const editWorkDocumentRecognition = endpoint({
   ],
   invalid: 'INVALID_WORK_INPUT',
   idempotency: 'natural',
+});
+
+export const getWorkChecklist = endpoint({
+  summary: 'Возвращает необязательные отметки о материалах работы',
+  method: 'GET',
+  path: '/workspaces/:workspaceId/works/:workId/checklist-items',
+  params: workParams,
+  response: json(workChecklistResponseSchema),
+  status: 200,
+  errors: ['FORBIDDEN', 'NOT_FOUND', 'INVALID_WORK_INPUT'],
+  invalid: 'INVALID_WORK_INPUT',
 });
 
 export const editWorkChecklistLink = endpoint({

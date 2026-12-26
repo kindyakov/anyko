@@ -58,6 +58,65 @@ function renderWork() {
   );
 }
 
+test('upload and fill retries the failed file with the same key before submitting the accepted batch', async () => {
+  const first = { ...source, filename: 'first.pdf', status: 'queued' as const };
+  const second = { ...first, id: crypto.randomUUID(), filename: 'second.pdf' };
+  const documents: WorkView['documents'] = [];
+  let secondAttempts = 0;
+  const requests = serveApi(({ method, url, body }) => {
+    if (method === 'GET')
+      return json(200, {
+        ...workView,
+        documents,
+        availability: {
+          ...workView.availability,
+          attach: { available: false, reason: 'FORBIDDEN' },
+        },
+      });
+    if (url === `${workAddress}/analyze`)
+      return json(202, { status: 'queued', runId: crypto.randomUUID() });
+    const file = body instanceof FormData ? body.get('file') : null;
+    if (!(file instanceof File)) throw new Error('EXPECTED_FILE');
+    const document = file.name === first.filename ? first : second;
+    if (document === second && ++secondAttempts === 1)
+      return json(500, {
+        error: { code: 'INTERNAL_ERROR', requestId: 'fixture' },
+      });
+    documents.push(document);
+    return json(202, { document });
+  });
+  const user = userEvent.setup();
+  renderWork();
+  await user.upload(await screen.findByLabelText('Файлы клиента'), [
+    new File(['%PDF'], first.filename, { type: 'application/pdf' }),
+    new File(['%PDF'], second.filename, { type: 'application/pdf' }),
+  ]);
+  expect(requests.some(({ method }) => method === 'POST')).toBe(false);
+  await user.click(
+    await screen.findByRole('button', { name: 'Загрузить и заполнить' }),
+  );
+  const retry = await screen.findByRole('button', {
+    name: 'Повторить передачу',
+  });
+  expect(requests.filter(({ url }) => url.endsWith('/analyze'))).toHaveLength(
+    0,
+  );
+  expect(
+    screen.getByRole('list', { name: 'Передача файлов' }).textContent,
+  ).toContain(second.filename);
+  await user.click(retry);
+  await waitFor(() => {
+    expect(requests.find(({ url }) => url.endsWith('/analyze'))?.body).toEqual({
+      documentIds: [first.id, second.id].toSorted(),
+    });
+  });
+  const transfers = requests.filter(
+    ({ method, url }) => method === 'POST' && url.endsWith('/documents'),
+  );
+  expect(transfers).toHaveLength(3);
+  expect(transfers[1]?.idempotencyKey).toBe(transfers[2]?.idempotencyKey);
+});
+
 test('the Files step links a source and separates conditional checklist requirements', async () => {
   const document = { ...source, processingRevision: 4 };
   const address = `${workAddress}/checklist-items/passport/documents/${document.id}`;
@@ -67,10 +126,11 @@ test('the Files step links a source and separates conditional checklist requirem
       confirmed = true;
       return json(200, { status: 'updated' });
     }
-    if (url !== workAddress) throw new Error(`Unexpected request ${url}`);
-    const view: WorkView = {
-      ...workView,
-      documents: [document],
+    if (url === workAddress)
+      return json(200, { ...workView, documents: [document] });
+    if (url !== `${workAddress}/checklist-items`)
+      throw new Error(`Unexpected request ${url}`);
+    const indicator = {
       canEditChecklist: true,
       checklist: [
         {
@@ -100,13 +160,13 @@ test('the Files step links a source and separates conditional checklist requirem
         },
       ],
     };
-    return json(200, view);
+    return json(200, indicator);
   });
   renderWork();
   const user = userEvent.setup();
   await user.click(await screen.findByRole('tab', { name: /^1\s*Файлы/ }));
   const openChecklist = async () => {
-    await user.click(screen.getByRole('button', { name: 'Чек-лист' }));
+    await user.click(await screen.findByRole('button', { name: 'Чек-лист' }));
     return screen.findByRole('dialog', { name: 'Чек-лист документов' });
   };
   const checklist = within(await openChecklist());
@@ -116,11 +176,13 @@ test('the Files step links a source and separates conditional checklist requirem
     checklist.getByRole('list', { name: 'По обстоятельствам' }),
   );
   expect(
-    usual.getByRole('button', { name: /Паспорт гражданина\s*Не найдено/ }),
+    usual.getByRole('button', {
+      name: /Паспорт гражданина\s*Пока не отмечено/,
+    }),
   ).toBeTruthy();
   expect(
     conditional.getByRole('button', {
-      name: /Свидетельство о браке\s*Уточнить/,
+      name: /Свидетельство о браке\s*Пока не отмечено/,
     }),
   ).toBeTruthy();
   await user.click(usual.getByText('Паспорт гражданина'));
@@ -213,7 +275,7 @@ test('work history can open a retained analysis run outside the recent work view
   await user.click(within(dialog).getByRole('tab', { name: 'Журнал' }));
   await user.click(
     await within(dialog).findByRole('button', {
-      name: /Автоматический анализ.*Готово/,
+      name: /Заполнение по файлам.*Готово/,
     }),
   );
   await user.click(
@@ -281,7 +343,7 @@ test('work chat sends a message and reopens with the saved reply and system entr
   const dialog = within(await screen.findByRole('dialog', { name: 'Агент' }));
   expect(
     await dialog.findByRole('button', {
-      name: /Автоматический анализ.*Готово/,
+      name: /Заполнение по файлам.*Готово/,
     }),
   ).toBeTruthy();
   await user.type(dialog.getByLabelText('Сообщение агенту'), question);
@@ -362,6 +424,9 @@ test('upload confirmation is visible when returning to Files after a pending upl
   await user.upload(await screen.findByLabelText('Файлы клиента'), [
     new File(['%PDF'], source.filename, { type: 'application/pdf' }),
   ]);
+  await user.click(
+    await screen.findByRole('button', { name: 'Только загрузить' }),
+  );
   await waitFor(() => {
     expect(requests.at(-1)).toMatchObject({
       method: 'POST',
@@ -370,11 +435,11 @@ test('upload confirmation is visible when returning to Files after a pending upl
   });
   expect(screen.queryByText('Принято 1 файл')).toBeNull();
   const files = within(screen.getByRole('region', { name: /Файлы работы/ }));
-  const uploads = within(files.getByRole('list', { name: 'Загрузка файлов' }));
+  const uploads = within(files.getByRole('list', { name: 'Передача файлов' }));
   const attached = within(
     files.getByRole('list', { name: 'Прикреплённые файлы' }),
   );
-  expect(uploads.getByText(`${source.filename} — обрабатываем`)).toBeTruthy();
+  expect(uploads.getByText(`${source.filename} — передаём`)).toBeTruthy();
   expect(attached.getByText(source.filename, { exact: true })).toBeTruthy();
   expect(attached.getByText('Распознаётся')).toBeTruthy();
   await user.click(screen.getByRole('tab', { name: /Извлечение/ }));
@@ -420,6 +485,9 @@ test('a matching queued source becomes reusable in the work after its OCR comple
   await user.upload(await screen.findByLabelText('Файлы клиента'), [
     new File(['%PDF'], 'same-content.pdf', { type: 'application/pdf' }),
   ]);
+  await user.click(
+    await screen.findByRole('button', { name: 'Только загрузить' }),
+  );
   const match = within(
     await screen.findByRole('dialog', { name: 'Такой файл уже есть' }),
   );
@@ -482,7 +550,11 @@ test('a work source with an expired OCR result can be recognized again from its 
   await user.click(row.getByRole('button', { name: 'Повторить' }));
 
   expect(await row.findByText('Ожидает обработки')).toBeTruthy();
-  expect(requests.map(({ method, url }) => [method, url])).toEqual([
+  expect(
+    requests
+      .filter(({ url }) => url !== `${workAddress}/checklist-items`)
+      .map(({ method, url }) => [method, url]),
+  ).toEqual([
     ['GET', workAddress],
     ['POST', retryAddress],
     ['GET', workAddress],
@@ -585,7 +657,10 @@ test('server availability disables analysis and shows the revoked connection eve
 
   expect(await screen.findByText(connectionRevoked)).toBeTruthy();
   const files = within(await screen.findByRole('tabpanel'));
-  expect(files.queryByRole('button', { name: 'Извлечь сведения' })).toBeNull();
+  expect(files.getByRole('button', { name: 'Заполнить' })).toHaveProperty(
+    'disabled',
+    true,
+  );
   expect(requests.some(({ method }) => method === 'POST')).toBe(false);
   expect(
     (await files.findByLabelText<HTMLInputElement>('Файлы клиента')).disabled,
@@ -618,7 +693,7 @@ test('an analysis command rejected because the connection was revoked shows guid
   await user.click(await screen.findByRole('tab', { name: /Извлечение/ }));
   const extraction = within(await screen.findByRole('tabpanel'));
   await user.click(
-    await extraction.findByRole('button', { name: 'Обновить сведения' }),
+    await extraction.findByRole('button', { name: 'Заполнить' }),
   );
 
   const message = within(await screen.findByRole('alert'));
@@ -629,7 +704,7 @@ test('an analysis command rejected because the connection was revoked shows guid
   });
   await waitFor(() => {
     expect(
-      extraction.getByRole('button', { name: 'Обновить сведения' }),
+      extraction.getByRole('button', { name: 'Заполнить' }),
     ).toHaveProperty('disabled', true);
   });
 });

@@ -10,7 +10,7 @@ import { EventHorizon } from '@anyko/ui/brand';
 
 import {
   DocumentViewer,
-  recognitionRetryCode,
+  recognitionFailureText,
   type ViewedDocument,
 } from '@/features/document-recognition';
 import {
@@ -22,7 +22,11 @@ import {
 import { type AgentTab, WorkAgentPanel } from '@/features/work-chat';
 import { WorkResults } from '@/features/work-generation';
 import { WorkPipeline } from '@/features/work-processing';
-import { WorkChecklist, WorkSources } from '@/features/work-sources';
+import {
+  useWorkChecklist,
+  WorkChecklist,
+  WorkSources,
+} from '@/features/work-sources';
 import {
   type StepKey,
   stepOf,
@@ -115,6 +119,7 @@ function WorkBody({
   const [viewing, setViewing] = useState<ViewedDocument>();
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentTab, setAgentTab] = useState<AgentTab>('chat');
+  const checklist = useWorkChecklist(workspaceId, view);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const wide = useWideLayout();
   const previousStage = useRef<WorkStage['kind']>(undefined);
@@ -130,10 +135,11 @@ function WorkBody({
     else if (before === 'processing' && stage.kind === 'review')
       setStep((current) => (current === 'extraction' ? 'review' : current));
   }, [stage]);
+  const showAnalysis = () => {
+    setStep('extraction');
+  };
   const analyze = () => {
-    commands.analyze(() => {
-      setStep('extraction');
-    });
+    commands.analyze(showAnalysis);
   };
   const generate = () => {
     commands.generate(() => {
@@ -162,7 +168,7 @@ function WorkBody({
         className={
           docked
             ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_26rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]'
-            : view.checklist?.length
+            : checklist?.checklist.length
               ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_16.5rem] 2xl:grid-cols-[minmax(0,1fr)_18rem]'
               : undefined
         }
@@ -178,7 +184,7 @@ function WorkBody({
               setAgentOpen((open) => !open);
             }}
             onChecklist={
-              view.checklist?.length && (!wide || docked)
+              checklist?.checklist.length && (!wide || docked)
                 ? () => {
                     setChecklistOpen(true);
                   }
@@ -250,8 +256,10 @@ function WorkBody({
                 <WorkSources
                   view={view}
                   disabled={commands.disabled}
-                  uploads={commands.uploads}
-                  onUpload={commands.upload}
+                  batch={commands.sourceBatch}
+                  batchBusy={commands.editingBlocked}
+                  onAnalyze={analyze}
+                  onAnalysisAccepted={showAnalysis}
                   onOpen={openDocument}
                   onDelete={deleteDocument}
                   onRetry={commands.retry}
@@ -310,6 +318,7 @@ function WorkBody({
         />
         <WorkChecklist
           view={view}
+          indicator={checklist}
           docked={wide && !docked}
           open={checklistOpen}
           onOpenChange={setChecklistOpen}
@@ -333,10 +342,10 @@ function WorkBody({
               }
             : undefined
         }
-        requiresRetry={
-          viewing !== undefined &&
-          view.documents.find((item) => item.id === viewing.id)?.errorCode ===
-            recognitionRetryCode
+        recognitionFailure={
+          openedSource?.status === 'failed'
+            ? recognitionFailureText(openedSource.errorCode)
+            : undefined
         }
         retryDisabled={commands.editingBlocked}
         onRetry={commands.retry}

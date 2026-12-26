@@ -22,7 +22,13 @@ type Run = WorkView['runs'][number];
 export type WorkStage =
   | { kind: 'empty' }
   | { kind: 'ready'; pending: number; first: boolean }
-  | { kind: 'processing'; run: Run; done: number; total: number }
+  | {
+      kind: 'processing';
+      run: Run;
+      done: number;
+      total: number;
+      waiting?: boolean;
+    }
   | { kind: 'failed'; run: Run }
   | { kind: 'review'; run: Run; fields: number; conflicts: number }
   | { kind: 'confirmed' }
@@ -47,15 +53,23 @@ export function workStage(view: WorkView): WorkStage {
         (step) => step.status !== 'queued' && step.status !== 'running',
       ).length,
       total: running.steps.length,
+      waiting:
+        running.status === 'queued' &&
+        view.documents.some(
+          ({ id, status }) =>
+            running.documentIds?.includes(id) &&
+            (status === 'queued' || status === 'running'),
+        ),
     };
   if (view.runs.some((run) => run.kind === 'generation' && active(run)))
     return { kind: 'generating' };
   const last = newest(analyses);
-  const pending =
-    view.pendingUploadCount ??
-    (last
-      ? view.documents.filter((doc) => doc.createdAt > last.createdAt).length
-      : view.documents.length);
+  const pending = last?.documentIds?.length
+    ? view.documents.filter(({ id }) => !last.documentIds?.includes(id)).length
+    : (view.pendingUploadCount ??
+      (last
+        ? view.documents.filter((doc) => doc.createdAt > last.createdAt).length
+        : view.documents.length));
   if (
     !last ||
     pending ||

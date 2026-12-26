@@ -100,7 +100,7 @@ export function AnalysisJournal({
               >
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2 text-sm font-medium">
-                    Автоматический анализ
+                    Заполнение по файлам
                     {latest && (
                       <span className="text-muted rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
                         последний

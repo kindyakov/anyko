@@ -38,6 +38,10 @@ const workStepSchema = z.object({
 });
 export const workRunSchema = z.object({
   id: z.uuid(),
+  documentIds: z
+    .array(z.uuid())
+    .nullish()
+    .transform((ids) => ids ?? []),
   inputRevision: z
     .number()
     .int()
@@ -125,6 +129,13 @@ export type CachedWorkStep =
   | { stage: 'vision'; sourceDigest: string }
   | { stage: 'extraction'; sourceDigest: string; stageRevision: string };
 
+export const localSourceRevisionsSchema = z.array(
+  z.object({ documentId: z.uuid(), revision: z.number().int().positive() }),
+);
+export type LocalSourceRevision = z.infer<
+  typeof localSourceRevisionsSchema
+>[number];
+
 export interface WorkRunSnapshot {
   id: string;
   attempts: number;
@@ -134,14 +145,11 @@ export interface WorkRunSnapshot {
   inputRevision: number;
   automaticUpload?: boolean;
   documentIds: string[];
+  localSourceRevisions?: LocalSourceRevision[];
   settingsRevision: number | null;
   generationId: string | null;
   correlationId: string;
 }
-type AnalysisRecovery = Pick<
-  WorkRunSnapshot,
-  'documentIds' | 'inputRevision' | 'automaticUpload'
->;
 export interface ClaimedWorkRun {
   snapshot: WorkRunSnapshot;
   attemptToken: string;
@@ -161,13 +169,14 @@ export interface WorkRunOutcome {
   errorCode?: string;
 }
 export interface WorkProcessingStore {
-  latestAnalysisRecovery(
-    workspaceId: string,
-    workId: string,
-  ): Promise<AnalysisRecovery | null>;
+  waitingAnalyses(): Promise<
+    Pick<WorkRunSnapshot, 'id' | 'workspaceId' | 'workId' | 'documentIds'>[]
+  >;
+  releaseAnalysis(workspaceId: string, runId: string): Promise<boolean>;
   start(
     input: Omit<WorkRunSnapshot, 'attempts'> & {
       actorId: string;
+      waitForSources?: boolean;
       modelSnapshot: { vision: string; extraction: string };
     },
   ): Promise<void>;

@@ -10,6 +10,7 @@ import {
   bflPackageDescriptions,
   bflTemplateAssetVersion,
 } from '../profiles/bfl/package-descriptions';
+import { bflPilotAssets } from '../profiles/bfl/packages/bfl-bankruptcy/templates';
 import manifest from '../profiles/bfl/template-previews.json';
 
 const technicalPackage = technicalDescription.package;
@@ -33,6 +34,8 @@ export function templateBytes(version: string): Uint8Array {
 }
 
 export function bflTemplateBytes(version: string): Uint8Array {
+  const pilot = bflPilotAssets.get(version);
+  if (pilot) return readTemplateAsset(pilot.filename, pilot.checksum);
   const assetVersion = bflTemplateAssetVersion(version);
   const template = manifest.find((item) => item.version === assetVersion);
   if (!template)

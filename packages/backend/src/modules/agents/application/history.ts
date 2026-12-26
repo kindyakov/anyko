@@ -2,7 +2,6 @@ import type { ProviderCallObserver } from '@anyko/llm';
 
 import type {
   AgentChecklistChange,
-  AgentChecklistWrite,
   AgentFieldChange,
   AgentFieldWrite,
   AgentWriteReceipt,
@@ -96,9 +95,6 @@ export interface AgentHistoryStore {
   fieldWrites(
     ref: AgentHistoryRef,
   ): Promise<AgentWriteReceipt<AgentFieldWrite, AgentFieldChange>[]>;
-  checklistWrites(
-    ref: AgentHistoryRef,
-  ): Promise<AgentWriteReceipt<AgentChecklistWrite, AgentChecklistChange>[]>;
   read(
     ref: AgentRunRef,
     page: number,

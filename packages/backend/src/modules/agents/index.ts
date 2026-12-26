@@ -19,12 +19,10 @@ import type { Tx } from '../../platform/transactions';
 
 import type {
   AgentChatMessage,
-  AgentChecklistChange,
-  AgentChecklistWrite,
   AgentFieldChange,
   AgentFieldWrite,
 } from './application/chat';
-export { checklistWriteTool, fieldWriteTool } from './application/chat';
+export { fieldWriteTool } from './application/chat';
 import type { ChatDelta } from './application/chat-progress';
 export {
   chatProgressSchema,
@@ -32,9 +30,7 @@ export {
   type ChatProgress,
   type ChatProgressFeed,
 } from './application/chat-progress';
-import type { ChecklistSuggestion } from './application/checklist';
 import type { AgentToolEvent } from './application/history';
-export type { ChecklistSuggestion } from './application/checklist';
 import type { AgentSessionStore } from './application/session';
 
 interface AgentDocument {
@@ -102,36 +98,6 @@ export const visionPromptRevision = 4;
 export { analysisPolicyRevisionInput } from './infrastructure/analysis-policy';
 
 export interface DocumentAgents {
-  checkChecklist?: (
-    input: Pick<
-      WorkReadContext,
-      'assertCurrent' | 'readSource' | 'traceTool'
-    > & {
-      instructions: string;
-      observe?: ProviderCallObserver;
-      trace?: ModelTraceContext;
-      connection: ModelConnection;
-      modelId: string;
-      enableReasoning?: boolean;
-      requirements: readonly {
-        key: string;
-        label: string;
-        documentKind: string;
-        applicability: 'usual' | 'conditional';
-      }[];
-      documents: {
-        id: string;
-        filename: string;
-        images: string[];
-        text: string;
-      }[];
-      signal: AbortSignal;
-    },
-  ) => Promise<{
-    checkedDocumentIds: string[];
-    suggestions: ChecklistSuggestion[];
-    usage: AgentUsage;
-  }>;
   reviewFilledFields?: (
     input: WorkReadContext & {
       instructions: string;
@@ -203,12 +169,6 @@ export interface DocumentAgents {
     resource: string;
     threadId: string;
     sessionId: string;
-    checklistRequirements?: readonly {
-      key: string;
-      label: string;
-      documentKind: string;
-      applicability: 'usual' | 'conditional';
-    }[];
     workRevision: number;
     previousContext: AgentSessionContext | null;
     fields: FieldDefinition[];
@@ -227,7 +187,6 @@ export interface DocumentAgents {
   }): Promise<{
     summary: string;
     candidates: WorkFacts['candidates'];
-    checklistSuggestions?: ChecklistSuggestion[];
     usage: AgentUsage;
   }>;
   chat(
@@ -246,16 +205,7 @@ export interface DocumentAgents {
       signal: AbortSignal;
       onDelta?: (delta: ChatDelta) => void;
       appliedFields: AgentFieldChange['field'][];
-      checklist?: {
-        requirements: readonly { key: string; label: string }[];
-        sources: { id: string; filename: string }[];
-        applied: AgentChecklistChange[];
-        write(
-          args: AgentChecklistWrite,
-          toolCallId: string,
-          signal: AbortSignal,
-        ): Promise<AgentChecklistChange | { errorCode: string }>;
-      };
+      manualFields?: readonly FieldKey[];
       writeField(
         args: AgentFieldWrite,
         toolCallId: string,

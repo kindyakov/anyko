@@ -19,6 +19,7 @@ import {
 import { assessEmployment, hasEmploymentFields } from './employment';
 import { inventorySections } from './inventory-layout';
 import { obligationFields, obligationTemplate } from './obligations';
+import { recordedObligations } from './recorded-obligations';
 import {
   filingMoneyWords,
   omittedStatementAttachments,
@@ -33,12 +34,20 @@ type Values = Readonly<Partial<Record<string, string | Row[] | null>>>;
 type FillingField = { key: string; columns: readonly { key: string }[] };
 
 const bflFillingLayouts = ['statement', 'inventory', 'creditors'] as const;
-export type TemplateFilling = {
-  functionId: 'bfl-v1';
+type BflParameters = {
   layout: (typeof bflFillingLayouts)[number];
   splitAttachments?: boolean | undefined;
   monthlyIncomeWording?: boolean | undefined;
 };
+
+export type TemplateFilling = BflParameters &
+  (
+    | { functionId: 'bfl-v1' }
+    | {
+        functionId: 'bfl-v2';
+        transactionWording?: { yes: string; no: string } | undefined;
+      }
+  );
 
 type Definition = {
   filling?: TemplateFilling | undefined;
@@ -51,119 +60,155 @@ type Definition = {
 const creditorHeaderColumns = ['name', 'inn', 'ogrn', 'address'];
 const descriptionColumns = ['description'];
 
-const templateFillers = {
-  'bfl-v1': {
-    accepts(parameters: Record<string, unknown>) {
-      return (
-        bflFillingLayouts.some((layout) => layout === parameters.layout) &&
-        (parameters.splitAttachments === undefined ||
-          typeof parameters.splitAttachments === 'boolean') &&
-        (parameters.monthlyIncomeWording === undefined ||
-          (parameters.layout === 'statement' &&
-            typeof parameters.monthlyIncomeWording === 'boolean')) &&
-        Object.keys(parameters).every((key) =>
-          [
-            'functionId',
-            'layout',
-            'splitAttachments',
-            'monthlyIncomeWording',
-          ].includes(key),
-        )
-      );
+function acceptsParameters(parameters: Record<string, unknown>) {
+  return (
+    bflFillingLayouts.some((layout) => layout === parameters.layout) &&
+    (parameters.splitAttachments === undefined ||
+      typeof parameters.splitAttachments === 'boolean') &&
+    (parameters.monthlyIncomeWording === undefined ||
+      (parameters.layout === 'statement' &&
+        typeof parameters.monthlyIncomeWording === 'boolean')) &&
+    Object.keys(parameters).every(
+      (key) =>
+        (key === 'transactionWording' && parameters.functionId === 'bfl-v2') ||
+        [
+          'functionId',
+          'layout',
+          'splitAttachments',
+          'monthlyIncomeWording',
+        ].includes(key),
+    )
+  );
+}
+
+function acceptsTransactionWording(wording: unknown): boolean {
+  return (
+    typeof wording === 'object' &&
+    wording !== null &&
+    'yes' in wording &&
+    typeof wording.yes === 'string' &&
+    !!wording.yes.trim() &&
+    'no' in wording &&
+    typeof wording.no === 'string' &&
+    !!wording.no.trim() &&
+    Object.keys(wording).length === 2
+  );
+}
+
+function bflOutputs(filling: TemplateFilling, fields: readonly FillingField[]) {
+  const { layout, splitAttachments } = filling;
+  const scalars = new Set(['signerName']);
+  const builtInFormats = new Map<
+    string,
+    { field: string; placeholder: string }
+  >();
+  const repeats = new Map<string, readonly string[]>();
+  const ownFields = new Set<string>();
+  if (obligationTemplate(layout)) {
+    scalars.add('debtTotal');
+    scalars.add('debtTotalWords');
+    // These catalog bindings describe outputs formatted by the filler.
+    builtInFormats.set('debtTotal', {
+      field: 'debtTotal',
+      placeholder: 'RUB_DECIMAL',
+    });
+    builtInFormats.set('debtTotalWords', {
+      field: 'debtTotal',
+      placeholder: 'RUB_WORDS',
+    });
+    repeats.set('creditorHeaders', creditorHeaderColumns);
+    for (const key of obligationFields) {
+      const columns = fields.find((field) => field.key === key)?.columns ?? [];
+      repeats.set(key, [...columns.map((column) => column.key), 'rowNumber']);
+      if (columns.length) ownFields.add(key);
+    }
+  }
+  if (bankruptcyStatement(layout)) {
+    if (hasEmploymentFields(fields)) scalars.add('employmentDetails');
+    for (const key of Object.keys({
+      ...statementValues(filling, {}),
+    }))
+      scalars.add(key);
+    repeats.set('attachments', descriptionColumns);
+    repeats.set('statementDebts', descriptionColumns);
+    const attachments = fields.find(({ key }) => key === 'attachments');
+    // Legacy BFL keeps this checklist field and projects it into the
+    // statement using the submitted attachment choices.
+    if (
+      attachments?.columns.length === 2 &&
+      attachments.columns.some(({ key }) => key === 'description') &&
+      attachments.columns.some(({ key }) => key === 'category')
+    )
+      ownFields.add('attachments');
+    if (splitAttachments) {
+      repeats.set('attachmentTail', descriptionColumns);
+      scalars.add('attachmentHeading');
+    }
+  }
+  for (const [key, rows] of Object.entries(
+    inventorySections(layout, {}, fields) ?? {},
+  ))
+    repeats.set(key, Object.keys(rows[0] ?? {}));
+  return {
+    scalars,
+    builtInFormats,
+    repeats,
+    ownFields,
+    sourceRowColumns({ key, columns }: FillingField) {
+      return [
+        ...collectionColumns(key, columns).map((column) => column.key),
+        'rowNumber',
+      ];
     },
-    outputs(filling: TemplateFilling, fields: readonly FillingField[]) {
-      const { layout, splitAttachments } = filling;
-      const scalars = new Set(['signerName']);
-      const builtInFormats = new Map<
-        string,
-        { field: string; placeholder: string }
-      >();
-      const repeats = new Map<string, readonly string[]>();
-      const ownFields = new Set<string>();
-      if (obligationTemplate(layout)) {
-        scalars.add('debtTotal');
-        scalars.add('debtTotalWords');
-        // These catalog bindings describe outputs formatted by the filler.
-        builtInFormats.set('debtTotal', {
-          field: 'debtTotal',
-          placeholder: 'RUB_DECIMAL',
-        });
-        builtInFormats.set('debtTotalWords', {
-          field: 'debtTotal',
-          placeholder: 'RUB_WORDS',
-        });
-        repeats.set('creditorHeaders', creditorHeaderColumns);
-        for (const key of obligationFields) {
-          const columns =
-            fields.find((field) => field.key === key)?.columns ?? [];
-          repeats.set(key, [
-            ...columns.map((column) => column.key),
-            'rowNumber',
-          ]);
-          if (columns.length) ownFields.add(key);
-        }
-      }
-      if (bankruptcyStatement(layout)) {
-        if (hasEmploymentFields(fields)) scalars.add('employmentDetails');
-        for (const key of Object.keys({
-          ...statementRequestValues({}),
-          ...statementLayout(layout, {}),
-        }))
-          scalars.add(key);
-        repeats.set('attachments', descriptionColumns);
-        repeats.set('statementDebts', descriptionColumns);
-        const attachments = fields.find(({ key }) => key === 'attachments');
-        // Legacy BFL keeps this checklist field and projects it into the
-        // statement using the submitted attachment choices.
-        if (
-          attachments?.columns.length === 2 &&
-          attachments.columns.some(({ key }) => key === 'description') &&
-          attachments.columns.some(({ key }) => key === 'category')
-        )
-          ownFields.add('attachments');
-        if (splitAttachments) {
-          repeats.set('attachmentTail', descriptionColumns);
-          scalars.add('attachmentHeading');
-        }
-      }
-      for (const [key, rows] of Object.entries(
-        inventorySections(layout, {}, fields) ?? {},
-      ))
-        repeats.set(key, Object.keys(rows[0] ?? {}));
-      return {
-        scalars,
-        builtInFormats,
-        repeats,
-        ownFields,
-        sourceRowColumns({ key, columns }: FillingField) {
-          return [
-            ...collectionColumns(key, columns).map((column) => column.key),
-            'rowNumber',
-          ];
-        },
-      };
-    },
-  },
-};
+  };
+}
 
 export function isTemplateFilling(value: unknown): value is TemplateFilling {
   if (typeof value !== 'object' || !value || !('functionId' in value))
     return false;
-  const { functionId } = value;
-  return (
-    typeof functionId === 'string' &&
-    Object.hasOwn(templateFillers, functionId) &&
-    templateFillers[functionId as keyof typeof templateFillers].accepts(value)
-  );
+  if (!acceptsParameters(value)) return false;
+  if (value.functionId === 'bfl-v1') return true;
+  if (value.functionId !== 'bfl-v2') return false;
+  const wording =
+    'transactionWording' in value ? value.transactionWording : undefined;
+  return 'layout' in value && value.layout === 'statement'
+    ? acceptsTransactionWording(wording)
+    : wording === undefined;
 }
 
 export function templateFillingOutputs(
   filling: Definition['filling'],
   fields: readonly FillingField[],
 ) {
-  return (
-    filling && templateFillers[filling.functionId].outputs(filling, fields)
-  );
+  return filling && bflOutputs(filling, fields);
+}
+
+function statementValues(
+  filling: TemplateFilling,
+  values: Values,
+  input = values,
+) {
+  const request = statementRequestValues(values);
+  const layout = statementLayout(filling.layout, input);
+  if (filling.functionId === 'bfl-v1') return { ...request, ...layout };
+  const answer = input.majorTransactionsAnswer;
+  const wording = filling.transactionWording;
+  const details = input.majorTransactionsDetails;
+  return {
+    requestDebtorName: request.requestDebtorName,
+    requestInsolvency: request.requestInsolvency,
+    debtorCitizenship: layout.debtorCitizenship,
+    requestCitizenship: layout.requestCitizenship,
+    statementAttachmentReferences: layout.statementAttachmentReferences,
+    majorTransactionsParagraph:
+      answer === 'yes' && wording
+        ? [wording.yes, typeof details === 'string' ? details.trim() : '']
+            .filter(Boolean)
+            .join(' ')
+        : answer === 'no' && wording
+          ? wording.no
+          : missingTemplateValue,
+  };
 }
 
 function signerName(values: Values, modern: boolean): string {
@@ -251,9 +296,10 @@ export function prepareTemplate(
   const statement = bankruptcyStatement(layout);
   const modern = usesBankruptcyProjection(layout);
   const values = { ...input };
-  const defaults: Record<string, string> = statement
-    ? statementDefaults(values)
-    : {};
+  const defaults: Record<string, string> =
+    statement && filling?.functionId === 'bfl-v1'
+      ? statementDefaults(values)
+      : {};
   const sro = statement ? statementSroValues(values) : {};
   Object.assign(values, sro);
   const employment =
@@ -316,8 +362,12 @@ export function prepareTemplate(
           }),
       );
   const computed = new Map<string, Row[]>();
+  const recorded =
+    filling?.functionId === 'bfl-v2' && obligationTemplate(layout)
+      ? recordedObligations(input.debts, input.businessDebts)
+      : undefined;
   const obligations = layout
-    ? projectBankruptcyCollections(layout, values)
+    ? projectBankruptcyCollections(layout, values, recorded)
     : null;
   if (obligations) {
     for (const key of obligationFields) {
@@ -360,14 +410,14 @@ export function prepareTemplate(
         : (obligations.totalWords ?? missingTemplateValue),
     );
   }
-  if (statement) {
+  if (statement && filling) {
     const attachments = attachmentDescriptions(
       input.submittedAttachments,
       packageAttachments,
     ).map(({ description }) => ({
       description: withFilingDateSuffix(description),
     }));
-    if (filling?.splitAttachments) {
+    if (filling.splitAttachments) {
       const tail = attachments.splice(-1);
       computed.set('attachmentTail', tail);
       scalars.set('attachmentHeading', tail.length ? 'Приложения:' : '');
@@ -378,13 +428,12 @@ export function prepareTemplate(
         'employmentDetails',
         employmentDetails ?? missingTemplateValue,
       );
-    for (const [key, value] of Object.entries({
-      ...statementRequestValues(values),
-      ...statementLayout(layout, input),
-    }))
-      scalars.set(key, value);
+    for (const [key, value] of Object.entries(
+      statementValues(filling, values, input),
+    ))
+      if (value !== undefined) scalars.set(key, value);
   }
-  const narratives = statementDebtNarratives(layout, input);
+  const narratives = statementDebtNarratives(layout, input, recorded?.groups);
   if (narratives) computed.set('statementDebts', narratives);
   for (const [key, rows] of Object.entries(
     inventorySections(layout, input, fields) ?? {},

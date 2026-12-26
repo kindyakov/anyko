@@ -117,8 +117,6 @@ export interface WorkStore extends WorkDeletionStore {
     workId: string,
   ): Promise<{
     id: bigint;
-    actorId: string;
-    documentIds: string[];
   } | null>;
   dispatchUploadGroup(
     workspaceId: string,
@@ -136,12 +134,6 @@ export interface WorkStore extends WorkDeletionStore {
     workspaceId: string,
     workId: string,
     link: ChecklistLink,
-  ): Promise<void>;
-  replaceChecklistSuggestions(
-    workspaceId: string,
-    workId: string,
-    documentIds: string[],
-    links: ChecklistLink[],
   ): Promise<void>;
   activeDocument(
     workspaceId: string,
@@ -266,7 +258,6 @@ export interface WorksPorts {
     | 'documents'
     | 'checklistLinks'
     | 'saveChecklistLink'
-    | 'replaceChecklistSuggestions'
     | 'worksForDocument'
     | 'pinPending'
     | 'updateRecognition'

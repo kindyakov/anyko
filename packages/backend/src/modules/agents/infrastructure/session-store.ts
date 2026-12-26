@@ -18,7 +18,8 @@ type Connection = Pick<
   | 'workAgentEvent'
   | 'workChatTurn'
   | 'run'
->;
+> &
+  Partial<Pick<Database, '$transaction'>>;
 // Сессия работы внутри транзакции действия (создание работы): токен превращается в клиент транзакции.
 export function agentSessionStoreFor(
   tx: Tx,
@@ -30,6 +31,7 @@ export function createAgentSessionStore(
   db: Connection,
   newId: () => string,
   logger?: Pick<Logger, 'warn'>,
+  maxProviderCalls?: number,
 ): AgentSessionStore {
   const view = (row: {
     id: string;
@@ -45,7 +47,7 @@ export function createAgentSessionStore(
     });
   return {
     chat: createAgentChatStore(db),
-    history: createAgentHistoryStore(db, newId, logger),
+    history: createAgentHistoryStore(db, newId, logger, maxProviderCalls),
     async get(workspaceId, workId) {
       const row = await db.workAgentSession.findFirst({
         where: { workspaceId, workId },

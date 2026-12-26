@@ -25,7 +25,9 @@ import { invalidateWork } from './mutations';
 export interface Upload {
   id: string;
   name: string;
-  state: 'uploading' | 'done' | 'failed';
+  file: File;
+  documentId?: string;
+  state: 'selected' | 'uploading' | 'done' | 'failed';
   reason?: string;
 }
 
@@ -115,41 +117,58 @@ export function useRetryWorkDocument(workspaceId: string, workId: string) {
   );
 }
 
-// Загружает файлы по одному и на каждый создаёт свой ключ. Ошибка одного файла отмечается в списке
-// и не прерывает остальные; 401 останавливает загрузку, сессию истекает кэш.
-export async function uploadWorkFiles(
-  files: File[],
-  send: (file: File, idempotencyKey: string) => Promise<boolean>,
-  setUploads: Dispatch<SetStateAction<Upload[]>>,
-): Promise<number> {
-  const batch: Upload[] = files.map((file) => ({
-    id: crypto.randomUUID(),
+export function selectWorkFiles(files: File[]): Upload[] {
+  return files.map((file) => ({
+    id: newIdempotencyKey(),
     name: file.name,
-    state: 'uploading',
+    file,
+    state: 'selected',
   }));
+}
+
+// Сохраняет ключ файла до подтверждения сервера, в том числе при повторе передачи.
+export async function uploadWorkFiles(
+  uploads: Upload[],
+  send: (item: Upload) => Promise<string | null>,
+  setUploads: Dispatch<SetStateAction<Upload[]>>,
+): Promise<Upload[]> {
+  let batch = uploads.map((item): Upload =>
+    item.state === 'done' ? item : { ...item, state: 'uploading' },
+  );
   const mark = (id: string, next: Partial<Upload>) => {
-    setUploads((items) =>
-      items.map((item) => (item.id === id ? { ...item, ...next } : item)),
-    );
+    batch = batch.map((item) => (item.id === id ? { ...item, ...next } : item));
+    setUploads(batch);
   };
   setUploads(batch);
-  let accepted = 0;
-  for (const [index, file] of files.entries()) {
-    const id = batch[index]?.id ?? '';
+  for (const item of batch) {
+    if (item.state === 'done') continue;
     try {
-      if (!(await send(file, newIdempotencyKey()))) {
-        setUploads((items) => items.filter((item) => item.id !== id));
-        continue;
-      }
-      accepted++;
-      mark(id, { state: 'done' });
+      const documentId = await send(item);
+      if (documentId) mark(item.id, { state: 'done', documentId });
+      else
+        mark(item.id, {
+          state: 'failed',
+          reason: `${item.name}: передача отменена`,
+        });
     } catch (failure) {
-      if (isUnauthorized(failure)) break;
-      mark(id, {
+      if (isUnauthorized(failure)) {
+        batch = batch.map((entry): Upload =>
+          entry.state === 'uploading'
+            ? {
+                ...entry,
+                state: 'failed',
+                reason: `${entry.name}: войдите, чтобы повторить передачу`,
+              }
+            : entry,
+        );
+        setUploads(batch);
+        break;
+      }
+      mark(item.id, {
         state: 'failed',
-        reason: uploadFailureMessage(file.name, failure),
+        reason: uploadFailureMessage(item.name, failure),
       });
     }
   }
-  return accepted;
+  return batch;
 }

@@ -121,7 +121,6 @@
       "dependencies": {
         "@anyko/database": "workspace:*",
         "@anyko/document-values": "workspace:*",
-        "@anyko/document-values": "workspace:*",
         "@anyko/llm": "workspace:*",
         "@anyko/logger": "workspace:*",
         "@aws-sdk/client-s3": "3.1162.0",
@@ -129,6 +128,7 @@
         "@mastra/core": "1.82.0",
         "@mastra/memory": "1.41.0",
         "@mastra/pg": "1.35.0",
+        "@xmldom/xmldom": "0.9.12",
         "better-auth": "1.7.17",
         "docxtemplater": "3.71.1",
         "fflate": "0.8.3",
