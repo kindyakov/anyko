@@ -1,26 +1,12 @@
-import type { FactsStore, FieldValues } from '..';
+import type { EditValuesInput, FactsStore } from '..';
 import { AppError } from '../../../platform/errors';
-import type { WorkId } from '../../../platform/ids';
 import type { WorkspaceScope } from '../../../platform/scope/workspace-scope';
-import type { FieldDefinition } from '../../../profiles/fields';
 import {
   editObligations,
   sameObligationCells,
   trackedObligationFields,
 } from '../domain/obligation-draft';
 import { editFacts } from '../domain/values';
-import type { ObligationEdits } from '../obligation-schema';
-
-export interface EditValuesInput {
-  workId: WorkId;
-  values: Partial<FieldValues>;
-  fields: readonly FieldDefinition[];
-  obligations?: {
-    edits: ObligationEdits;
-    revision: number;
-    quotes: ReadonlyMap<string, string>;
-  };
-}
 
 // Ручная правка значений: поля, изменённые юристом, помечаются как ручные (правила в editFacts).
 export const editValues =

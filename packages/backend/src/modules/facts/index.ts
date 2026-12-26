@@ -8,9 +8,9 @@ import type {
   FieldValues,
 } from '../../profiles/fields';
 
-import type { EditValuesInput } from './application/edit-values';
 import type { RunProposals } from './application/project-run-facts';
 import type { FactEvidence } from './domain/values';
+import type { ObligationEdits } from './obligation-schema';
 import type { WorkFacts } from './schemas';
 
 export {
@@ -58,6 +58,17 @@ export interface AcceptedRunCandidates {
     stage: 'extraction' | 'reconciliation';
     status: 'applied' | 'matched' | 'retained' | 'review' | 'rejected';
   }[];
+}
+
+export interface EditValuesInput {
+  workId: WorkId;
+  values: Partial<FieldValues>;
+  fields: readonly FieldDefinition[];
+  obligations?: {
+    edits: ObligationEdits;
+    revision: number;
+    quotes: ReadonlyMap<string, string>;
+  };
 }
 
 interface FactsCommands {
