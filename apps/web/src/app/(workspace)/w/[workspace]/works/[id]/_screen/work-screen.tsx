@@ -135,8 +135,12 @@ function WorkBody({
     else if (before === 'processing' && stage.kind === 'review')
       setStep((current) => (current === 'extraction' ? 'review' : current));
   }, [stage]);
-  const showAnalysis = () => setStep('extraction');
-  const analyze = () => commands.analyze(showAnalysis);
+  const showAnalysis = () => {
+    setStep('extraction');
+  };
+  const analyze = () => {
+    commands.analyze(showAnalysis);
+  };
   const generate = () => {
     commands.generate(() => {
       setStep('documents');
@@ -338,7 +342,6 @@ function WorkBody({
               }
             : undefined
         }
-        requiresRetry={openedSource?.status === 'failed'}
         recognitionFailure={
           openedSource?.status === 'failed'
             ? recognitionFailureText(openedSource.errorCode)

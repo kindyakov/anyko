@@ -61,8 +61,8 @@ export function WorkSources({
   retryDisabled: boolean;
   removing: boolean;
   batch: UploadBatchActions;
-  onAnalyze(): void;
-  onAnalysisAccepted(): void;
+  onAnalyze: () => void;
+  onAnalysisAccepted: () => void;
   batchBusy: boolean;
   onDelete: (document: Document) => Promise<void>;
   onOpen: (document: Document, page?: number) => void;

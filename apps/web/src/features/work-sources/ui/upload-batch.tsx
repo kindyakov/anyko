@@ -8,10 +8,10 @@ const filePlural = new Intl.PluralRules('ru');
 export interface UploadBatchActions {
   uploads: Upload[];
   fill: boolean;
-  select(files: File[]): Promise<number>;
-  clear(): void;
-  submit(fill: boolean, onSuccess: () => void): Promise<void>;
-  fillAccepted(onSuccess: () => void): void;
+  select: (files: File[]) => Promise<number>;
+  clear: () => void;
+  submit: (fill: boolean, onSuccess: () => void) => Promise<void>;
+  fillAccepted: (onSuccess: () => void) => void;
 }
 
 export function UploadBatch({
@@ -21,7 +21,7 @@ export function UploadBatch({
 }: {
   batch: UploadBatchActions;
   disabled: boolean;
-  onAccepted(): void;
+  onAccepted: () => void;
 }) {
   if (!batch.uploads.length) return null;
   const sending = batch.uploads.some(({ state }) => state === 'uploading');
@@ -83,7 +83,9 @@ export function UploadBatch({
         {batch.fill && accepted > 0 && !sending && (
           <Button
             disabled={disabled}
-            onClick={() => batch.fillAccepted(onAccepted)}
+            onClick={() => {
+              batch.fillAccepted(onAccepted);
+            }}
           >
             Заполнить по принятым
           </Button>

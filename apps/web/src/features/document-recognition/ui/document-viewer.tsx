@@ -30,8 +30,6 @@ import { endpointUrl } from '@/lib/api/call';
 import { ApiError } from '@/lib/api/errors';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
-import { recognitionRetryText } from '../model/error-texts';
-
 import { documentKind, DocumentOriginal } from './document-original';
 import { type ScrollSource, synchronizeScrolling } from './preview/scroll-sync';
 import { ScrollSyncSwitch } from './preview/scroll-sync-switch';
@@ -95,14 +93,12 @@ function PaperSkeleton() {
 
 export function DocumentViewer({
   document,
-  requiresRetry,
   recognitionFailure,
   retryDisabled,
   onRetry,
   onClose,
 }: {
   document: ViewedDocument | undefined;
-  requiresRetry: boolean;
   recognitionFailure?: string | undefined;
   retryDisabled: boolean;
   onRetry: (documentId: string) => void;
@@ -155,14 +151,14 @@ export function DocumentViewer({
   const text = (viewed: ViewedDocument) =>
     result.isPending ? (
       <PaperSkeleton />
-    ) : requiresRetry &&
+    ) : recognitionFailure &&
       result.error instanceof ApiError &&
       result.error.status === 409 &&
       result.error.code === 'NOT_READY' ? (
       <Notice
         tone="warning"
         role="status"
-        title={recognitionFailure ?? recognitionRetryText}
+        title={recognitionFailure}
         action={
           <DocumentRetryButton
             disabled={retryDisabled}

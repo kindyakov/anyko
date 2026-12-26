@@ -74,11 +74,12 @@ export function useWorkCommands(
     setError('');
     analysis.mutate(documentIds, { onSuccess, onError: fail });
   }
-  const analyzeUploaded = (ids: string[], onSuccess: () => void) =>
+  function analyzeUploaded(ids: string[], onSuccess: () => void) {
     analyzeDocuments(ids, () => {
       batch.finishFill();
       onSuccess();
     });
+  }
 
   return {
     error,

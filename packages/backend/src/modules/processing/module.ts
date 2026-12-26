@@ -30,8 +30,9 @@ export function createProcessingModule(deps: ProcessingDeps): ProcessingModule {
         eraseThreads: store.eraseThreads,
         sourceVisuals: (...args) => store.sourceVisuals(...args),
         active: (workspaceId, workId) => store.active(workspaceId, workId),
-        waitingAnalyses: store.waitingAnalyses,
-        releaseAnalysis: store.releaseAnalysis,
+        waitingAnalyses: () => store.waitingAnalyses(),
+        releaseAnalysis: (workspaceId, runId) =>
+          store.releaseAnalysis(workspaceId, runId),
       },
       commands: { start },
       queries: {
