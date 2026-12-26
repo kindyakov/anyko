@@ -269,7 +269,6 @@ export function PackagePreview(props: Props) {
               document={document}
               values={paperValues}
               prepared={prepared}
-              managedCollections={managedCollections}
               disabled={disabled}
               onChange={onChange}
             />

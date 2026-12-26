@@ -25,7 +25,6 @@ export function PreviewPaper({
   document,
   values,
   prepared,
-  managedCollections,
   disabled,
   onChange,
 }: {
@@ -33,13 +32,13 @@ export function PreviewPaper({
   document: DocumentPackage['documents'][number];
   values: FieldValues;
   prepared: ReturnType<typeof prepareTemplate>;
-  managedCollections?: readonly FieldKey[] | undefined;
   disabled: boolean;
   onChange: (key: FieldKey, value: FieldValue) => void;
 }) {
   const listNumbers = new Map<string, number>();
   const { version, margins } = document;
   const { scalars, repeating, computedRepeats, defaults } = prepared;
+  const computed = new Set(computedRepeats);
   const scalar = (key: string) =>
     Object.hasOwn(scalars, key) ? scalars[key] : undefined;
   const collectionRows = (key: string) =>
@@ -54,16 +53,15 @@ export function PreviewPaper({
         rows.map((row, i) => (i === index ? { ...row, [key]: next } : row)),
       );
     };
-  const collectionNote = (key: FieldKey, collection: FieldValue) =>
-    !managedCollections?.includes(key) && (
-      <CollectionNote
-        fieldKey={key}
-        fields={pack.fields}
-        collection={collection}
-        disabled={disabled}
-        onChange={onChange}
-      />
-    );
+  const collectionNote = (key: FieldKey, collection: FieldValue) => (
+    <CollectionNote
+      fieldKey={key}
+      fields={pack.fields}
+      collection={collection}
+      disabled={disabled}
+      onChange={onChange}
+    />
+  );
   const tokens = (
     p: PreviewParagraph,
     row?: FieldRow,
@@ -93,7 +91,7 @@ export function PreviewPaper({
           const rowIndex = (rowNumber ?? 1) - 1;
           const display = Object.hasOwn(row, key) ? row[key] : undefined;
           if (
-            computedRepeats.includes(rowField) ||
+            computed.has(rowField) ||
             (Array.isArray(source) && !source.length && document.filling)
           )
             return (display ?? missingTemplateValue) + suffix;

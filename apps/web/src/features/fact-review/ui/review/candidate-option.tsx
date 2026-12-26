@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { FieldValue } from '@anyko/contracts/catalog';
@@ -7,6 +8,31 @@ import { CandidateValue } from '../work-fields';
 
 import { type Findings, FindingSources } from './finding-sources';
 import type { OpenSource } from './source-fragments';
+
+export function CandidateOptionsIntro({
+  count,
+  hasMatch,
+}: {
+  count: number;
+  hasMatch: boolean;
+}) {
+  return (
+    <>
+      <p className="text-muted flex items-center gap-1.5 text-[11px] font-medium tracking-wide uppercase">
+        <Sparkles size={13} aria-hidden />
+        {hasMatch ? 'Другие варианты модели' : 'Варианты модели'}
+        <span className="tabular-nums">· {count}</span>
+      </p>
+      {count > 1 && (
+        <p className="text-sm text-amber-100/90">
+          {hasMatch
+            ? 'В файлах есть и другие значения — проверьте, какое верное.'
+            : 'Файлы расходятся — выберите верное значение.'}
+        </p>
+      )}
+    </>
+  );
+}
 
 /**
  * Вариант значения для поля: само значение и действие стоят первыми,

@@ -95,8 +95,6 @@ function normalizeCells(
   }
   if (!item.exclusionReason && !cells.name && !cells.creditorLegalName)
     obligationError(key, [index, 'cells', 'name'], 'required');
-  if (item.balanceEvidence && !cells.amountDate)
-    obligationError(key, [index, 'cells', 'amountDate'], 'required');
   return cells;
 }
 
@@ -146,6 +144,8 @@ function editCollection(
       before && sameObligationCells(before, item.cells)
         ? before
         : normalizeCells(item, key, index, field);
+    if (item.balanceEvidence && !cells.amountDate)
+      obligationError(key, [index, 'cells', 'amountDate'], 'required');
     const beforeEvidence = existing?.row.balanceEvidence ?? null;
     if (
       beforeEvidence &&

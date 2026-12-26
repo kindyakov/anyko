@@ -1,5 +1,3 @@
-import { Sparkles } from 'lucide-react';
-
 import type {
   FieldKey,
   FieldValue,
@@ -26,7 +24,7 @@ import {
 } from '@/features/fact-review/model/review';
 
 import { ReviewFieldActions } from './actions/review-field-actions';
-import { CandidateOption } from './candidate-option';
+import { CandidateOption, CandidateOptionsIntro } from './candidate-option';
 import { CourtChoices } from './court-choices';
 import { CurrentCandidateValue } from './current-candidate-value';
 import { FieldCardHeader } from './field-card-header';
@@ -225,20 +223,10 @@ export function CandidateList({
                     className="mt-5 space-y-2.5"
                     aria-label="Варианты модели"
                   >
-                    <p className="text-muted flex items-center gap-1.5 text-[11px] font-medium tracking-wide uppercase">
-                      <Sparkles size={13} aria-hidden />
-                      {matching.length
-                        ? 'Другие варианты модели'
-                        : 'Варианты модели'}
-                      <span className="tabular-nums">· {options.length}</span>
-                    </p>
-                    {options.length > 1 && (
-                      <p className="text-sm text-amber-100/90">
-                        {matching.length
-                          ? 'В файлах есть и другие значения — проверьте, какое верное.'
-                          : 'Файлы расходятся — выберите верное значение.'}
-                      </p>
-                    )}
+                    <CandidateOptionsIntro
+                      count={options.length}
+                      hasMatch={matching.length > 0}
+                    />
                     {options.map((option, index) => (
                       <CandidateOption
                         number={options.length > 1 ? index + 1 : undefined}
