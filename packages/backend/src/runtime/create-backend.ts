@@ -331,7 +331,12 @@ export function createBackend(
     },
   };
   const agentsFacade = createAgentsModule({
-    store: createAgentSessionStore(db, uuidV7, logger),
+    store: createAgentSessionStore(
+      db,
+      uuidV7,
+      logger,
+      validated.worker?.modelMaxProviderCalls,
+    ),
     storeFor: (tx) => agentSessionStoreFor(tx, uuidV7),
     model,
   });

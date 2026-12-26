@@ -41,6 +41,11 @@ const schema = z
     LLM_CONFIG_ENCRYPTION_KEY: z.string().regex(/^[a-f\d]{64}$/i),
     ANYKO_ANALYSIS_STEPWISE: analysisStepwiseSchema,
     ANYKO_MIN_MODEL_CONTEXT_TOKENS: minModelContextSchema,
+    ANYKO_MODEL_MAX_PROVIDER_CALLS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .optional(),
     ANYKO_CHAT_MAX_MODEL_CALLS: z.coerce
       .number()
       .int()
@@ -151,6 +156,7 @@ export function parseBackendEnv(
       analysisMaxModelCalls: value.ANYKO_ANALYSIS_MAX_MODEL_CALLS,
       analysisMaxReads: value.ANYKO_ANALYSIS_MAX_READS,
       analysisReviewMaxReads: value.ANYKO_ANALYSIS_REVIEW_MAX_READS,
+      modelMaxProviderCalls: value.ANYKO_MODEL_MAX_PROVIDER_CALLS,
       chatMaxModelCalls: value.ANYKO_CHAT_MAX_MODEL_CALLS,
       reconcileMaxModelCalls: value.ANYKO_RECONCILE_MAX_MODEL_CALLS,
       reconcileMaxReads: value.ANYKO_RECONCILE_MAX_READS,

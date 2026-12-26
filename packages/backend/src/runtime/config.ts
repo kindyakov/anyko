@@ -54,6 +54,7 @@ const backendConfigSchema = z
         analysisMaxModelCalls: z.number().int().min(1).max(64).optional(),
         analysisMaxReads: z.number().int().min(1).max(256).optional(),
         analysisReviewMaxReads: z.number().int().min(1).max(256).optional(),
+        modelMaxProviderCalls: z.number().int().positive().optional(),
         chatMaxModelCalls: z.number().int().min(1).max(64).optional(),
         reconcileMaxModelCalls: z.number().int().min(1).max(64).optional(),
         reconcileMaxReads: z.number().int().min(1).max(256).optional(),

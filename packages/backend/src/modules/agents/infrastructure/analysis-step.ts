@@ -338,8 +338,11 @@ export function createAnalysisStepAgent(options: {
             structuredOutput: false,
             streamIdleTimeoutMs: options.streamIdleTimeoutMs,
           },
-          input.observe,
-          trace,
+          {
+            observe: input.observe,
+            trace,
+            assertCurrent: () => input.assertCurrent(),
+          },
         ),
         tools: {
           ...read.tools,

@@ -120,7 +120,7 @@ export function createLocalModelTrace(
             `${timestamp.replaceAll(':', '-')}-${context.stage}-${document}-${String(attemptNumber)}-${nonce}.json`,
           );
           const [request, init] = args;
-          const prompt = await readProviderRequest(request, init, true).catch(
+          const prompt = await readProviderRequest(request, init).catch(
             () => null,
           );
           const recordResponse = async (

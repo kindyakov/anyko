@@ -2,9 +2,11 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { z } from 'zod';
 
 import { createLocalModelTrace, type ModelTraceContext } from './local-trace';
+import { gateProviderToolCalls } from './model-response';
 import {
   observeProviderFetch,
   type ProviderCallObserver,
+  ProviderHistoryError,
 } from './provider-calls';
 import {
   ProviderStreamIdleError,
@@ -61,6 +63,8 @@ export type LlmErrorCode =
   | 'LLM_CONTEXT_TOO_SMALL'
   | 'LLM_COMPLETION_LIMIT'
   | 'LLM_STEP_LIMIT'
+  | 'LLM_PROVIDER_CALL_LIMIT'
+  | 'LLM_HISTORY_UNAVAILABLE'
   | 'LLM_READ_LIMIT'
   | 'LLM_REQUEST_REJECTED';
 
@@ -87,15 +91,21 @@ const llmErrorMessages = {
     'Контекстное окно модели меньше допустимого. Выберите в настройках модель с большим окном.',
   LLM_COMPLETION_LIMIT: 'Ответ модели оборвался на предельном числе токенов.',
   LLM_STEP_LIMIT: 'Достигнут предел обращений к модели на одном шаге анализа.',
+  LLM_PROVIDER_CALL_LIMIT:
+    'Достигнут предел отправок провайдеру в этом запуске.',
+  LLM_HISTORY_UNAVAILABLE:
+    'Не удалось сохранить ответ модели перед выполнением действий.',
   LLM_READ_LIMIT: 'Достигнут предел чтений при итоговой сверке.',
   LLM_REQUEST_REJECTED: 'Провайдер модели отклонил запрос.',
 } satisfies Record<LlmErrorCode, string>;
 
 /** No provider body, prompt or credential crosses the application error seam. */
 export function llmError(error: unknown, signal?: AbortSignal): LlmError {
-  if (error instanceof LlmError) return error;
   let cause = error;
   for (let depth = 0; cause instanceof Error && depth < 6; depth++) {
+    if (cause instanceof LlmError) return cause;
+    if (cause instanceof ProviderHistoryError)
+      return new LlmError('LLM_HISTORY_UNAVAILABLE');
     if (cause instanceof ProviderStreamIdleError)
       return new LlmError('LLM_STREAM_IDLE');
     cause = cause.cause;
@@ -162,9 +172,17 @@ export function createModelGateway(
     model(
       connection: ModelConnection,
       selection: ModelSelection,
-      observe?: ProviderCallObserver,
-      trace?: ReturnType<typeof createLocalModelTrace>,
-      outputSchema?: z.ZodType,
+      {
+        observe,
+        trace,
+        outputSchema,
+        assertCurrent,
+      }: {
+        observe?: ProviderCallObserver | undefined;
+        trace?: ReturnType<typeof createLocalModelTrace> | undefined;
+        outputSchema?: z.ZodType;
+        assertCurrent?: (() => Promise<void>) | undefined;
+      } = {},
     ) {
       const parsedConnection = connectionSchema.safeParse(connection);
       const parsedModel = modelSchema.safeParse(selection);
@@ -175,21 +193,19 @@ export function createModelGateway(
       const idleTimeoutMs = parsedModel.data.streamIdleTimeoutMs;
       const transport = idleTimeoutMs
         ? watchProviderStream(baseFetch, idleTimeoutMs)
-        : options.fetch;
-      const observed = observe
-        ? observeProviderFetch(transport ?? baseFetch, observe)
-        : transport;
-      const traced = trace ? trace.wrap(observed ?? baseFetch) : observed;
+        : baseFetch;
+      const observed = observeProviderFetch(transport, observe, assertCurrent);
+      const traced = trace ? trace.wrap(observed) : observed;
       const schema = outputSchema
         ? z.toJSONSchema(outputSchema, { target: 'draft-07', io: 'input' })
         : undefined;
-      return createOpenAICompatible({
+      const model = createOpenAICompatible({
         name: config.id,
         baseURL: config.baseURL,
         apiKey: config.apiKey,
         supportsStructuredOutputs: parsedModel.data.structuredOutput,
         ...(idleTimeoutMs && { includeUsage: true }),
-        ...(traced ? { fetch: traced } : {}),
+        fetch: traced,
         // Keep the native contract identical to the application schema. Agent
         // SDK compatibility converts bounds such as minimum and minItems to prose.
         ...(schema && {
@@ -211,6 +227,7 @@ export function createModelGateway(
           },
         }),
       }).chatModel(parsedModel.data.id);
+      return parsedModel.data.tools ? gateProviderToolCalls(model) : model;
     },
   };
 }

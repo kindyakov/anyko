@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { Database } from '@anyko/database';
+import { LlmError } from '@anyko/llm';
 import type { Logger } from '@anyko/logger';
 
 import {
@@ -13,7 +14,8 @@ import {
 } from '../application/chat';
 import type { AgentHistoryStore } from '../application/history';
 
-type HistoryDb = Pick<Database, 'workAgentEvent' | 'run'>;
+type HistoryDb = Pick<Database, 'workAgentEvent' | 'run'> &
+  Partial<Pick<Database, '$transaction'>>;
 
 const successfulWrite = (tool: string) => ({
   stage: 'chat',
@@ -143,6 +145,7 @@ export function createAgentHistoryStore(
   db: HistoryDb,
   newId: () => string,
   logger?: Pick<Logger, 'warn'>,
+  maxProviderCalls?: number,
 ): AgentHistoryStore {
   return {
     record(ref) {
@@ -155,32 +158,53 @@ export function createAgentHistoryStore(
         },
         observe:
           ({ imagePath, ...call }) =>
-          async (input) => {
+          async (input, beforeSend) => {
             const id = newId();
-            await db.workAgentEvent.create({
-              data: {
-                id,
-                ...ref,
-                ...call,
-                kind: 'provider',
-                status: 'running',
-                input: imagePath
-                  ? JSON.stringify({
-                      imagePath,
-                      request: input ? (JSON.parse(input) as unknown) : null,
-                    })
-                  : input,
-              },
-              select: { id: true },
-            });
+            const create = async (tx: Pick<HistoryDb, 'workAgentEvent'>) => {
+              await beforeSend?.();
+              await tx.workAgentEvent.create({
+                data: {
+                  id,
+                  ...ref,
+                  ...call,
+                  kind: 'provider',
+                  status: 'running',
+                  input: imagePath
+                    ? JSON.stringify({
+                        imagePath,
+                        request: input ? (JSON.parse(input) as unknown) : null,
+                      })
+                    : input,
+                },
+                select: { id: true },
+              });
+            };
+            if (maxProviderCalls === undefined) {
+              await create(db);
+            } else {
+              if (!db.$transaction)
+                throw new Error('PROVIDER_RESERVATION_REQUIRES_TRANSACTION');
+              await db.$transaction(async (tx) => {
+                const { workspaceId, workId, runId } = ref;
+                const lock = `anyko:provider-calls:${workspaceId}:${runId}`;
+                await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
+                const used = await tx.workAgentEvent.count({
+                  where: { workspaceId, workId, runId, kind: 'provider' },
+                });
+                if (used >= maxProviderCalls)
+                  throw new LlmError('LLM_PROVIDER_CALL_LIMIT');
+                await create(tx);
+              });
+            }
             return async (result) => {
               // Erasure cascades through the session. A late response cannot recreate it.
               try {
-                await db.workAgentEvent.updateMany({
+                const { count } = await db.workAgentEvent.updateMany({
                   where: { id, ...ref },
                   data: result,
                 });
-              } catch {
+                if (!count) throw new Error('PROVIDER_HISTORY_MISSING');
+              } catch (error) {
                 logger?.warn({
                   event: 'work_agent_history_completion_failed',
                   jobId: ref.runId,
@@ -188,6 +212,7 @@ export function createAgentHistoryStore(
                   provider: call.provider,
                   model: call.model,
                 });
+                throw error;
               }
             };
           },

@@ -287,7 +287,16 @@ test('history retains answers without usage and reads usage sent in a separate s
   };
   const frames = [
     { choices: [{ delta: { content: 'Видимый ответ' } }] },
-    { usage: { prompt_tokens: 2, completion_tokens: 4 } },
+    { choices: [{ delta: {}, finish_reason: 'stop' }] },
+    {
+      usage: { prompt_tokens: 2, prompt_tokens_details: { cached_tokens: 1 } },
+    },
+    {
+      usage: {
+        completion_tokens: 4,
+        completion_tokens_details: { reasoning_tokens: 2 },
+      },
+    },
   ]
     .map((frame) => `data: ${JSON.stringify(frame)}\n\n`)
     .join('');
@@ -333,6 +342,8 @@ test('history retains answers without usage and reads usage sent in a separate s
     errorCode: null,
     inputTokens: 2,
     outputTokens: 4,
+    cachedInputTokens: 1,
+    reasoningTokens: 2,
   });
 });
 
