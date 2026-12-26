@@ -59,50 +59,56 @@ def table_rows(node):
 
 def image_relationships(archive, parse):
     try:
-        root = parse('word/_rels/document.xml.rels')
+        root = parse(archive, 'word/_rels/document.xml.rels')
     except KeyError:
-        return set()
-    locations = set()
-    names = set(archive.namelist())
-    supported = {'.png', '.jpeg', '.jpg', '.webp', '.gif', '.bmp'}
+        return {}
+    locations = {}
     for relation in root:
+        identity = relation.get('Id')
+        if not identity or not relation.get('Type', '').endswith('/image'):
+            continue
         target = relation.get('Target')
-        if (not target or relation.get('TargetMode') == 'External'
-                or not relation.get('Type', '').endswith('/image')):
+        if identity in locations or not target or relation.get('TargetMode') == 'External':
+            locations[identity] = None
             continue
         target = unquote(target)
         path = posixpath.normpath(target.lstrip('/') if target.startswith('/') else posixpath.join('word', target))
-        if path.startswith('word/media/') and path in names and posixpath.splitext(path)[1].lower() in supported:
-            locations.add(relation.get('Id'))
+        locations[identity] = path if path.startswith('word/media/') else None
     return locations
 
 
-def save_docx_fragments(data, writer):
+def save_docx_fragments(data, writer, assets, prepared=None):
     from lxml import etree
 
     fragments = Fragments()
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         parser = etree.XMLParser(resolve_entities=False, no_network=True)
 
-        def parse(path):
-            entry = archive.getinfo(path)
+        def parse(document, path):
+            entry = document.getinfo(path)
             if entry.file_size > 16 * 1024 * 1024:
                 raise ValueError('DOCUMENT_VISUALS_TOO_LARGE')
-            return etree.fromstring(archive.read(entry), parser=parser)
+            return etree.fromstring(document.read(entry), parser=parser)
 
-        body = parse('word/document.xml').find(WORD + 'body')
-        pictures = image_relationships(archive, parse)
+        body = parse(archive, 'word/document.xml').find(WORD + 'body')
+        original_pictures = image_relationships(archive, parse)
+        pictures = original_pictures
+        if prepared is not None:
+            # Normalization can retarget a legacy image while preserving its relationship ID.
+            with zipfile.ZipFile(io.BytesIO(prepared)) as processing_copy:
+                pictures = image_relationships(processing_copy, parse)
+        image_paths = {identity: assets.get(pictures.get(identity)) for identity in original_pictures}
         if body is None:
             fragments.add('body.gap', 'gap', {'type': 'source'}, 'unread', reason='structure-unavailable')
         else:
-            add_body(fragments, body, pictures)
+            add_body(fragments, body, image_paths)
         for index, name in enumerate(sorted(set(archive.namelist())), start=1):
             if name.startswith(('word/header', 'word/footer', 'word/footnotes.', 'word/endnotes.')) and name.endswith('.xml'):
                 fragments.add(f'part{index}.gap', 'gap', {'type': 'source'}, 'unread', reason='structure-unavailable')
     fragments.save(writer)
 
 
-def add_body(fragments, body, pictures):
+def add_body(fragments, body, image_paths):
     for block, node in enumerate(body, start=1):
         if node.tag == WORD + 'sectPr':
             continue
@@ -124,7 +130,9 @@ def add_body(fragments, body, pictures):
             target = f'{identity}.i{number}'
             place = {**position, 'visual': number}
             refs = {part.get(name) for part in visual.iter() for name in REL_ATTRIBUTES}
-            if refs & pictures:
-                fragments.add(target, 'image', place, 'unverified')
+            paths = {image_paths[ref] for ref in refs if ref in image_paths}
+            path = paths.pop() if len(paths) == 1 else None
+            if path:
+                fragments.add(target, 'image', place, 'unverified', imagePath=path)
             else:
                 fragments.add(target, 'gap', place, 'unread', reason='image-unavailable')

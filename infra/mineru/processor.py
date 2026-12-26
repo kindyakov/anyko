@@ -58,12 +58,13 @@ def visual_inputs(writer, data, extension, recognize=None):
     from PIL import Image, ImageOps, ImageSequence
 
     frames = []
-    seen = set()
+    exported_by_fingerprint = {}
 
     def fingerprint(image):
         return image.size, sha256(image.convert('RGBA').tobytes()).digest()
 
     def add(name, payload):
+        paths = set()
         with Image.open(io.BytesIO(payload)) as image:
             if image.width * image.height > 25_000_000:
                 raise ValueError('IMAGE_TOO_LARGE')
@@ -75,9 +76,9 @@ def visual_inputs(writer, data, extension, recognize=None):
                 oriented = ImageOps.exif_transpose(frame)
                 if extension == 'docx':
                     identity = fingerprint(oriented)
-                    if identity in seen:
+                    if identity in exported_by_fingerprint:
+                        paths.add(exported_by_fingerprint[identity])
                         continue
-                    seen.add(identity)
                 normalized = oriented.convert('RGB')
                 if extension in RASTER_FORMATS and ('A' in oriented.getbands() or 'transparency' in oriented.info):
                     transparent = oriented.convert('RGBA')
@@ -90,7 +91,12 @@ def visual_inputs(writer, data, extension, recognize=None):
                 normalized.thumbnail((2400, 2400))
                 output = io.BytesIO()
                 normalized.save(output, format='JPEG', quality=88)
-                writer.write(f'{name}-{index:03d}.jpg', output.getvalue())
+                path = f'{name}-{index:03d}.jpg'
+                writer.write(path, output.getvalue())
+                if extension == 'docx':
+                    exported_by_fingerprint[identity] = path
+                    paths.add(path)
+        return paths.pop() if len(paths) == 1 else None
 
     if extension in RASTER_FORMATS:
         register_image_format(extension)
@@ -104,13 +110,18 @@ def visual_inputs(writer, data, extension, recognize=None):
                 with Image.open(io.BytesIO(payload)) as image:
                     if image.width * image.height > 25_000_000:
                         raise ValueError('IMAGE_TOO_LARGE')
-                    seen.add(fingerprint(ImageOps.exif_transpose(image)))
+                    if getattr(image, 'n_frames', 1) == 1:
+                        identity = fingerprint(ImageOps.exif_transpose(image))
+                        exported_by_fingerprint.setdefault(identity, path)
+        assets = {}
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             media = media_entries(archive.infolist(), MAX_IMAGES)
             for index, entry in enumerate(media):
                 if PurePosixPath(entry.filename).suffix.lower() not in {'.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff', '.gif', '.bmp'}:
                     raise ValueError('UNSUPPORTED_DOCUMENT_VISUAL')
-                add(f'images/docx-media-{index:03d}', archive.read(entry))
+                path = add(f'images/docx-media-{index:03d}', archive.read(entry))
+                assets[entry.filename] = None if entry.filename in assets else path
+        return assets
     return frames
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -288,11 +299,14 @@ class Processor:
                     if extension in RASTER_FORMATS and self.parse is None:
                         from mineru.utils.async_utils import run_sync
                         await run_sync(save_raster_text, writer, original, extension, self.ocr_model)
+                    elif extension == 'docx':
+                        assets = visual_inputs(writer, data, extension)
+                        if self.parse is None:
+                            from docx_fragments import save_docx_fragments
+                            prepared = data if data is not original else None
+                            await run_sync(save_docx_fragments, original, writer, assets, prepared)
                     else:
                         visual_inputs(writer, data, extension)
-                    if extension == 'docx' and self.parse is None:
-                        from docx_fragments import save_docx_fragments
-                        await run_sync(save_docx_fragments, original, writer)
                     return writer.archive()
                 finally:
                     tempfile.tempdir = previous_tempdir
