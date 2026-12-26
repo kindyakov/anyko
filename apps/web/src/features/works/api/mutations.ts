@@ -25,6 +25,7 @@ import {
   withIdempotencyKey,
 } from '@/lib/api/idempotency';
 
+import { isUnsettledAnalysis } from './analysis-outcome';
 import { workKeys } from './keys';
 
 // Тело сохранения сведений: значения формы и ревизия работы, на которой начаты правки.
@@ -140,7 +141,8 @@ export function useAnalyzeWork(workspaceId: string, workId: string) {
     }) => {
       const sorted = documentIds.toSorted();
       const signature = sorted.join(',');
-      const key = keys.get(signature) ?? createIdempotencyKey();
+      const key =
+        keys.get(signature) ?? createIdempotencyKey(isUnsettledAnalysis);
       keys.set(signature, key);
       const response = await withIdempotencyKey(key, (idempotencyKey) =>
         callApi(analyzeWork, {
