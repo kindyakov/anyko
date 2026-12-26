@@ -6,14 +6,17 @@ import unittest
 import zipfile
 
 sys.path.insert(0, str(Path('infra/mineru').resolve()))
-from processor import ZipWriter
+from processor import ZipWriter, visual_inputs
 from source_fragments import SOURCE_FRAGMENTS
 
 
 class SourceFragmentReview(unittest.TestCase):
     def test_docx_preserves_block_order_and_marks_missing_attachments(self):
+        from PIL import Image
         from docx_fragments import save_docx_fragments
 
+        picture = io.BytesIO()
+        Image.new('RGB', (32, 16), 'white').save(picture, format='PNG')
         source = io.BytesIO()
         with zipfile.ZipFile(source, 'w') as archive:
             archive.writestr('word/document.xml', """
@@ -36,9 +39,10 @@ class SourceFragmentReview(unittest.TestCase):
                       Target="https://invalid.example/scan.png" TargetMode="External"/>
                 </Relationships>
             """)
-            archive.writestr('word/media/scan.png', b'fixture')
+            archive.writestr('word/media/scan.png', picture.getvalue())
         writer = ZipWriter()
-        save_docx_fragments(source.getvalue(), writer)
+        assets = visual_inputs(writer, source.getvalue(), 'docx')
+        save_docx_fragments(source.getvalue(), writer, assets)
         fragments = json.loads(writer.files[SOURCE_FRAGMENTS])['fragments']
         self.assertEqual(
             [(item['id'], item['kind']) for item in fragments],
@@ -47,6 +51,7 @@ class SourceFragmentReview(unittest.TestCase):
         self.assertEqual(fragments[0]['text'], 'Договор 13')
         self.assertEqual(fragments[1]['rows'][0][1]['text'], '450,00')
         self.assertEqual(fragments[2]['position'], {'type': 'docx', 'block': 3, 'visual': 1})
+        self.assertIn(fragments[2]['imagePath'], writer.files)
         self.assertEqual(fragments[3]['reason'], 'image-unavailable')
 
     def test_raster_locations_keep_each_frame_and_low_confidence_region(self):
