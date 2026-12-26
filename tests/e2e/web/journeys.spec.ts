@@ -310,6 +310,55 @@ test('chat shows incremental Markdown and resumes after a reload and a stream di
   await expect(chat.getByText('Проверяю доступные сведения.')).toBeHidden();
 });
 
+test('a chat question opens both cited original sources after a reload', async ({
+  page,
+}) => {
+  await page.goto('/sign-in');
+  await signIn(page, 'OWNER');
+  await page.getByRole('button', { name: 'Новая работа' }).click();
+  const creation = page.getByRole('dialog', { name: 'Новая работа' });
+  await creation.getByLabel('Название работы').fill('Вопрос по двум справкам');
+  await creation.getByRole('button', { name: 'Создать и открыть' }).click();
+  const bytes = await readFile(resolve('tests/e2e/fixtures/source.pdf'));
+  await page.getByLabel('Файлы клиента').setInputFiles(
+    ['chat-current.pdf', 'chat-earlier.pdf'].map((name) => ({
+      name,
+      mimeType: 'application/pdf',
+      buffer: Buffer.concat([bytes, Buffer.from(`\n% ${name}`)]),
+    })),
+  );
+  await page
+    .getByRole('button', { name: 'Только загрузить', exact: true })
+    .click();
+  const sources = page.getByRole('region', { name: /Файлы работы/ });
+  await expect(
+    sources.getByText('Версия распознавания 1', { exact: true }),
+  ).toHaveCount(2);
+  const openChat = () =>
+    page.getByRole('button', { name: 'Агент', exact: true }).click();
+  await openChat();
+  const chat = agentPanel(page);
+  await chat
+    .getByRole('textbox', { name: 'Сообщение агенту' })
+    .fill('Почему суммы различаются?');
+  await chat.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await expect(
+    chat.getByText('относятся к разным датам.', { exact: false }),
+  ).toBeVisible();
+  await page.reload();
+  if (!(await chat.isVisible())) await openChat();
+  for (const [label, filename, content] of [
+    ['Текущая справка', 'chat-current.pdf', 'Текущая сумма 156506.72 рубля.'],
+    ['Прежняя справка', 'chat-earlier.pdf', 'Прежняя сумма 151000.00 рубля.'],
+  ] as const) {
+    await chat.getByRole('link', { name: label }).click();
+    const viewer = page.getByRole('dialog', { name: filename });
+    await expect(viewer.getByRole('blockquote')).toHaveText(content);
+    await page.keyboard.press('Escape');
+    await expect(viewer).toBeHidden();
+  }
+});
+
 test('chat field history restores the selected field and keeps other values', async ({
   page,
 }, testInfo) => {
@@ -356,6 +405,9 @@ test('chat field history restores the selected field and keeps other values', as
   ).toBeVisible();
 
   await message.fill('Поменяйте фамилию на Петрова.');
+  await chat
+    .getByRole('checkbox', { name: 'Разрешить правки в этом поручении' })
+    .check();
   await send.click();
   const entry = chat.getByRole('article').filter({
     hasText: 'Поменяйте фамилию на Петрова.',
@@ -445,6 +497,9 @@ test('chat field history restores the selected field and keeps other values', as
   await details.getByRole('button', { name: 'К чату' }).click();
   await expect(chat).toBeVisible();
   await message.fill('Запишите таблицу в поле фамилии.');
+  await chat
+    .getByRole('checkbox', { name: 'Разрешить правки в этом поручении' })
+    .check();
   await send.click();
   const rejected = chat.getByRole('article').filter({
     hasText: 'Запишите таблицу в поле фамилии.',
@@ -838,12 +893,22 @@ test('the source stays on its original OCR until the user confirms the update', 
     sources.getByText('Версия распознавания 1', { exact: true }),
   ).toBeVisible();
   const address = page.url();
-  const openSource = () =>
-    sources.getByRole('button', { name: `Просмотреть ${name}` }).click();
+  const sourceButton = sources.getByRole('button', {
+    name: `Просмотреть ${name}`,
+  });
+  const openSource = () => sourceButton.click();
   const viewer = page.getByRole('dialog', { name });
   await openSource();
-  await expect(viewer.getByText('Текст ревизии 1.')).toBeVisible();
+  await expect(viewer.getByRole('blockquote')).toHaveText('Текст ревизии 1.');
+  await viewer.getByRole('button', { name: 'Страница 1 · Пропуск' }).click();
+  await expect(
+    viewer.getByText('В этой области нет доступного распознанного текста.'),
+  ).toBeVisible();
+  await expect(
+    viewer.getByRole('img', { name: 'Область фрагмента' }),
+  ).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(sourceButton).toBeFocused();
   await page.getByRole('link', { name: /Распознавание/ }).click();
   await page
     .getByRole('searchbox', { name: 'Поиск файлов по имени' })
@@ -872,7 +937,7 @@ test('the source stays on its original OCR until the user confirms the update', 
   ).toBeVisible();
   await expect(update).toHaveCount(0);
   await openSource();
-  await expect(viewer.getByText('Текст ревизии 2.')).toBeVisible();
+  await expect(viewer.getByRole('blockquote')).toHaveText('Текст ревизии 2.');
 });
 
 test('owner switches areas without seeing the other area works; a member cannot open a foreign area', async ({

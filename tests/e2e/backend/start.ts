@@ -10,6 +10,7 @@ import type {
   DocumentParser,
   SourceStorage,
 } from '../../../packages/backend/src/modules/documents';
+import { pilotDocxFragments } from '../../integration/worker/support/bfl-pilot-docx';
 
 import { chatModelFetch } from './chat-model';
 import { E2E_QUEUE_PREFIX, parseE2eConfig } from './config';
@@ -45,7 +46,7 @@ function releaseOcr() {
   ocrWaiters.clear();
 }
 const parser: DocumentParser = {
-  async parseDocument(_bytes, _format, attemptId) {
+  async parseDocument(bytes, _format, attemptId) {
     await delay();
     if (ocrHeld) await new Promise<void>((resolve) => ocrWaiters.add(resolve));
     const attempt = await fixtureDb.runAttempt.findUniqueOrThrow({
@@ -58,13 +59,48 @@ const parser: DocumentParser = {
       select: { filename: true },
     });
     if (document.filename === 'fail.pdf') throw new Error('E2E_OCR_FAILURE');
+    if (document.filename === '04-bank-vtb-current.docx')
+      return pilotDocxFragments(bytes);
+    const revision = attempt.run?.revision;
+    const questionSource = (
+      {
+        'chat-current.pdf': 'Текущая сумма 156506.72 рубля.',
+        'chat-earlier.pdf': 'Прежняя сумма 151000.00 рубля.',
+      } as Record<string, string>
+    )[document.filename];
+    const withFragments =
+      document.filename === 'e2e-ocr-update.pdf' || Boolean(questionSource);
+    const markdown =
+      questionSource ??
+      (withFragments
+        ? `Текст ревизии ${String(revision)}.`
+        : 'Имя: Анна. Номер: 42.');
     return {
-      markdown:
-        document.filename === 'e2e-ocr-update.pdf'
-          ? `Текст ревизии ${String(attempt.run?.revision)}.`
-          : 'Имя: Анна. Номер: 42.',
+      markdown,
       processorVersion: 'e2e-fixture',
       images: [],
+      ...(withFragments && {
+        fragmentCatalog: {
+          version: 1,
+          truncated: false,
+          fragments: [
+            {
+              id: 'p1.b1',
+              kind: 'text',
+              origin: 'native',
+              text: markdown,
+              position: { type: 'pdf', page: 1 },
+            },
+            {
+              id: 'p1.g1',
+              kind: 'gap',
+              origin: 'unread',
+              reason: 'text-unread',
+              position: { type: 'pdf', page: 1, bbox: [0.2, 0.3, 0.7, 0.5] },
+            },
+          ],
+        },
+      }),
     };
   },
   async eraseAttempt() {},

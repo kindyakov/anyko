@@ -4,6 +4,7 @@ import type { Logger } from '@anyko/logger';
 
 import type { ProcessingIo } from '../../processing';
 
+import type { SourceFragmentCatalog } from './fragment-schema';
 import type { pdfOcrSchema, pdfTableImagesSchema } from './result-schema';
 import type { SourceFormat } from './source-format';
 
@@ -34,6 +35,7 @@ export interface DocumentResult {
   processorVersion: string;
   pdfOcr?: z.infer<typeof pdfOcrSchema>;
   tableImages?: z.infer<typeof pdfTableImagesSchema>;
+  fragmentCatalog?: SourceFragmentCatalog;
   images?: { path: string; contentType: string; bytes: Uint8Array }[];
 }
 interface Artifact {

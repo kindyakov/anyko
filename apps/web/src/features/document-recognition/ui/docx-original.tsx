@@ -1,13 +1,15 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import type { DocumentFragment } from '@anyko/contracts/documents';
 import { Button, Notice } from '@anyko/ui';
 import { EventHorizon } from '@anyko/ui/brand';
 
 import type { documentSourceQueryOptions } from '../api/queries';
 
+import { docxFragmentTarget } from './preview/docx-fragment-target';
 import type { ScrollSource } from './preview/scroll-sync';
 
 // The renderer can read embedded assets. The preview frame has no scripts or remote resource loads.
@@ -21,6 +23,7 @@ html { scrollbar-gutter: stable; overscroll-behavior: contain; }
 body { margin: 0; background: #17171b; }
 #pages .docx-wrapper { background: transparent; padding: 12px; }
 #pages .docx-wrapper > section.docx { margin: 0 0 12px; }
+[data-source-fragment] { outline: 2px solid #e11d48; scroll-margin: 32px; }
 </style>
 </head>
 <body><main id="pages"></main></body>
@@ -51,14 +54,21 @@ export function DocxOriginal({
   filename,
   query,
   onScrollSource,
+  fragment,
+  orderedBlocks,
 }: {
   filename: string;
   query: ReturnType<typeof documentSourceQueryOptions>;
   onScrollSource: (source: ScrollSource | null) => void;
+  fragment?: DocumentFragment | undefined;
+  orderedBlocks?: boolean | undefined;
 }) {
   const [container, setContainer] = useState<HTMLElement | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [rendered, setRendered] = useState<HTMLElement | null>(null);
+  const unlocated = useRef<HTMLParagraphElement>(null);
   const { data, isError, isFetching, refetch } = useQuery(query);
+  const addressed = fragment?.position.type === 'docx';
 
   useEffect(() => {
     if (!container || !data) return;
@@ -72,6 +82,7 @@ export function DocxOriginal({
       await renderAsync(await data.arrayBuffer(), content, styles, {
         renderAltChunks: false,
         useBase64URL: true,
+        breakPages: !addressed,
       });
       if (lifecycle.signal.aborted) return;
       for (const link of content.querySelectorAll('a')) {
@@ -80,6 +91,7 @@ export function DocxOriginal({
       }
       container.replaceChildren(styles, content);
       stopFitting = fitPages(container);
+      setRendered(content);
       setState('ready');
     })().catch(() => {
       if (!lifecycle.signal.aborted) setState('failed');
@@ -89,7 +101,7 @@ export function DocxOriginal({
       stopFitting?.();
       container.replaceChildren();
     };
-  }, [container, data]);
+  }, [addressed, container, data]);
 
   useEffect(() => {
     const viewport = container?.ownerDocument.scrollingElement;
@@ -99,6 +111,23 @@ export function DocxOriginal({
       onScrollSource(null);
     };
   }, [container, state, isError, onScrollSource]);
+
+  useEffect(() => {
+    if (!rendered || !fragment || !addressed || state !== 'ready') return;
+    const target = docxFragmentTarget(
+      rendered,
+      fragment,
+      orderedBlocks ?? false,
+    );
+    const warning = unlocated.current;
+    if (warning) warning.hidden = !!target;
+    target?.setAttribute('data-source-fragment', '');
+    target?.scrollIntoView({ block: 'center' });
+    return () => {
+      if (warning) warning.hidden = true;
+      target?.removeAttribute('data-source-fragment');
+    };
+  }, [addressed, fragment, orderedBlocks, rendered, state]);
 
   if (state === 'failed' || (isError && !isFetching)) {
     return (
@@ -152,6 +181,16 @@ export function DocxOriginal({
             else setState('failed');
           }}
         />
+      )}
+      {addressed && state === 'ready' && (
+        <p
+          ref={unlocated}
+          hidden
+          role="status"
+          className="bg-surface absolute inset-x-2 top-2 rounded-md p-2 text-sm"
+        >
+          Точное место не найдено в предпросмотре оригинала.
+        </p>
       )}
     </div>
   );

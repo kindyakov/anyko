@@ -44,7 +44,7 @@ interface DeletionPorts extends ImpactPorts {
   ): Promise<void>;
   facts: Pick<
     FactsPorts['internal'],
-    'refreshEvidence' | 'removeSubmittedAttachment'
+    'removeDocumentEvidence' | 'removeSubmittedAttachment'
   >;
   works: Pick<WorkStore, 'touch' | 'event' | 'lockRevision'>;
   eraseSession(workspaceId: string, workId: string): Promise<void>;
@@ -125,10 +125,10 @@ export async function deleteCatalogDocument(
         description: { fields },
         factPolicy,
       } = ports.resolvePackage(packageVersion);
-      const updated = await ports.facts.refreshEvidence(
+      const updated = await ports.facts.removeDocumentEvidence(
         workspaceId,
         id,
-        (entry) => (entry.documentId === documentId ? null : entry),
+        documentId,
         fields,
         factPolicy,
       );

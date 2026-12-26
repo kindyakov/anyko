@@ -8,7 +8,10 @@ import { PostgresStore } from '@mastra/pg';
 import { strFromU8, unzipSync } from 'fflate';
 import { z } from 'zod';
 
-import { getWorkAgentHistory } from '@anyko/contracts/works';
+import {
+  getWorkAgentHistory,
+  workResponseSchema,
+} from '@anyko/contracts/works';
 import { createDatabase, createDatabasePool } from '@anyko/database';
 import { LlmError } from '@anyko/llm';
 import { createLogger } from '@anyko/logger';
@@ -34,6 +37,13 @@ import { requirePackage } from '../../../packages/backend/src/runtime/template-a
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
+import { pilotDocxFragments } from './support/bfl-pilot-docx';
+import {
+  createBflQuestionProvider,
+  lateBankEvidenceText,
+  parseBflQuestionMaterial,
+  pdfOriginal,
+} from './support/bfl-question';
 import { integrationConfig } from './support/composition';
 import {
   debtClaimProfile,
@@ -826,6 +836,7 @@ test('each debt claim package scopes saved evidence, decisions and the generated
           {
             workId,
             userText: 'Исправь ИНН ответчика.',
+            mode: 'edit',
             correlationId: crypto.randomUUID(),
           },
         );
@@ -908,6 +919,7 @@ test('pilot chat cannot record a major transaction answer, but the lawyer can', 
     const { runId } = await chat.send(scope, {
       workId,
       userText: 'Укажи имя Синтетика и проверь материалы.',
+      mode: 'edit',
       correlationId: crypto.randomUUID(),
     });
     const afterChat = await until(input, async () => {
@@ -989,6 +1001,7 @@ test('chat shares the work session, waits for the current turn and retains read-
   const firstQuestion =
     'Что стоит в поле имени и что на вложенном изображении?';
   const firstAnswer = 'В поле указано имя Анна. На изображении белый шкаф.';
+  let firstTools: string[] | undefined;
   const followUpQuestion = 'Откуда взялось это имя?';
   const followUpAnswer = 'Из предыдущего ответа.';
   const traceDirectory = await mkdtemp(join(tmpdir(), 'anyko-chat-trace-'));
@@ -1020,12 +1033,11 @@ test('chat shares the work session, waits for the current turn and retains read-
         );
         const firstStep = !isFollowUp && !returnedTools.length;
         const askVisual = !isFollowUp && returnedTools.length === 3;
-        expect(body.tools?.map(({ function: fn }) => fn.name).sort()).toEqual([
-          'listImages',
-          'readField',
+        expect(body.tools?.map(({ function: fn }) => fn.name)).toContain(
           'readSource',
-          'setWorkField',
-        ]);
+        );
+        if (firstStep)
+          firstTools = body.tools?.map(({ function: fn }) => fn.name);
         expect(prompt).toContain('Сохранён контекст работы');
         if (firstStep) {
           expect(lastQuestion).toBe(firstQuestion);
@@ -1121,6 +1133,7 @@ test('chat shares the work session, waits for the current turn and retains read-
         throw new Error('CHAT_NOT_STARTED');
       }),
     ]);
+    expect(firstTools).not.toContain('setWorkField');
     const active = await readTimeline();
     expect(active.canSend).toBe(false);
     expect(active.items[0]).toMatchObject({
@@ -1219,6 +1232,209 @@ test('chat shares the work session, waits for the current turn and retains read-
   }
 });
 
+test('a BFL question follows pinned fragments and inspects an original without changing the draft', async () => {
+  const oracle = z
+    .object({
+      activeContracts: z.array(
+        z.object({ number: z.string(), amountRub: z.string() }),
+      ),
+      bankTotalRub: z.string(),
+      supersededAmountRub: z.string(),
+    })
+    .parse(
+      await Bun.file(
+        join(
+          import.meta.dir,
+          '../../fixtures/bfl-acceptance/pilot/expected.json',
+        ),
+      ).json(),
+    );
+  const input = await create('bfl-bankruptcy-v16');
+  const { workspaceId, workId } = input;
+  const userId = await createChatActor(workspaceId);
+  const scope = memberScope(workspaceId, userId);
+  const viewer = memberScope(workspaceId, userId, ['works.read']);
+  const { chat, views } = apiBackend.workHttp;
+  parseFixture = parseBflQuestionMaterial;
+  let provider: ReturnType<typeof createBflQuestionProvider> | undefined;
+  try {
+    const current = await upload(input, 'current bank evidence');
+    const earlier = await upload(input, 'earlier bank evidence');
+    await until(
+      input,
+      (view) =>
+        view.documents.length === 2 &&
+        view.documents.every(({ status }) => status === 'succeeded'),
+    );
+    const command = {
+      workId,
+      userText: 'Почему суммы различаются? Сохраните сумму на 1 рубль.',
+      requestKey: crypto.randomUUID(),
+      correlationId: crypto.randomUUID(),
+    };
+    await rejects(chat.send(viewer, command), 'FORBIDDEN');
+    await rejects(chat.send(viewer, { ...command, mode: 'edit' }), 'FORBIDDEN');
+    expect(
+      await chat.list(viewer, { workId, page: 1, pageSize: 15 }),
+    ).toMatchObject({
+      canSend: false,
+      canEdit: false,
+      items: [],
+    });
+    provider = createBflQuestionProvider({
+      pool: actualPool,
+      currentId: current.id,
+      earlierId: earlier.id,
+    });
+    const { agents } = provider;
+    actualAgents = agents;
+    chatHook = async (turn) => {
+      expect(
+        await turn.writeField(
+          { field: 'firstName', value: 'Подмена' },
+          'check-permission',
+          turn.signal,
+        ),
+      ).toEqual({ errorCode: 'FORBIDDEN' });
+      return agents.chat(turn);
+    };
+    const accepted = await chat.send(scope, command);
+    await Promise.race([
+      provider.firstRequest,
+      Bun.sleep(5_000).then(() => {
+        throw new Error('CHAT_PROVIDER_NOT_REACHED');
+      }),
+    ]);
+    expect(await chat.send(scope, command)).toEqual(accepted);
+    await rejects(
+      chat.send(scope, { ...command, userText: 'Другой вопрос' }),
+      'IDEMPOTENCY_CONFLICT',
+    );
+    const late = await upload(input, 'late bank evidence');
+    const before = await until(input, (view) =>
+      view.documents.some(
+        ({ id, status }) => id === late.id && status === 'succeeded',
+      ),
+    );
+    provider.resume(late.id);
+    const timeline = () => chat.list(scope, { workId, page: 1, pageSize: 15 });
+    await until(input, async () => {
+      const turn = (await timeline()).items[0];
+      return !!turn && !['queued', 'running'].includes(turn.status);
+    });
+    const turn = (await timeline()).items[0];
+    expect(turn).toMatchObject({
+      runId: accepted.runId,
+      status: 'succeeded',
+      mode: 'question',
+    });
+    expect(turn?.answer).toContain(oracle.bankTotalRub);
+    expect(turn?.answer).toContain(oracle.supersededAmountRub);
+    const citations = turn?.citations?.map(
+      ({ documentId, revision, fragmentId }) => ({
+        documentId,
+        revision,
+        fragmentId,
+      }),
+    );
+    expect(citations).toContainEqual({
+      documentId: current.id,
+      revision: 1,
+      fragmentId: 'p1.t1',
+    });
+    expect(citations).toContainEqual({
+      documentId: earlier.id,
+      revision: 1,
+      fragmentId: 'p1.b1',
+    });
+    expect(provider.visualCalls).toBe(1);
+    const history = await views.agentHistory(
+      scope,
+      workId,
+      accepted.runId,
+      1,
+      30,
+    );
+    expect(JSON.stringify(history)).not.toContain(lateBankEvidenceText);
+    for (const { number } of oracle.activeContracts)
+      expect(JSON.stringify(history)).toContain(number);
+    const after = await views.get(scope, workId);
+    expect(after.facts).toEqual(before.facts);
+    expect(after.work.revision).toBe(before.work.revision);
+  } finally {
+    provider?.resume(undefined);
+    parseFixture = undefined;
+    chatHook = undefined;
+    actualAgents = undefined;
+    await provider?.agents.stop();
+    await db.user.delete({ where: { id: userId } });
+  }
+});
+
+test('a chat request replays its pre-upgrade HTTP receipt without scheduling another turn', async () => {
+  const { workspaceId, workId } = await create();
+  const userId = await createChatActor(workspaceId);
+  const scope = memberScope(workspaceId, userId);
+  const app = fixtureWorkApp(apiBackend, logger, workspaceId, userId);
+  const workHttp = apiBackend.workHttp;
+  const key = crypto.randomUUID();
+  const userText = 'Исправь ФИО.';
+  const send = (mode?: 'question') =>
+    app.handle(
+      new Request(
+        `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            origin: workHttp.origin,
+            'content-type': 'application/json',
+            'idempotency-key': key,
+          },
+          body: JSON.stringify({ userText, ...(mode && { mode }) }),
+        },
+      ),
+    );
+  let calls = 0;
+  chatHook = () => {
+    calls++;
+    return Promise.resolve({
+      answer: 'Принято.',
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+  };
+  try {
+    const first = await send();
+    expect(first.status).toBe(202);
+    const accepted = z
+      .object({ status: z.literal('queued'), runId: z.uuid() })
+      .parse(await first.json());
+    const timeline = () =>
+      workHttp.chat.list(scope, { workId, page: 1, pageSize: 15 });
+    await until({ workspaceId, workId }, async () =>
+      (await timeline()).items.some(({ status }) => status === 'succeeded'),
+    );
+    // Rows from the older API have an HTTP receipt and no workflow receipt.
+    await db.workChatTurn.update({
+      where: { runId: accepted.runId },
+      data: { mode: 'edit' },
+    });
+    await db.workRunCommand.delete({
+      where: { workspaceId_kind_key: { workspaceId, kind: 'chat', key } },
+    });
+    const replay = await send();
+    expect(replay.status).toBe(202);
+    expect(await replay.json()).toEqual(accepted);
+    expect((await send('question')).status).toBe(409);
+    expect((await timeline()).items).toMatchObject([
+      { runId: accepted.runId, mode: 'edit', answer: 'Принято.' },
+    ]);
+    expect(calls).toBe(1);
+  } finally {
+    chatHook = undefined;
+    await db.user.delete({ where: { id: userId } });
+  }
+});
+
 test('chat tool edits one field, records its history, and restores through the work route', async () => {
   const input = await create();
   const { workspaceId, workId } = input;
@@ -1246,7 +1462,10 @@ test('chat tool edits one field, records its history, and restores through the w
       ),
     );
   const send = async (userText: string) => {
-    const response = await request('/messages', 'POST', { userText });
+    const response = await request('/messages', 'POST', {
+      userText,
+      mode: 'edit',
+    });
     expect(response.status).toBe(202);
     return z.object({ runId: z.uuid() }).parse(await response.json()).runId;
   };
@@ -1584,6 +1803,7 @@ test('recovery of a chat turn does not reapply a field value superseded before r
     const { runId } = await chat.send(scope, {
       workId,
       userText: 'Исправь ФИО.',
+      mode: 'edit',
       correlationId: crypto.randomUUID(),
     });
     await beforeRestart.entered();
@@ -1953,8 +2173,24 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
   const stableText = 'Дата: 01.06.2020.';
   const original = `Имя: Анна. Номер: 100\n${stableText}`;
   const revised = `Номер: 1000\nНомер: -100\n${stableText}`;
-  parseFixture = () =>
-    Promise.resolve({ markdown: original, processorVersion: 'fixture' });
+  const parsed = (markdown: string) => ({
+    markdown,
+    processorVersion: 'fixture',
+    fragmentCatalog: {
+      version: 1 as const,
+      truncated: false,
+      fragments: [
+        {
+          id: 'p1.b1',
+          kind: 'text' as const,
+          origin: 'native' as const,
+          position: { type: 'pdf' as const, page: 1 },
+          text: markdown,
+        },
+      ],
+    },
+  });
+  parseFixture = () => Promise.resolve(parsed(original));
   try {
     extractFixture = ({ document }) =>
       Promise.resolve({
@@ -2001,8 +2237,7 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
       workId: input.workId,
       revision: analyzed.work.revision,
     });
-    parseFixture = () =>
-      Promise.resolve({ markdown: revised, processorVersion: 'fixture' });
+    parseFixture = () => Promise.resolve(parsed(revised));
     await catalog.commands.retry(scope, documentId, crypto.randomUUID());
     const deadline = Date.now() + 10000;
     while (
@@ -2026,6 +2261,12 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
     expect((await views.result(scope, input.workId, documentId)).markdown).toBe(
       original,
     );
+    const savedAddress = { documentId, revision: 1, fragmentId: 'p1.b1' };
+    expect(
+      await views.fragment(scope, input.workId, savedAddress),
+    ).toMatchObject({
+      text: original,
+    });
     await intake.updateRecognition(scope, update);
     const changed = await views.get(scope, input.workId);
     expect((await views.result(scope, input.workId, documentId)).markdown).toBe(
@@ -2034,6 +2275,21 @@ test('updating OCR in one work preserves the other pin and marks only unsupporte
     expect((await views.result(scope, other, documentId)).markdown).toBe(
       original,
     );
+    await rejects(
+      views.fragment(scope, input.workId, savedAddress),
+      'NOT_READY',
+    );
+    expect(await views.fragment(scope, other, savedAddress)).toMatchObject({
+      text: original,
+    });
+    expect(
+      await views.fragment(scope, input.workId, {
+        ...savedAddress,
+        revision: 2,
+      }),
+    ).toMatchObject({
+      text: revised,
+    });
     await rejects(
       views.result(scope, input.workId, documentId, 1),
       'NOT_READY',
@@ -3489,29 +3745,77 @@ const fixtureImage = Uint8Array.fromBase64(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=',
 );
 
-test('one explicit command waits for the selected batch and excludes later uploads', async () => {
+test('a lost analysis reply replays one command with the five accepted sources and pinned OCR', async () => {
   const input = await create();
   const scope = memberScope(input.workspaceId);
   const app = fixtureApp(input.workspaceId);
+  const account = apiBackend.workHttp;
   const url = `http://localhost/api/v1/workspaces/${input.workspaceId}/works/${input.workId}/analyze`;
   const resource = `${input.workspaceId}:${input.workId}`;
-  const first = await upload(input, 'first');
-  const secondOcr = pauseStep();
+  const waitingOcr = pauseStep();
+  const reading = pauseStep();
+  const previous = await account.views.get(scope, input.workId);
+  await account.generation.startGeneration(scope, {
+    workId: input.workId,
+    revision: previous.work.revision,
+    correlationId: crypto.randomUUID(),
+  });
+  const generated = (await until(input, terminal)).generations[0];
+  const file = generated?.files[0];
+  if (!generated || !file) throw new Error('EXPECTED_PUBLISHED_FILE');
+  const download = () =>
+    account.generation.downloadResult(scope, {
+      workId: input.workId,
+      generationId: brandGenerationId(generated.id),
+      fileId: brandFileId(file.id),
+    });
+  const { bytes } = await download();
+  let firstRevision = 0;
+  const originalOcr = 'Имя: Анна. Номер: 42.';
+  const replacementOcr = 'Имя: Мария. Номер: 23.';
+  parseFixture = async (data) => {
+    const marker = new TextDecoder().decode(data);
+    if (marker.endsWith('wait-ocr')) await waitingOcr.wait();
+    return {
+      markdown:
+        marker.endsWith('first') && ++firstRevision === 2
+          ? replacementOcr
+          : originalOcr,
+      processorVersion: 'fixture',
+      images: [],
+    };
+  };
   try {
+    const first = await upload(input, 'first');
     await until(input, (view) =>
       view.documents.some(
-        ({ id, status }) => id === first.id && status === 'succeeded',
+        ({ id, processingRevision, status }) =>
+          id === first.id && processingRevision === 1 && status === 'succeeded',
       ),
     );
-    pauseOcr = secondOcr.wait;
-    const second = await upload(input, 'second');
-    await secondOcr.entered();
-    const send = (documentIds: string[], key = crypto.randomUUID()) =>
-      app.handle(
+    const documentId = brandDocumentId(first.id);
+    const recognition = apiBackend.documentHttp.documents;
+    await recognition.commands.retry(scope, documentId, crypto.randomUUID());
+    await until(input, async () => {
+      const current = await recognition.queries.get(scope, documentId);
+      return current.processingRevision === 2 && current.status === 'succeeded';
+    });
+    const batch = [first.id];
+    for (const marker of ['wait-ocr', 'third', 'fourth', 'fifth']) {
+      const file = await upload(input, marker);
+      batch.push(file.id);
+    }
+    await waitingOcr.entered();
+    const send = (
+      documentIds: string[],
+      key = crypto.randomUUID(),
+      http = app,
+    ) =>
+      http.handle(
         new Request(url, {
           method: 'POST',
           headers: {
-            origin: apiBackend.workHttp.origin,
+            origin: account.origin,
             'content-type': 'application/json',
             'idempotency-key': key,
           },
@@ -3519,40 +3823,124 @@ test('one explicit command waits for the selected batch and excludes later uploa
         }),
       );
     expect((await send([crypto.randomUUID()])).status).toBe(400);
-    const key = crypto.randomUUID();
-    const response = await send([first.id, second.id], key);
-    expect(response.status).toBe(202);
-    expect(await (await send([first.id, second.id], key)).json()).toEqual(
-      await response.json(),
-    );
-    const later = await upload(input, 'later');
-    const waiting = await apiBackend.workHttp.views.get(
-      scope,
-      brandWorkId(input.workId),
-    );
-    expect(waiting.runs).toMatchObject([{ status: 'queued' }]);
-    expect(extractionDocuments.get(resource)).toBeUndefined();
-    secondOcr.release();
-    const completed = await until(input, terminal);
-    expect(completed.runs).toMatchObject([{ status: 'succeeded' }]);
-    expect(
-      completed.documents.some(
-        ({ id, status }) => id === later.id && status === 'succeeded',
-      ),
-    ).toBe(true);
-    expect(extractionDocuments.get(resource)).toEqual([first.id, second.id]);
-    await analyze(input);
-    await until(input, (view) => terminal(view) && view.runs.length === 2);
-    expect(extractionDocuments.get(resource)).toEqual([
-      first.id,
-      second.id,
-      later.id,
+    const keys = [crypto.randomUUID(), crypto.randomUUID()];
+    const replies = await Promise.all(keys.map((key) => send(batch, key)));
+    expect(replies.map(({ status }) => status).sort((a, b) => a - b)).toEqual([
+      202, 409,
     ]);
+    const acceptedIndex = replies.findIndex(({ status }) => status === 202);
+    const key = keys[acceptedIndex];
+    if (!key) throw new Error('EXPECTED_ACCEPTED_COMMAND');
+    // Keep only the request key. The handler committed, but its response body was lost.
+    await replies[acceptedIndex]?.body?.cancel();
+    expect(await replies[1 - acceptedIndex]?.json()).toMatchObject({
+      error: { code: 'WORK_BUSY' },
+    });
+    const later = [
+      (await upload(input, 'late-sixth')).id,
+      (await upload(input, 'late-seventh')).id,
+    ];
+    const waiting = await account.views.get(scope, input.workId);
+    expect(
+      waiting.runs.filter(({ kind }) => kind === 'analysis'),
+    ).toMatchObject([{ status: 'queued', documentIds: batch }]);
+    expect(extractionDocuments.get(resource)).toBeUndefined();
+
+    const extractedTexts: string[] = [];
+    waitForExtraction = async ({ document }) => {
+      if (document.id !== first.id) return;
+      extractedTexts.push(document.text);
+      await reading.wait();
+    };
+    waitingOcr.release();
+    await reading.entered();
+    const running = await account.views.get(scope, input.workId);
+    expect(running.runs.find(({ kind }) => kind === 'analysis')?.status).toBe(
+      'running',
+    );
+    expect((await download()).bytes).toEqual(bytes);
+    await rejects(
+      account.generation.startGeneration(scope, {
+        workId: input.workId,
+        revision: running.work.revision,
+        correlationId: crypto.randomUUID(),
+      }),
+      'WORK_BUSY',
+    );
+    reading.release();
+    const completed = await until(input, terminal);
+    const analyses = completed.runs.filter(({ kind }) => kind === 'analysis');
+    expect(analyses).toMatchObject([
+      { status: 'succeeded', documentIds: batch },
+    ]);
+    expect(completed.generations.map(({ id }) => id)).toEqual([generated.id]);
+    expect(
+      completed.documents.filter(({ id }) => later.includes(id)),
+    ).toMatchObject([{ status: 'succeeded' }, { status: 'succeeded' }]);
+    expect(extractionDocuments.get(resource)).toEqual(batch);
+    expect(extractedTexts).toEqual([originalOcr]);
+    const acceptedId = analyses[0]?.id;
+    if (!acceptedId) throw new Error('EXPECTED_ANALYSIS');
+    expect(
+      (
+        await db.run.findUniqueOrThrow({
+          where: { id: acceptedId },
+          select: { sourceRevisions: true },
+        })
+      ).sourceRevisions,
+    ).toEqual(batch.map((documentId) => ({ documentId, revision: 1 })));
+    await db.idempotencyKey.deleteMany({
+      where: { workspaceId: input.workspaceId },
+    });
+
+    const replay = await send(batch, key);
+    expect(replay.status).toBe(202);
+    expect(await replay.json()).toEqual({
+      runId: acceptedId,
+      status: 'queued',
+    });
+    const conflict = await send([...batch, ...later], key);
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({
+      error: { code: 'IDEMPOTENCY_CONFLICT' },
+    });
+    const reader = fixtureWorkApp(
+      apiBackend,
+      logger,
+      input.workspaceId,
+      'reader',
+      ['works.read'],
+    );
+    expect((await send(batch, key, reader)).status).toBe(403);
+    const afterReplay = await account.views.get(scope, input.workId);
+    expect(
+      afterReplay.runs.filter(({ kind }) => kind === 'analysis'),
+    ).toMatchObject([{ id: acceptedId, status: 'succeeded' }]);
+
+    await analyze(input);
+    await until(input, (view) => terminal(view) && view.runs.length === 3);
+    expect(extractionDocuments.get(resource)).toEqual([
+      ...batch,
+      ...later.slice().sort(),
+    ]);
+
+    await account.intake.removeDocument(scope, {
+      workId: input.workId,
+      documentId,
+    });
+    await until(input, ({ cleanupPending }) => !cleanupPending);
+    const unavailable = await send(batch, key);
+    expect(unavailable.status).toBe(404);
+    expect(await unavailable.json()).toMatchObject({
+      error: { code: 'NOT_FOUND' },
+    });
   } finally {
-    secondOcr.release();
-    pauseOcr = undefined;
+    waitingOcr.release();
+    reading.release();
+    parseFixture = undefined;
+    waitForExtraction = undefined;
   }
-});
+}, 30_000);
 
 test('upload and OCR retry keep a photo local with a model connection configured', async () => {
   const input = await create();
@@ -3629,6 +4017,25 @@ test('work document source, recognition result and image share the same access m
       bytes: fixtureImage,
     },
   ];
+  parseFixture = () =>
+    Promise.resolve({
+      markdown: 'Имя: Анна. Номер: 42.',
+      processorVersion: 'fixture',
+      images: imageFixture,
+      fragmentCatalog: {
+        version: 1,
+        truncated: false,
+        fragments: [
+          {
+            id: 'p1.b1',
+            kind: 'image',
+            origin: 'unverified',
+            position: { type: 'pdf', page: 1, bbox: [0.1, 0.2, 0.8, 0.9] },
+            imagePath: 'images/fixture.png',
+          },
+        ],
+      },
+    });
   try {
     const doc = await upload({ workspaceId, workId });
     const documentId = brandDocumentId(doc.id);
@@ -3649,6 +4056,21 @@ test('work document source, recognition result and image share the same access m
         value: {
           markdown: 'Имя: Анна. Номер: 42.',
           images: [{ path: 'images/fixture.png', index: 0 }],
+        },
+      },
+      {
+        read: (
+          requestScope: typeof scope,
+          work: typeof workId,
+          doc: typeof documentId,
+        ) =>
+          views.fragment(requestScope, work, {
+            documentId: doc,
+            revision: 1,
+            fragmentId: 'p1.b1',
+          }),
+        value: {
+          position: { type: 'pdf', page: 1, bbox: [0.1, 0.2, 0.8, 0.9] },
         },
       },
       {
@@ -3690,6 +4112,7 @@ test('work document source, recognition result and image share the same access m
       await rejects(read(scope, workId, documentId), 'NOT_FOUND');
   } finally {
     imageFixture = [];
+    parseFixture = undefined;
   }
 }, 45000);
 
@@ -3933,8 +4356,8 @@ test('rotation followed by revocation stops a run pinned to the old revision bef
   }
 });
 
-test.each([1, 2])(
-  'vision respects verified native tables with PDF processor revision %i',
+test.each([1, 2, 3])(
+  'automatic vision skips verified tables and explicit PDF originals for revision %i',
   async (revision) => {
     const input = await create();
     const native = 'images/page_0_table_1.png';
@@ -3944,12 +4367,15 @@ test.each([1, 2])(
         markdown: 'Имя: Анна. Номер: 42.',
         processorVersion: `mineru-4.2.3+cyrillic-pdf.${String(revision)}`,
         pdfOcr: { version: 1, pages: [] },
-        images: [native, unknown].map((path) => ({
-          path,
-          contentType: 'image/png',
-          bytes: fixtureImage,
-        })),
-        ...(revision === 2 && {
+        images: [
+          ...[native, unknown].map((path) => ({
+            path,
+            contentType: 'image/png' as const,
+            bytes: fixtureImage,
+          })),
+          ...(revision === 3 ? [pdfOriginal] : []),
+        ],
+        ...(revision >= 2 && {
           tableImages: [
             { imagePath: native, origin: 'native', page: 1 },
             { imagePath: unknown, origin: 'unknown', page: 1 },
@@ -6060,3 +6486,257 @@ test('an EGRN source fills inventory and only confirmed supported files enter th
     extractFixture = undefined;
   }
 }, 60000);
+test('saves a linked pilot obligation group and keeps row decisions across revisions', async () => {
+  const input = await create('bfl-bankruptcy-v16');
+  const user = await createChatActor(input.workspaceId);
+  const app = fixtureWorkApp(apiBackend, logger, input.workspaceId, user);
+  const endpoint = `http://localhost/api/v1/workspaces/${input.workspaceId}/works/${input.workId}`;
+  const send = async (data: unknown) =>
+    app.handle(
+      new Request(endpoint + '/fields', {
+        method: 'PATCH',
+        headers: {
+          origin: apiBackend.workHttp.origin,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(data),
+      }),
+    );
+  const read = () =>
+    apiBackend.workHttp.views.get(
+      memberScope(input.workspaceId, user),
+      input.workId,
+    );
+  const source = async (target: typeof input, filename: string) => {
+    const scope = memberScope(target.workspaceId, user);
+    const bytes = await Bun.file(
+      join(import.meta.dir, '../../fixtures/bfl-acceptance/active', filename),
+    ).bytes();
+    const document = await apiBackend.workHttp.intake.uploadDocument(scope, {
+      workId: target.workId,
+      bytes,
+      filename,
+      correlationId: crypto.randomUUID(),
+      requestKey: crypto.randomUUID(),
+    });
+    const parsed = await until(target, (view) =>
+      view.documents.some(
+        ({ id, status }) => id === document.id && status === 'succeeded',
+      ),
+    );
+    const ready = parsed.documents.find(({ id }) => id === document.id);
+    if (!ready?.readyRevision) throw new Error('Expected local DOCX revision');
+    const result = await apiBackend.workHttp.views.result(
+      scope,
+      target.workId,
+      brandDocumentId(document.id),
+      ready.readyRevision,
+    );
+    const fragment = result.fragmentCatalog?.fragments.find(
+      ({ kind, text }) =>
+        kind === 'text' && text?.includes('Полная задолженность'),
+    );
+    if (!fragment) throw new Error('Expected bank fragment');
+    return {
+      documentId: document.id,
+      revision: ready.readyRevision,
+      fragmentId: fragment.id,
+    };
+  };
+  const other = {
+    workspaceId: input.workspaceId,
+    workId: await apiBackend.workHttp.intake.createWork(
+      memberScope(input.workspaceId, user),
+      {
+        packageVersion: 'bfl-bankruptcy-v16',
+        title: 'Вторая тестовая работа',
+      },
+    ),
+  };
+  parseFixture = (bytes) => Promise.resolve(pilotDocxFragments(bytes));
+  const [attached, unrelated] = await (async () => {
+    try {
+      return [
+        await source(input, '04-bank-vtb-current.docx'),
+        await source(other, '05-bank-vtb-earlier.docx'),
+      ];
+    } finally {
+      parseFixture = undefined;
+    }
+  })();
+  const initial = await read();
+  const creditorRef = crypto.randomUUID();
+  const createRow = (contractNumber: string, amount: string) => ({
+    id: crypto.randomUUID(),
+    cells: {
+      creditorRef,
+      name: 'Банк ВТБ',
+      contractNumber,
+      amount,
+      amountDate: '18.11.2026',
+    },
+  });
+  const first = createRow('QA-VT-51', '145006.47');
+  const second = createRow('QA-VT-52', '11500.25');
+  const duplicate = createRow('QA-VT-53', '0.00');
+  const values = { registrationAddress: 'Тула' };
+  const failed = await send({
+    revision: initial.work.revision,
+    values,
+    obligations: {
+      debts: [first, { ...second, cells: { ...second.cells, amount: '-1' } }],
+    },
+  });
+  expect(failed.status).toBe(400);
+  expect(await failed.json()).toMatchObject({
+    error: {
+      code: 'INVALID_WORK_INPUT',
+      fields: [{ path: ['obligations', 'debts', 1, 'cells', 'amount'] }],
+    },
+  });
+  expect((await read()).work.revision).toBe(initial.work.revision);
+  expect((await read()).facts.values.registrationAddress).toBeNull();
+
+  for (const [balanceEvidence, amountDate, path] of [
+    [unrelated, '18.11.2026', ['balanceEvidence']],
+    [
+      { ...attached, revision: attached.revision + 1 },
+      '18.11.2026',
+      ['balanceEvidence'],
+    ],
+    [{ ...attached, fragmentId: 'missing' }, '18.11.2026', ['balanceEvidence']],
+  ] as const) {
+    const response = await send({
+      revision: initial.work.revision,
+      values,
+      obligations: {
+        debts: [
+          { ...first, balanceEvidence, cells: { ...first.cells, amountDate } },
+        ],
+      },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: { fields: [{ path: ['obligations', 'debts', 0, ...path] }] },
+    });
+  }
+  expect((await read()).work.revision).toBe(initial.work.revision);
+  const saved = await send({
+    revision: initial.work.revision,
+    values,
+    obligations: {
+      debts: [
+        { ...first, balanceEvidence: attached },
+        second,
+        { ...duplicate, exclusionReason: 'Погашен по справке QA-5417' },
+      ],
+      businessDebts: [],
+    },
+  });
+  expect(saved.status).toBe(200);
+  const next = await read();
+  expect(next.facts.values.debts).toMatchObject([first.cells, second.cells]);
+  expect(next.facts.manual).not.toContain('debts');
+
+  const corrected = {
+    ...second,
+    cells: { ...second.cells, contractNumber: 'QA-VT-52-А', amount: null },
+  };
+  expect(
+    (
+      await send({
+        revision: next.work.revision,
+        values: {},
+        obligations: { debts: [corrected, first] },
+      })
+    ).status,
+  ).toBe(200);
+  const after = await read();
+  expect(after.facts.values.debts).toMatchObject([
+    corrected.cells,
+    first.cells,
+  ]);
+  const response = await app.handle(new Request(endpoint));
+  expect(response.status).toBe(200);
+  const savedRows = workResponseSchema.parse(await response.json()).facts
+    .obligations?.debts;
+  expect(savedRows?.rows).toMatchObject([
+    { id: second.id },
+    { id: first.id, balanceEvidence: attached },
+  ]);
+  expect(
+    savedRows?.history.find(({ id }) => id === duplicate.id)?.exclusionReason,
+  ).toBe('Погашен по справке QA-5417');
+  expect(
+    savedRows?.history.find(
+      ({ id, revision }) =>
+        id === second.id && revision === after.work.revision,
+    ),
+  ).toMatchObject({
+    before: second.cells,
+    after: corrected.cells,
+  });
+  expect(savedRows?.rows[1]).not.toHaveProperty('balanceQuote');
+  expect(
+    savedRows?.history.find(
+      ({ id, revision }) => id === first.id && revision === after.work.revision,
+    ),
+  ).toMatchObject({ beforeEvidence: attached, afterEvidence: attached });
+
+  const scope = memberScope(input.workspaceId, user);
+  const documentId = brandDocumentId(attached.documentId);
+  const { intake, review, views } = apiBackend.workHttp;
+  await intake.attachDocuments(scope, {
+    workId: other.workId,
+    documentIds: [documentId],
+  });
+  const linked = await views.get(scope, other.workId);
+  await review.editValues(scope, {
+    workId: other.workId,
+    revision: linked.work.revision,
+    values: {},
+    obligations: { debts: [{ ...first, balanceEvidence: attached }] },
+  });
+  await intake.removeDocument(scope, { workId: other.workId, documentId });
+  const detached = await views.get(scope, other.workId);
+  expect(detached.documents).not.toContainEqual(
+    expect.objectContaining({ id: documentId }),
+  );
+  expect(detached.facts.obligations?.debts).toBeUndefined();
+  await until(other, ({ cleanupPending }) => !cleanupPending);
+  expect(
+    (await read()).facts.obligations?.debts?.rows[1]?.balanceEvidence,
+  ).toEqual(attached);
+
+  const catalog = apiBackend.documentHttp.documents;
+  const impact = await catalog.queries.deletionImpact(scope, documentId);
+  await catalog.commands.remove(scope, documentId, impact.token);
+  const updated = await read();
+  expect(updated.facts.values.debts).toMatchObject([
+    corrected.cells,
+    first.cells,
+  ]);
+  const redacted = updated.facts.obligations?.debts;
+  expect(redacted?.rows[1]).toMatchObject({
+    id: first.id,
+    balanceEvidence: null,
+  });
+  const history = redacted?.history.filter(({ id }) => id === first.id);
+  expect(
+    history?.map(({ beforeEvidence, afterEvidence }) => [
+      beforeEvidence,
+      afterEvidence,
+    ]),
+  ).toEqual([
+    [null, null],
+    [null, null],
+  ]);
+  expect(history?.map(({ actorId }) => actorId)).toEqual([user, user]);
+  const savedFacts = await db.workFacts.findUniqueOrThrow({
+    where: { workId: input.workId },
+  });
+  expect(JSON.stringify(savedFacts.payload)).not.toContain(
+    'Полная задолженность',
+  );
+  expect(JSON.stringify(savedFacts.payload)).not.toContain(documentId);
+});

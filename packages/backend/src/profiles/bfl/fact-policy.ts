@@ -11,6 +11,7 @@ import {
 } from './automatic-value';
 import { fieldIdentity } from './fields';
 import { isKnownObligationType } from './obligation-type';
+import { pilotBflVersion } from './packages/bfl-bankruptcy/versions/v16';
 import { russianPassportCitation } from './passport-evidence';
 import {
   containsObligations,
@@ -22,6 +23,7 @@ import {
 } from './reconcile-obligations';
 
 export const bflFactPolicy: FactPolicy = {
+  strictDraftFields: (version) => version === pilotBflVersion,
   automaticValue,
   valueWithRemainingEvidence,
   identity: fieldIdentity,

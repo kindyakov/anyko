@@ -136,6 +136,26 @@ export type LocalSourceRevision = z.infer<
   typeof localSourceRevisionsSchema
 >[number];
 
+export const sourceRevisionsSchema = z.array(
+  z.object({
+    documentId: z.uuid(),
+    revision: z.number().int().positive().nullable(),
+  }),
+);
+export type RunSourceRevision = z.infer<typeof sourceRevisionsSchema>[number];
+
+export interface WorkRunCommandKey {
+  workspaceId: string;
+  kind: 'analysis' | 'chat';
+  key: string;
+}
+
+interface WorkRunCommandReceipt extends WorkRunCommandKey {
+  workId: string;
+  fingerprint: string;
+  runId: string;
+}
+
 export interface WorkRunSnapshot {
   id: string;
   attempts: number;
@@ -146,6 +166,7 @@ export interface WorkRunSnapshot {
   automaticUpload?: boolean;
   documentIds: string[];
   localSourceRevisions?: LocalSourceRevision[];
+  sourceRevisions?: RunSourceRevision[];
   settingsRevision: number | null;
   generationId: string | null;
   correlationId: string;
@@ -169,10 +190,21 @@ export interface WorkRunOutcome {
   errorCode?: string;
 }
 export interface WorkProcessingStore {
+  commandReceipt(
+    key: WorkRunCommandKey,
+  ): Promise<(WorkRunCommandReceipt & { runAvailable: boolean }) | null>;
+  rememberCommand(receipt: WorkRunCommandReceipt): Promise<boolean>;
   waitingAnalyses(): Promise<
-    Pick<WorkRunSnapshot, 'id' | 'workspaceId' | 'workId' | 'documentIds'>[]
+    Pick<
+      WorkRunSnapshot,
+      'id' | 'workspaceId' | 'workId' | 'documentIds' | 'sourceRevisions'
+    >[]
   >;
-  releaseAnalysis(workspaceId: string, runId: string): Promise<boolean>;
+  releaseAnalysis(
+    workspaceId: string,
+    runId: string,
+    sourceRevisions: RunSourceRevision[],
+  ): Promise<boolean>;
   start(
     input: Omit<WorkRunSnapshot, 'attempts'> & {
       actorId: string;

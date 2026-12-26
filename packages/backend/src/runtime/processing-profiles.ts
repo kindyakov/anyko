@@ -226,7 +226,10 @@ function resolveAnalysis(
           ...policy,
           extraction: () => instructions.extraction,
           reconciliation: () => instructions.reconciliation,
-          chat: () => instructions.chat,
+          chat: (fields, mode) =>
+            mode === 'edit'
+              ? instructions.chat
+              : (policy.chat?.(fields, mode) ?? ''),
           ...(instructions.filledFieldReview && {
             filledFieldReview: instructions.filledFieldReview,
           }),

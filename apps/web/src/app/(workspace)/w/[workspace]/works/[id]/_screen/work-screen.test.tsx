@@ -13,6 +13,7 @@ import { sessionKeys } from '@/lib/api/session';
 import {
   installEventSource,
   json,
+  networkError,
   serveApi,
 } from '../../../../../../../../test/api';
 import {
@@ -331,6 +332,7 @@ test('work chat sends a message and reopens with the saved reply and system entr
         pageSize: 15,
         total: sent ? 2 : 1,
         canSend: true,
+        canEdit: true,
       });
     }
     throw new Error(`Unexpected request ${url}`);
@@ -352,7 +354,7 @@ test('work chat sends a message and reopens with the saved reply and system entr
   const posted = requests.find(({ method }) => method === 'POST');
   expect(posted).toMatchObject({
     url: `${workAddress}/messages`,
-    body: { userText: question },
+    body: { userText: question, mode: 'question' },
   });
   expect(posted?.idempotencyKey).toBeTruthy();
   await user.keyboard('{Escape}');
@@ -383,6 +385,7 @@ test('chat shows a failed or partial write with guidance instead of a success re
       pageSize: 15,
       total: 2,
       canSend: true,
+      canEdit: true,
     });
   });
   renderWork();
@@ -666,6 +669,80 @@ test('server availability disables analysis and shows the revoked connection eve
     (await files.findByLabelText<HTMLInputElement>('Файлы клиента')).disabled,
   ).toBe(false);
 });
+
+test.each([
+  ['lost reply', networkError],
+  [
+    'server failure',
+    json(500, { error: { code: 'INTERNAL_ERROR', requestId: 'r1' } }),
+  ],
+] as const)(
+  'retrying a %s opens the original analysis even after a later run begins',
+  async (_, interrupted) => {
+    const run: WorkView['runs'][number] = {
+      id: crypto.randomUUID(),
+      kind: 'analysis',
+      status: 'succeeded',
+      documentIds: [source.id],
+      errorCode: null,
+      createdAt: source.createdAt,
+      steps: [],
+    };
+    const later = { ...source, id: crypto.randomUUID(), filename: 'late.pdf' };
+    const newer = {
+      ...run,
+      id: crypto.randomUUID(),
+      status: 'running' as const,
+    };
+    let sent = 0;
+    const requests = serveApi(({ method, url }) => {
+      if (method === 'POST' && url === `${workAddress}/analyze`) {
+        sent++;
+        return sent === 1
+          ? interrupted
+          : json(202, { runId: run.id, status: 'queued' });
+      }
+      return json(200, {
+        ...workView,
+        documents: sent ? [source, later] : [source],
+        runs: sent ? [newer, run] : [],
+        availability: {
+          ...workView.availability,
+          analyze: sent
+            ? { available: false, reason: 'WORK_BUSY' }
+            : { available: true },
+        },
+      });
+    });
+    const user = userEvent.setup();
+    renderWork();
+    const files = within(await screen.findByRole('tabpanel'));
+    await user.click(await files.findByRole('button', { name: 'Заполнить' }));
+    expect(await files.findByText(later.filename)).toBeTruthy();
+    expect(files.getByRole('button', { name: 'Учесть новые' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Повторить отправку поручения',
+      }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Восстановленное поручение' }),
+    ).toBeTruthy();
+    expect(screen.getByText('В поручении 1 · вне поручения 1')).toBeTruthy();
+
+    const posts = requests.filter(({ method }) => method === 'POST');
+    expect(posts).toHaveLength(2);
+    expect(posts[0]?.idempotencyKey).toBeTruthy();
+    expect(posts[1]?.idempotencyKey).toEqual(posts[0]?.idempotencyKey);
+    expect(posts.map(({ body }) => body)).toEqual([
+      { documentIds: [source.id] },
+      { documentIds: [source.id] },
+    ]);
+  },
+);
 
 test('an analysis command rejected because the connection was revoked shows guidance', async () => {
   let revoked = false;

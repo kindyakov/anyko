@@ -2,6 +2,7 @@ import asyncio
 import base64
 from contextlib import closing
 import io
+import json
 import zipfile
 import importlib.util
 import os
@@ -128,12 +129,35 @@ class PdfRecoveryReview(unittest.TestCase):
             pdf_ocr.save_pdf(source.getvalue(), middle, writer, Path('unused-model.onnx'))
             recognize.assert_not_called()
         self.assertIn(label, writer.files['markdown.md'].decode())
+        with zipfile.ZipFile(io.BytesIO(writer.archive())) as archive:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(archive.read('images/anyko-pdf-page-1.jpg'))) as original:
+                self.assertEqual(original.format, 'JPEG')
+                self.assertEqual(original.width, original.height * 2)
+            catalog = json.loads(archive.read('source-fragments.json'))
+            self.assertTrue(any(fragment.get('text') == label and
+                                fragment['origin'] == 'ocr' and fragment['position']['page'] == 1 and
+                                fragment.get('imagePath') == 'images/anyko-pdf-page-1.jpg'
+                                for fragment in catalog['fragments']))
         self.assertEqual(json.loads(writer.files['pdf-ocr.json']), {
             'version': 1,
             'pages': [{'page': 1, 'omittedLines': 0, 'lines': [
                 {'text': label, 'bbox': bbox, 'source': 'primary-ocr'},
             ]}],
         })
+
+        constrained = module.ZipWriter()
+        with (patch.object(pdf_ocr, 'detect_image_boxes', side_effect=detect),
+              patch.object(pdf_ocr, 'read_image_lines'),
+              patch.object(module, 'MAX_ARCHIVE_BYTES', 600 * 1024)):
+            pdf_ocr.save_pdf(source.getvalue(), middle, constrained, Path('unused-model.onnx'))
+            with zipfile.ZipFile(io.BytesIO(constrained.archive())) as archive:
+                self.assertIn(label, archive.read('markdown.md').decode())
+                self.assertNotIn('images/anyko-pdf-page-1.jpg', archive.namelist())
+                catalog = json.loads(archive.read('source-fragments.json'))
+                self.assertTrue(any(fragment.get('text') == label and 'imagePath' not in fragment
+                                    for fragment in catalog['fragments']))
 
     def test_recovery_does_not_change_the_decimal_place_of_an_amount(self):
         amount = 'Сумма 1 234,50 руб.'
@@ -285,6 +309,23 @@ class PdfRecoveryReview(unittest.TestCase):
         self.assertEqual(len(images), 1)
         self.assertIn(f']({images[0]})', first)
         self.assertIn('| Задание | Второе задание |', second)
+        import json
+
+        fragments = json.loads(writer.files['source-fragments.json'])['fragments']
+        tables = [item for item in fragments if item['kind'] == 'table']
+        self.assertEqual([item['position']['page'] for item in tables], [1, 2])
+        self.assertEqual(tables[1]['continuationOf'], tables[0]['id'])
+        self.assertEqual(
+            [cell['text'] for cell in tables[1]['rows'][0]],
+            ['Задание', 'Второе задание'],
+        )
+        scan = next(item for item in fragments if item['kind'] == 'image')
+        self.assertEqual(scan['position']['page'], 1)
+        self.assertEqual(scan['imagePath'], images[0])
+        self.assertTrue(any(
+            item['kind'] == 'gap' and item['position'].get('bbox')
+            for item in fragments
+        ))
 
     def test_two_matching_readings_preserve_number_and_a_conflict_is_excluded(self):
         class TextPage:
@@ -489,6 +530,64 @@ class ProcessorReview(unittest.IsolatedAsyncioTestCase):
         finally:
             module.processor = previous
 
+    async def test_docx_fragments_link_to_their_exported_pictures(self):
+        from PIL import Image
+
+        def picture(color, compression=6):
+            output = io.BytesIO()
+            Image.new('RGB', (32, 16), color).save(output, format='PNG', compress_level=compression)
+            return output.getvalue()
+
+        relationship_type = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+        drawings = []
+        for ids in [('blue',), ('red',), ('blue',), ('redCopy',), ('blueCopy',), ('blue', 'red')]:
+            blips = ''.join(f'<a:blip r:embed="{identity}"/>' for identity in ids)
+            drawings.append(f'<w:p><w:r><w:drawing>{blips}</w:drawing></w:r></w:p>')
+        source = io.BytesIO()
+        with zipfile.ZipFile(source, 'w') as archive:
+            archive.writestr('word/document.xml', f'''
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+  xmlns:r="{relationship_type}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+  <w:body>{''.join(drawings)}</w:body>
+</w:document>''')
+            archive.writestr('word/_rels/document.xml.rels', f'''
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="red" Type="{relationship_type}/image" Target="media/red.png"/>
+  <Relationship Id="redCopy" Type="{relationship_type}/image" Target="/word/media/red%20copy.png"/>
+  <Relationship Id="blue" Type="{relationship_type}/image" Target="media/blue.png"/>
+  <Relationship Id="blueCopy" Type="{relationship_type}/image" Target="media/blue-copy.png"/>
+</Relationships>''')
+            archive.writestr('word/media/red.png', picture('red', 0))
+            archive.writestr('word/media/blue.png', picture('blue'))
+            archive.writestr('word/media/red copy.png', picture('red', 1))
+            archive.writestr('word/media/blue-copy.png', picture('blue', 1))
+
+        def save(writer):
+            writer.write_string('markdown.md', '![Preview](images/sdk-preview.png)')
+            writer.write('images/sdk-preview.png', picture('red', 9))
+
+        async def parse(path, **options):
+            return SimpleNamespace(save=save)
+
+        self.processor.parse = None
+        with patch.dict(sys.modules, {'mineru.parser': SimpleNamespace(parse_async=parse)}):
+            exported = await self.processor.submit(self.identity, source.getvalue(), 'docx')
+        with zipfile.ZipFile(io.BytesIO(exported)) as archive:
+            fragments = {
+                item['id']: item for item in json.loads(archive.read('source-fragments.json'))['fragments']
+            }
+            blue = fragments['b1.i1']['imagePath']
+            self.assertEqual(fragments['b3.i1']['imagePath'], blue)
+            self.assertEqual(fragments['b2.i1']['imagePath'], 'images/sdk-preview.png')
+            self.assertEqual(fragments['b4.i1']['imagePath'], 'images/sdk-preview.png')
+            self.assertEqual(fragments['b5.i1']['imagePath'], blue)
+            self.assertEqual(fragments['b6.i1']['reason'], 'image-unavailable')
+            self.assertNotIn('imagePath', fragments['b6.i1'])
+            with Image.open(io.BytesIO(archive.read(blue))) as image:
+                red, green, blue_channel = image.getpixel((0, 0))
+                self.assertLess(red + green, 20)
+                self.assertGreater(blue_channel, 240)
+
     async def test_docx_warning_without_inline_position_survives_export(self):
         source = io.BytesIO()
         with zipfile.ZipFile(source, 'w') as archive:
@@ -540,17 +639,27 @@ class VisualExportReview(unittest.TestCase):
 
     def test_converted_wmf_keeps_relationship_and_becomes_a_png(self):
         from PIL import Image
+        from docx_fragments import save_docx_fragments
 
         picture = io.BytesIO()
         Image.new('RGB', (100, 50), 'blue').save(picture, format='PNG')
+        original = self.metafile_document()
         with patch.object(docx_media, 'image_png', return_value=picture.getvalue()):
-            prepared, unplaced = docx_media.prepare_docx(self.metafile_document(), module.MAX_IMAGES)
+            prepared, unplaced = docx_media.prepare_docx(original, module.MAX_IMAGES)
         with zipfile.ZipFile(io.BytesIO(prepared)) as document:
             self.assertEqual(document.read('word/media/anyko-legacy-0.png'), picture.getvalue())
             self.assertIn(b'Target="media/anyko-legacy-0.png"', document.read('word/_rels/document.xml.rels'))
             self.assertIn(b'r:id="rId1"', document.read('word/document.xml'))
             self.assertIn(b'ContentType="image/png"', document.read('[Content_Types].xml'))
         self.assertEqual(unplaced, 0)
+        writer = module.ZipWriter()
+        assets = module.visual_inputs(writer, prepared, 'docx')
+        save_docx_fragments(original, writer, assets, prepared)
+        fragments = json.loads(writer.files['source-fragments.json'])['fragments']
+        self.assertEqual(fragments[0]['text'], 'BeforeAfter')
+        self.assertEqual(fragments[1]['position'], {'type': 'docx', 'block': 1, 'visual': 1})
+        with Image.open(io.BytesIO(writer.files[fragments[1]['imagePath']])) as image:
+            self.assertEqual(image.size, (100, 50))
 
     def metafile_document(self):
         source = io.BytesIO()

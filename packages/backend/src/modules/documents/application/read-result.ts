@@ -17,6 +17,9 @@ export const readResult = (deps: Pick<DocumentDeps, 'store' | 'storage'>) => {
       processorVersion: result.processorVersion,
       revision,
       ...(result.pdfOcr && { pdfOcr: result.pdfOcr }),
+      ...(result.fragmentCatalog && {
+        fragmentCatalog: result.fragmentCatalog,
+      }),
       // Адрес изображения строит транспорт: версия пути у v1 и временного слоя разная.
       images: result.images.map((image, index) => ({
         path: image.path,

@@ -7,6 +7,11 @@ import {
   combineCandidates,
   selectPackageCandidates,
 } from '../domain/candidates';
+import {
+  obligationCollectionValue,
+  trackedObligationFields,
+} from '../domain/obligation-draft';
+import { followObligationDecisions } from '../domain/obligation-proposals';
 import { mergeCandidates } from '../domain/values';
 import type { WorkFacts } from '../schemas';
 
@@ -24,7 +29,7 @@ export interface RunProposals {
 }
 
 export function projectRunFacts(
-  existing: WorkFacts,
+  current: WorkFacts,
   {
     factPolicy,
     candidates,
@@ -37,8 +42,16 @@ export function projectRunFacts(
     passportIds,
     sourceTexts,
   }: RunProposals,
+  newObligationId?: () => string,
 ) {
   const allowed = packageFields.filter(({ key }) => !excludedFields?.has(key));
+  const obligationKeys = trackedObligationFields(allowed);
+  let existing = current;
+  for (const key of obligationKeys) {
+    const value = obligationCollectionValue(existing, key);
+    if (value !== (existing.values[key] ?? null))
+      existing = { ...existing, values: { ...existing.values, [key]: value } };
+  }
   candidates = selectPackageCandidates(candidates, allowed);
   if (contextCandidates)
     contextCandidates = selectPackageCandidates(contextCandidates, allowed);
@@ -93,6 +106,14 @@ export function projectRunFacts(
         next.values[field] = saved;
     }
   }
+  for (const key of obligationKeys)
+    followObligationDecisions(existing, next, key, {
+      candidates: selected,
+      definition: packageFields.find(({ key: field }) => field === key),
+      policy: factPolicy,
+      sources: sourceTexts,
+      newObligationId,
+    });
   return {
     next,
     extractionAccepted,

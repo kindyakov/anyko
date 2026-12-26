@@ -7,7 +7,7 @@ const metadata = JSON.parse(
   await readFile(resolve(mineru, 'complete.json'), 'utf8'),
 );
 if (
-  metadata.format !== 2 ||
+  metadata.format !== 3 ||
   typeof metadata.python !== 'string' ||
   isAbsolute(metadata.python)
 ) {

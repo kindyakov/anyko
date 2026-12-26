@@ -10,6 +10,7 @@ import {
   requireAnalysisInputs,
   workCommandPolicy,
 } from '../work-command-guards';
+import { workRunRequest } from '../work-run-request';
 
 export const analyzeWork =
   (deps: {
@@ -21,9 +22,23 @@ export const analyzeWork =
   }) =>
   async (
     scope: WorkspaceScope,
-    input: { workId: WorkId; correlationId: string; documentIds?: string[] },
+    input: {
+      workId: WorkId;
+      correlationId: string;
+      documentIds?: string[];
+      requestKey?: string;
+    },
   ) => {
     scope.require(workCommandPolicy.analyze.right);
+    const { workspaceId } = scope;
+    const { workId } = input;
+    const command = input.requestKey
+      ? await workRunRequest(
+          deps.processing,
+          { workspaceId, workId, kind: 'analysis', key: input.requestKey },
+          input.documentIds && { documentIds: input.documentIds },
+        )
+      : undefined;
     let runId: string | undefined;
     await changeWork(
       deps,
@@ -32,6 +47,10 @@ export const analyzeWork =
         workId: input.workId,
         command: 'analyze',
         event: 'processing.queued',
+        replay: async () => {
+          runId = await command?.replay();
+          return runId !== undefined;
+        },
       },
       async ({ work, documents }) => {
         const documentIds = input.documentIds ?? documents.map(({ id }) => id);
@@ -45,26 +64,32 @@ export const analyzeWork =
           selected,
         );
         return async (tx) => {
-          // A pending OCR result can be pinned before the work row is locked.
-          const pendingLocalSource = documents.some(
-            ({ id, ocrRevision }) =>
-              ocrRevision === null && !selectedIds.has(id),
+          // OCR can pin a pending link before the transaction locks the work row.
+          const links = await deps.works
+            .in(tx)
+            .internal.documents(workspaceId, workId);
+          const liveLinks = new Map(
+            links
+              .filter(({ deleted }) => !deleted)
+              .map((link) => [link.id, link]),
           );
-          const links = pendingLocalSource
-            ? await deps.works
-                .in(tx)
-                .internal.documents(scope.workspaceId, input.workId)
-            : documents;
-          const localSourceRevisions = links.flatMap(
-            ({ id, deleted, ocrRevision }) =>
-              !deleted && ocrRevision !== null && !selectedIds.has(id)
+          const sourceRevisions = documentIds.map((documentId) => {
+            const link = liveLinks.get(documentId);
+            if (!link) throw new WorkError('CLEANUP_PENDING');
+            return { documentId, revision: link.ocrRevision };
+          });
+          const localSourceRevisions = [...liveLinks.values()].flatMap(
+            ({ id, ocrRevision }) =>
+              ocrRevision !== null && !selectedIds.has(id)
                 ? [{ documentId: id, revision: ocrRevision }]
                 : [],
           );
-          runId = await deps.processing.in(tx).commands.start(scope, {
-            workId: input.workId,
+          const processing = deps.processing.in(tx);
+          runId = await processing.commands.start(scope, {
+            workId,
             inputRevision: work.inputRevision,
             documentIds,
+            sourceRevisions,
             localSourceRevisions,
             settingsRevision: settings.revision,
             correlationId: input.correlationId,
@@ -74,10 +99,11 @@ export const analyzeWork =
             },
             kind: 'analysis',
             generationId: null,
-            waitForSources: selected.some(
-              ({ ocrRevision }) => ocrRevision === null,
+            waitForSources: sourceRevisions.some(
+              ({ revision }) => revision === null,
             ),
           });
+          await command?.remember(processing, runId);
         };
       },
     );

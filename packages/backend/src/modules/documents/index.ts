@@ -35,6 +35,10 @@ export {
   pdfOcrProcessorVersionPattern,
 } from './application/result-schema';
 export type { SourceFormat } from './application/source-format';
+export type {
+  SourceFragment,
+  SourceFragmentCatalog,
+} from './application/fragment-schema';
 export { sourceFormatFromKey } from './application/source-format';
 export { DocumentError, DocumentErrors } from './errors';
 
@@ -57,6 +61,7 @@ export interface DocumentResultView {
   revision: number;
   images: { path: string; index: number; checksum?: string }[];
   pdfOcr?: DocumentResult['pdfOcr'];
+  fragmentCatalog?: NonNullable<DocumentResult['fragmentCatalog']>;
 }
 
 export interface DocumentImage {
@@ -164,6 +169,9 @@ export interface DocumentsInternal {
   readonly queries: {
     get(input: InternalResultRef): Promise<DocumentView>;
     result(input: InternalResultRef): Promise<DocumentResultView>;
+    fragment(
+      input: InternalDocumentRef & { revision: number; fragmentId: string },
+    ): Promise<import('./application/fragment-schema').SourceFragment>;
     source(input: InternalDocumentRef): Promise<DocumentSourceFile>;
     image(input: InternalResultRef & { index: number }): Promise<DocumentImage>;
     analysis(input: InternalResultRef): Promise<DocumentAnalysis>;

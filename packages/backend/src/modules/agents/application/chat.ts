@@ -41,6 +41,52 @@ export const checklistChangeSchema = checklistWriteSchema
   });
 export type AgentChecklistChange = z.infer<typeof checklistChangeSchema>;
 
+export const chatModeSchema = z.enum(['question', 'edit']);
+export type ChatMode = z.infer<typeof chatModeSchema>;
+export const chatCitationSchema = z.object({
+  link: z.string().regex(/^#source-[1-9]\d*$/u),
+  documentId: z.uuid(),
+  revision: z.number().int().positive(),
+  fragmentId: z.string().regex(/^[a-z][a-z0-9.]{0,63}$/u),
+});
+export type ChatCitation = z.infer<typeof chatCitationSchema>;
+
+export interface ChatSourceFragment {
+  id: string;
+  kind: 'text' | 'table' | 'image' | 'gap';
+  origin: 'native' | 'ocr' | 'unverified' | 'unread';
+  position: string;
+  text?: string;
+  rows?: {
+    text: string;
+    header?: true | undefined;
+    colspan?: number | undefined;
+    rowspan?: number | undefined;
+  }[][];
+  partial?: boolean;
+  continuationOf?: string;
+  reason?: string;
+}
+interface ChatSourceCatalog {
+  revision: number;
+  fragments: ChatSourceFragment[];
+  truncated: boolean;
+}
+
+export interface ChatSourceReader {
+  catalog(documentId: string): Promise<ChatSourceCatalog | null>;
+  original(
+    documentId: string,
+    fragmentId: string,
+    question: string,
+    signal: AbortSignal,
+  ): Promise<
+    | { kind: 'native'; fragment: ChatSourceFragment }
+    | { kind: 'visual_description'; description: string }
+    | { kind: 'unavailable' }
+  >;
+}
+
 type ChatRef = { workspaceId: string; workId: string; runId: string };
 type ChatSessionRef = Omit<ChatRef, 'runId'> & { sessionId: string };
 export interface AgentChatMessage {
@@ -56,20 +102,25 @@ interface AgentTimelineEntry {
   userText: string | null;
   answer: string | null;
   reasoning?: string;
+  citations?: ChatCitation[];
+  mode?: ChatMode;
   attempt?: number;
   draft?: ChatProgress;
 }
 export interface AgentChatStore {
-  create(ref: ChatRef & { sessionId: string; userText: string }): Promise<void>;
+  create(
+    ref: ChatRef & { sessionId: string; userText: string; mode: ChatMode },
+  ): Promise<void>;
   get(ref: ChatRef): Promise<{
     sessionId: string;
     userText: string;
     userId: string;
+    mode: ChatMode;
   } | null>;
   checkpoint(ref: ChatRef, draft: ChatProgress): Promise<boolean>;
   answer(
     ref: ChatRef,
-    result: { answer: string; reasoning?: string },
+    result: { answer: string; reasoning?: string; citations?: ChatCitation[] },
   ): Promise<void>;
   context(ref: ChatSessionRef): Promise<AgentChatMessage[]>;
   timeline(

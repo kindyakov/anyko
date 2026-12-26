@@ -360,7 +360,7 @@ try {
     : undefined;
   if (production) {
     assert(
-      parsed.processorVersion.endsWith('+cyrillic-pdf.2'),
+      parsed.processorVersion.endsWith('+cyrillic-pdf.3'),
       'MINERU_PDF_OCR_NOT_CONFIRMED',
     );
     const deleted = await request(`${recognitions}/${first.id}`, {

@@ -41,15 +41,17 @@ export function useSendChatMessage(workspaceId: string, workId: string) {
   return useMutation({
     mutationFn: ({
       userText,
+      mode,
       key,
     }: {
       userText: string;
+      mode: 'question' | 'edit';
       key: ReturnType<typeof createIdempotencyKey>;
     }) =>
       withIdempotencyKey(key, (idempotencyKey) =>
         callApi(createWorkChatMessage, {
           params: { workspaceId, workId },
-          body: { userText },
+          body: { userText, mode },
           idempotencyKey,
         }),
       ),

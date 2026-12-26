@@ -61,7 +61,7 @@ async function withServer(
   }
 }
 
-test('the result of a work document answers 200 with image links through the work address', async () => {
+test('the work result returns a fragment catalog and image links pinned to its revision', async () => {
   const calls: { workspaceId: string; workId: string; documentId: string }[] =
     [];
   const app = appWith((scope, work, document) => {
@@ -75,6 +75,19 @@ test('the result of a work document answers 200 with image links through the wor
       processorVersion: 'fixture',
       revision: 1,
       images: [{ path: 'images/a.png', index: 0 }],
+      fragmentCatalog: {
+        version: 1,
+        truncated: false,
+        fragments: [
+          {
+            id: 'p2.b1.i1',
+            kind: 'image',
+            origin: 'unverified',
+            position: { type: 'pdf', page: 2 },
+            imagePath: 'images/a.png',
+          },
+        ],
+      },
     });
   });
   await withServer(app, async (base) => {
@@ -85,6 +98,20 @@ test('the result of a work document answers 200 with image links through the wor
     expect(await response.json()).toEqual({
       markdown: '# Результат',
       processorVersion: 'fixture',
+      revision: 1,
+      fragmentCatalog: {
+        version: 1,
+        truncated: false,
+        fragments: [
+          {
+            id: 'p2.b1.i1',
+            kind: 'image',
+            origin: 'unverified',
+            position: { type: 'pdf', page: 2 },
+            imagePath: 'images/a.png',
+          },
+        ],
+      },
       images: [
         {
           path: 'images/a.png',
@@ -116,6 +143,7 @@ test('a standalone recognition result links to the corresponding recognition ima
     expect(await response.json()).toEqual({
       markdown: '# Распознавание',
       processorVersion: 'fixture',
+      revision: 1,
       images: [
         { path: 'images/b.png', url: `${recognitionPath}/images/2?revision=1` },
       ],

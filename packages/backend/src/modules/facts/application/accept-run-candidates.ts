@@ -13,12 +13,18 @@ import { projectRunFacts } from './project-run-facts';
 
 // Вызывается внутри транзакции после ограждения попытки запуска сценарием.
 export const acceptRunCandidates =
-  ({ store }: { store: Pick<FactsStore, 'get' | 'save'> }) =>
+  ({
+    store,
+    newObligationId,
+  }: {
+    store: Pick<FactsStore, 'get' | 'save'>;
+    newObligationId: () => string;
+  }) =>
   async (input: AcceptRunCandidatesInput): Promise<AcceptedRunCandidates> => {
     const { workspaceId, workId, fields, packageFields, factPolicy } = input;
     const existing = await store.get(workspaceId, workId);
     const { next, extractionAccepted, contextAccepted, extraction, context } =
-      projectRunFacts(existing, input);
+      projectRunFacts(existing, input, newObligationId);
     await store.save(workspaceId, workId, next);
     const proposalOutcomes: AcceptedRunCandidates['proposalOutcomes'] = [];
     const applied = new Set<string>();

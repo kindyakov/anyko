@@ -23,3 +23,23 @@ export const getResult =
     );
     return deps.documents.internal.queries.result(ref);
   };
+
+export const getFragment =
+  (deps: { works: WorksModule; documents: DocumentsModule }) =>
+  async (
+    scope: WorkspaceScope,
+    workId: WorkId,
+    address: { documentId: DocumentId; revision: number; fragmentId: string },
+  ) => {
+    const ref = await requireWorkDocument(
+      deps.works.queries,
+      scope,
+      workId,
+      address.documentId,
+      address.revision,
+    );
+    return deps.documents.internal.queries.fragment({
+      workspaceId: ref.workspaceId,
+      ...address,
+    });
+  };

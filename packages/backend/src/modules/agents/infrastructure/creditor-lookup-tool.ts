@@ -9,6 +9,7 @@ import { candidateSchema } from '../../../profiles/candidate';
 import type { FieldRow } from '../../../profiles/fields';
 
 import {
+  creditorIdentifierLookupInput,
   type CreditorLookup,
   creditorLookupInput,
   creditorNameKey,
@@ -34,6 +35,7 @@ export function createCreditorLookup(
     lookupCreditor: typeof findCreditor;
     evidence: CreditorEvidence | undefined;
     documents?: readonly { id: string }[];
+    identifiersOnly?: boolean;
   },
 ) {
   const lookups = new Map<string, Promise<CreditorLookup>>();
@@ -73,9 +75,12 @@ export function createCreditorLookup(
     return { tools: {}, resolve, evidence: { ...evidence, fields } };
   const lookup = createTool({
     id: 'lookup-creditor-registry',
-    description:
-      'Поиск реквизитов юридического лица по ИНН, ОГРН или официальному наименованию кредитора из документа. Выбери cbr для банка или МФО, fns для других юридических лиц или дополнительной сверки. Передавай только реквизиты организации.',
-    inputSchema: creditorLookupInput,
+    description: input.identifiersOnly
+      ? 'Проверить кредитора по подтверждённому в сведениях и исходнике ИНН или ОГРН. cbr — банк или МФО, fns — другое юридическое лицо. Передай только идентификатор организации.'
+      : 'Поиск реквизитов юридического лица по ИНН, ОГРН или официальному наименованию кредитора из документа. Выбери cbr для банка или МФО, fns для других юридических лиц или дополнительной сверки. Передавай только реквизиты организации.',
+    inputSchema: input.identifiersOnly
+      ? creditorIdentifierLookupInput
+      : creditorLookupInput,
     execute: async (query) => {
       input.signal.throwIfAborted();
       await input.assertCurrent();

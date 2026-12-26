@@ -47,6 +47,10 @@ function renderCommands(client: QueryClient) {
 test.each([
   ['NETWORK_ERROR', networkError],
   [
+    'INTERNAL_ERROR',
+    json(500, { error: { code: 'INTERNAL_ERROR', requestId: 'r1' } }),
+  ],
+  [
     'IDEMPOTENCY_IN_PROGRESS',
     json(409, {
       error: { code: 'IDEMPOTENCY_IN_PROGRESS', requestId: 'request-1' },
@@ -70,13 +74,19 @@ test.each([
 
     let failure: unknown;
     await result.current.analyze
-      .mutateAsync([workId])
+      .mutateAsync({ documentIds: [workId], fromUpload: false })
       .catch((error: unknown) => {
         failure = error;
       });
     expect(failure).toMatchObject({ code });
-    await result.current.analyze.mutateAsync([workId]);
-    await result.current.analyze.mutateAsync([workId]);
+    await result.current.analyze.mutateAsync({
+      documentIds: [workId],
+      fromUpload: false,
+    });
+    await result.current.analyze.mutateAsync({
+      documentIds: [workId],
+      fromUpload: false,
+    });
 
     const analyzed = exchanges.filter((item) => item.method === 'POST');
     expect(analyzed.map((item) => item.url)).toEqual([

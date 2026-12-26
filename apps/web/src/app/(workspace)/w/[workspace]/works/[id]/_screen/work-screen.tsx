@@ -11,6 +11,7 @@ import { EventHorizon } from '@anyko/ui/brand';
 import {
   DocumentViewer,
   recognitionFailureText,
+  type SourceSelection,
   type ViewedDocument,
 } from '@/features/document-recognition';
 import {
@@ -135,7 +136,13 @@ function WorkBody({
     else if (before === 'processing' && stage.kind === 'review')
       setStep((current) => (current === 'extraction' ? 'review' : current));
   }, [stage]);
+  const [replayedAnalysisId, setReplayedAnalysisId] = useState<string>();
   const showAnalysis = () => {
+    setReplayedAnalysisId(undefined);
+    setStep('extraction');
+  };
+  const showReplayedAnalysis = (runId: string) => {
+    setReplayedAnalysisId(runId);
     setStep('extraction');
   };
   const analyze = () => {
@@ -150,12 +157,21 @@ function WorkBody({
     facts.discard();
     await commands.remove(document.id);
   }
-  const openDocument = (document: Document, page?: number) => {
+  const openDocument = (
+    document: Document,
+    page?: number,
+    selection?: SourceSelection,
+  ) => {
     setViewing({
       id: document.id,
       filename: document.filename,
-      owner: { kind: 'work', workId, revision: document.processingRevision },
+      owner: {
+        kind: 'work',
+        workId,
+        revision: selection?.revision ?? document.processingRevision,
+      },
       ...(page && { page }),
+      ...(selection && { selection }),
     });
   };
   const current = step ?? stepOf(stage);
@@ -196,6 +212,17 @@ function WorkBody({
               <Notice tone="danger" role="alert">
                 {commands.error || loadError}
               </Notice>
+            )}
+            {commands.retryAnalysis && (
+              <div>
+                <Button
+                  variant="secondary"
+                  disabled={commands.pending}
+                  onClick={() => commands.retryAnalysis?.(showReplayedAnalysis)}
+                >
+                  Повторить отправку поручения
+                </Button>
+              </div>
             )}
             {commands.reasons.length > 0 && (
               <Notice tone="warning" role="status">
@@ -274,6 +301,7 @@ function WorkBody({
               >
                 <WorkPipeline
                   view={view}
+                  replayedRunId={replayedAnalysisId}
                   analyzeDisabled={commands.disabled.analyze}
                   busy={commands.pending}
                   onOpen={openDocument}
@@ -315,6 +343,7 @@ function WorkBody({
           tab={agentTab}
           onOpenChange={setAgentOpen}
           onTab={setAgentTab}
+          onOpenSource={openDocument}
         />
         <WorkChecklist
           view={view}
@@ -334,11 +363,13 @@ function WorkBody({
             ? {
                 id: viewing.id,
                 filename: viewing.filename,
-                owner: { kind: 'work', workId, revision: openedRevision },
-                ...(viewing.page &&
-                  viewing.owner.revision === openedRevision && {
-                    page: viewing.page,
-                  }),
+                owner: {
+                  kind: 'work',
+                  workId,
+                  revision: viewing.owner.revision ?? openedRevision,
+                },
+                ...(viewing.page && { page: viewing.page }),
+                ...(viewing.selection && { selection: viewing.selection }),
               }
             : undefined
         }

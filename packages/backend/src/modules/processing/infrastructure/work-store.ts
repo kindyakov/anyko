@@ -8,6 +8,7 @@ import { transactionHandle, type Tx } from '../../../platform/transactions';
 import {
   type ClaimedWorkRun,
   localSourceRevisionsSchema,
+  sourceRevisionsSchema,
   stepOutputSchema,
   type WorkProcessingStore,
   workRunSchema,
@@ -20,7 +21,8 @@ import {
   type RunConnection,
 } from './run-engine';
 
-type Connection = RunConnection & Pick<Database, 'runStep' | 'workAgentThread'>;
+type Connection = RunConnection &
+  Pick<Database, 'runStep' | 'workAgentThread' | 'workRunCommand'>;
 export async function eraseWorkAgentThreads(
   db: Pick<Database, 'workAgentThread'>,
   workspaceId: string,
@@ -60,6 +62,34 @@ export function createWorkProcessingStore(
     if (change.count !== 1) throw new Error('STALE_WORK_ATTEMPT');
   };
   return {
+    async commandReceipt(key) {
+      const row = await db.workRunCommand.findUnique({
+        where: { workspaceId_kind_key: key },
+      });
+      if (!row) return null;
+      const run = await db.run.findFirst({
+        where: {
+          workspaceId: key.workspaceId,
+          workId: row.workId,
+          id: row.runId,
+        },
+        select: { id: true },
+      });
+      return {
+        ...key,
+        workId: row.workId,
+        fingerprint: row.fingerprint,
+        runId: row.runId,
+        runAvailable: Boolean(run),
+      };
+    },
+    async rememberCommand(receipt) {
+      const result = await db.workRunCommand.createMany({
+        data: [receipt],
+        skipDuplicates: true,
+      });
+      return result.count === 1;
+    },
     async waitingAnalyses() {
       const rows = await db.run.findMany({
         where: {
@@ -73,31 +103,42 @@ export function createWorkProcessingStore(
           workspaceId: true,
           workId: true,
           documentIds: true,
+          sourceRevisions: true,
         },
       });
-      return rows.flatMap(({ workId, documentIds, ...row }) =>
+      return rows.flatMap(({ workId, documentIds, sourceRevisions, ...row }) =>
         workId
           ? [
               {
                 ...row,
                 workId,
                 documentIds: z.array(z.uuid()).parse(documentIds),
+                ...(sourceRevisions && {
+                  sourceRevisions: sourceRevisionsSchema.parse(sourceRevisions),
+                }),
               },
             ]
           : [],
       );
     },
-    async releaseAnalysis(workspaceId, runId) {
-      const changed = await db.runOutbox.updateMany({
-        where: {
-          workspaceId,
-          runId,
-          waitingForSources: true,
-          run: { status: 'queued' },
-        },
-        data: { waitingForSources: false },
+    async releaseAnalysis(workspaceId, runId, revisions) {
+      return atomic(async (tx) => {
+        const changed = await tx.runOutbox.updateMany({
+          where: {
+            workspaceId,
+            runId,
+            waitingForSources: true,
+            run: { status: 'queued' },
+          },
+          data: { waitingForSources: false },
+        });
+        if (changed.count !== 1) return false;
+        await tx.run.update({
+          where: { workspaceId_id: { workspaceId, id: runId } },
+          data: { sourceRevisions: revisions },
+        });
+        return true;
       });
-      return changed.count === 1;
     },
     async start(input) {
       await db.run.create({
@@ -117,6 +158,9 @@ export function createWorkProcessingStore(
           modelSnapshot: input.modelSnapshot,
           initiatedBy: input.actorId,
           correlationId: input.correlationId,
+          ...(input.sourceRevisions && {
+            sourceRevisions: input.sourceRevisions,
+          }),
           outbox: {
             create: {
               id: deps.newId(),
@@ -153,6 +197,9 @@ export function createWorkProcessingStore(
           localSourceRevisions: localSourceRevisionsSchema.parse(
             row.localSourceRevisions ?? [],
           ),
+          ...(row.sourceRevisions && {
+            sourceRevisions: sourceRevisionsSchema.parse(row.sourceRevisions),
+          }),
           correlationId: row.correlationId,
         },
       };

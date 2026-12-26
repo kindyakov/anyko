@@ -5,6 +5,7 @@ import { readAnalysis, readAnalysisSource } from './application/read-analysis';
 import { readDeletion, readDeletions } from './application/read-deletion';
 import { readDeletionImpact } from './application/read-deletion-impact';
 import { readDocument } from './application/read-document';
+import { readFragment } from './application/read-fragments';
 import { readImage } from './application/read-image';
 import { readResult } from './application/read-result';
 import { readSource } from './application/read-source';
@@ -49,6 +50,7 @@ export function createDocumentsModule(deps: DocumentDeps): DocumentsModule {
       queries: {
         get: get.internal,
         result: result.internal,
+        fragment: readFragment(deps),
         source: source.internal,
         image: image.internal,
         analysis: readAnalysis(deps),

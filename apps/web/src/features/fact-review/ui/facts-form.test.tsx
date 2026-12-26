@@ -359,6 +359,73 @@ test('court alternatives expose the official source and replace the court and ad
   expect(screen.queryByDisplayValue(alternative)).toBeNull();
 });
 
+test('excluding the last recorded obligation leaves its completeness unknown', async () => {
+  const debts = [{ name: 'Банк', contractNumber: 'QA-VT-51' }];
+  const view = viewWith({ debts });
+  const creditorPackage = documentPackageSchema.parse({
+    ...view.package,
+    fields: [
+      {
+        key: 'debts',
+        label: 'Кредиторы',
+        kind: 'rows',
+        multiline: false,
+        limits: {},
+        columns: [
+          { key: 'name', label: 'Кредитор', maxLength: 100 },
+          { key: 'contractNumber', label: 'Номер договора', maxLength: 100 },
+          { key: 'creditorRef', label: 'Связь с кредитором', maxLength: 80 },
+        ],
+      },
+    ],
+  });
+  const user = userEvent.setup();
+  navigation.params = { workspace: workspaceId };
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <FactsEditor
+        view={{
+          ...view,
+          package: creditorPackage,
+          facts: {
+            ...view.facts,
+            values: { ...emptyFieldValues(), debts },
+            obligations: {
+              debts: {
+                rows: [{ id: 'legacy-1', manual: [], balanceEvidence: null }],
+                history: [],
+              },
+            },
+          },
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  await user.click(
+    screen.getByRole('button', { name: 'Черновики документов' }),
+  );
+  await user.click(
+    screen.getByRole('button', { name: /Все поля и таблицы формой/u }),
+  );
+  expect(screen.getByText('Записей в таблице: 1')).not.toBeNull();
+  await user.click(
+    screen.getByRole('button', { name: 'Исключить из расчёта' }),
+  );
+  await user.type(
+    screen.getByRole('textbox', { name: /причина исключения/u }),
+    'Дубликат',
+  );
+  expect(
+    screen.getByText('Состав неизвестен', { selector: 'p' }),
+  ).not.toBeNull();
+  expect(
+    screen
+      .getByRole('button', { name: 'Обязательств нет' })
+      .getAttribute('aria-pressed'),
+  ).toBe('false');
+  expect(screen.queryByText('Указано, что обязательств нет')).toBeNull();
+});
+
 test('chooses one registry entry for an existing obligation and keeps the entered amount', async () => {
   const row = {
     name: 'ООО «Меридиан»',

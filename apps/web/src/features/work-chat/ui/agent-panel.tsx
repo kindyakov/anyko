@@ -7,6 +7,7 @@ import { useState } from 'react';
 import type { WorkView } from '@anyko/contracts/works';
 import { SidePanel } from '@anyko/ui';
 
+import type { SourceSelection } from '@/features/document-recognition';
 import {
   AnalysisJournal,
   type HistoryRun,
@@ -38,6 +39,7 @@ export function WorkAgentPanel({
   tab,
   onOpenChange,
   onTab,
+  onOpenSource,
 }: {
   workspaceId: string;
   view: WorkView;
@@ -45,6 +47,11 @@ export function WorkAgentPanel({
   tab: AgentTab;
   onOpenChange: (open: boolean) => void;
   onTab: (tab: AgentTab) => void;
+  onOpenSource: (
+    document: WorkView['documents'][number],
+    page?: number,
+    selection?: SourceSelection,
+  ) => void;
 }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   return (
@@ -97,6 +104,7 @@ export function WorkAgentPanel({
           <ChatTimeline
             workspaceId={workspaceId}
             view={view}
+            onOpenSource={onOpenSource}
             onDetails={(entry) => {
               setDetail({
                 run: {

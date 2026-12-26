@@ -10,6 +10,7 @@ import type {
 
 import type { RunProposals } from './application/project-run-facts';
 import type { FactEvidence } from './domain/values';
+import type { ObligationEdits } from './obligation-schema';
 import type { WorkFacts } from './schemas';
 
 export {
@@ -25,6 +26,15 @@ export {
 } from './domain/values';
 export { projectRunFacts } from './application/project-run-facts';
 export type { WorkFacts } from './schemas';
+export {
+  filterObligationEvidence,
+  obligationError,
+} from './domain/obligation-draft';
+export {
+  balanceEvidenceKey,
+  obligationEditsSchema,
+  type ObligationEdits,
+} from './obligation-schema';
 
 export interface FactsStore {
   get(workspaceId: string, workId: string): Promise<WorkFacts>;
@@ -50,17 +60,24 @@ export interface AcceptedRunCandidates {
   }[];
 }
 
+export interface EditValuesInput {
+  workId: WorkId;
+  values: Partial<FieldValues>;
+  fields: readonly FieldDefinition[];
+  obligations?: {
+    edits: ObligationEdits;
+    revision: number;
+    quotes: ReadonlyMap<string, string>;
+  };
+}
+
 interface FactsCommands {
   acceptRunCandidates(
     input: AcceptRunCandidatesInput,
   ): Promise<AcceptedRunCandidates>;
   edit(
     scope: WorkspaceScope,
-    input: {
-      workId: WorkId;
-      values: Partial<FieldValues>;
-      fields: readonly FieldDefinition[];
-    },
+    input: EditValuesInput,
   ): Promise<{ before: FieldValues; after: FieldValues }>;
   confirm(
     scope: WorkspaceScope,
@@ -97,6 +114,13 @@ export interface FactsPorts {
       workId: string,
       date: string,
     ): Promise<void>;
+    removeDocumentEvidence(
+      workspaceId: string,
+      workId: string,
+      documentId: string,
+      fields: readonly FieldDefinition[],
+      factPolicy?: FactPolicy,
+    ): Promise<WorkFacts>;
     refreshEvidence(
       workspaceId: string,
       workId: string,
@@ -109,5 +133,3 @@ export interface FactsPorts {
 export interface FactsModule extends FactsPorts {
   in(tx: Tx): FactsPorts;
 }
-
-export type { FieldValues } from '../../profiles/fields';

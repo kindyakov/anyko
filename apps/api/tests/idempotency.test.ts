@@ -2,13 +2,12 @@ import { expect, test } from 'bun:test';
 
 import { AppError } from '@anyko/backend/errors';
 import type { IdempotencyApi } from '@anyko/backend/idempotency';
-import type { WorkIntake } from '@anyko/backend/workflows';
+import type { WorkGeneration, WorkIntake } from '@anyko/backend/workflows';
 import { createLogger } from '@anyko/logger';
 
 import { createApp } from '../src/http/app';
 
 import { memberAccess } from './support/member-access';
-import { memoryIdempotency } from './support/memory-idempotency';
 import { stubHttpOptions } from './support/stub-http';
 
 const origin = 'http://localhost:3000';
@@ -16,8 +15,17 @@ const runId = crypto.randomUUID();
 
 type Analyze = WorkIntake['analyzeWork'];
 
-// Приложение с подменённым сценарием анализа. Остальные сценарии не вызываются этими тестами.
-function appWith(analyze: Analyze, idempotency?: IdempotencyApi) {
+type Generate = WorkGeneration['startGeneration'];
+
+function appWith({
+  analyze,
+  generate,
+  idempotency,
+}: {
+  analyze?: Analyze;
+  generate?: Generate;
+  idempotency?: IdempotencyApi;
+}) {
   const options = stubHttpOptions();
   const app = createApp({
     logger: createLogger({
@@ -32,7 +40,14 @@ function appWith(analyze: Analyze, idempotency?: IdempotencyApi) {
       ...options.workHttp,
       access: memberAccess,
       idempotency: idempotency ?? options.workHttp.idempotency,
-      intake: { ...options.workHttp.intake, analyzeWork: analyze },
+      intake: {
+        ...options.workHttp.intake,
+        ...(analyze && { analyzeWork: analyze }),
+      },
+      generation: {
+        ...options.workHttp.generation,
+        ...(generate && { startGeneration: generate }),
+      },
     },
   });
   return app;
@@ -63,6 +78,23 @@ function analyzeRequest(
   });
 }
 
+function generateRequest(
+  base: string,
+  path: string,
+  headers: Record<string, string>,
+) {
+  return fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: {
+      cookie: 'session=ok',
+      origin,
+      'content-type': 'application/json',
+      ...headers,
+    },
+    body: JSON.stringify({ revision: 1 }),
+  });
+}
+
 function createWorkRequest(base: string, body: unknown) {
   return fetch(`${base}/api/v1/workspaces/local/works`, {
     method: 'POST',
@@ -78,9 +110,11 @@ function createWorkRequest(base: string, body: unknown) {
 
 test('an analyze request without Idempotency-Key is refused in v1', async () => {
   let calls = 0;
-  const app = appWith(() => {
-    calls++;
-    return Promise.resolve(runId);
+  const app = appWith({
+    analyze: () => {
+      calls++;
+      return Promise.resolve(runId);
+    },
   });
   await withServer(app, async (base) => {
     const workId = crypto.randomUUID();
@@ -97,7 +131,7 @@ test('an analyze request without Idempotency-Key is refused in v1', async () => 
 });
 
 test('a malformed Idempotency-Key is refused with the key code', async () => {
-  const app = appWith(() => Promise.resolve(runId));
+  const app = appWith({ analyze: () => Promise.resolve(runId) });
   await withServer(app, async (base) => {
     const response = await analyzeRequest(
       base,
@@ -113,15 +147,17 @@ test('a malformed Idempotency-Key is refused with the key code', async () => {
 
 test('the same key and input run the command once and replay the stored response', async () => {
   let calls = 0;
-  const app = appWith(() => {
-    calls++;
-    return Promise.resolve(runId);
+  const app = appWith({
+    generate: () => {
+      calls++;
+      return Promise.resolve();
+    },
   });
   await withServer(app, async (base) => {
-    const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/analyze`;
+    const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/generate`;
     const key = crypto.randomUUID();
-    const first = await analyzeRequest(base, path, { 'idempotency-key': key });
-    const second = await analyzeRequest(base, path, {
+    const first = await generateRequest(base, path, { 'idempotency-key': key });
+    const second = await generateRequest(base, path, {
       'idempotency-key': key,
     });
     expect(first.status).toBe(202);
@@ -136,9 +172,11 @@ test('the same key and input run the command once and replay the stored response
 });
 
 test('a replay for a deleted work answers NOT_FOUND with the current request ID', async () => {
-  const app = appWith(() => Promise.resolve(runId), {
-    run: () =>
-      Promise.resolve({ kind: 'resource_unavailable', replayed: true }),
+  const app = appWith({
+    idempotency: {
+      run: () =>
+        Promise.resolve({ kind: 'resource_unavailable', replayed: true }),
+    },
   });
   await withServer(app, async (base) => {
     const response = await createWorkRequest(base, {
@@ -154,57 +192,49 @@ test('a replay for a deleted work answers NOT_FOUND with the current request ID'
   });
 });
 
-test('analyze replay does not become unavailable when no created resource is recorded', async () => {
-  let calls = 0;
-  let hasResource = false;
-  const idempotency = memoryIdempotency();
-  const app = appWith(
-    () => {
-      calls++;
+test('analysis passes the verified key to the work command without requiring the HTTP response cache', async () => {
+  const keys: (string | undefined)[] = [];
+  const app = appWith({
+    analyze: (_scope, { requestKey }) => {
+      keys.push(requestKey);
       return Promise.resolve(runId);
     },
-    {
-      async run(command, execute) {
-        const result = await idempotency.run(command, async () => {
-          const reply = await execute();
-          hasResource = reply.resource !== undefined;
-          return reply;
-        });
-        // Simulate erasure of the reply only if the route recorded a created resource.
-        return result.replayed && hasResource
-          ? { kind: 'resource_unavailable', replayed: true }
-          : result;
-      },
+    idempotency: {
+      run: () => Promise.reject(new Error('ANALYSIS_USED_HTTP_CACHE')),
     },
-  );
-  await withServer(app, async (base) => {
-    const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/analyze`;
-    const headers = { 'idempotency-key': crypto.randomUUID() };
-    expect((await analyzeRequest(base, path, headers)).status).toBe(202);
-    const replay = await analyzeRequest(base, path, headers);
-    expect(replay.status).toBe(202);
-    expect(await replay.json()).toEqual({ status: 'queued', runId });
-  });
-  expect(calls).toBe(1);
-});
-
-test('the same key with another work is a conflict and runs nothing new', async () => {
-  let calls = 0;
-  const app = appWith(() => {
-    calls++;
-    return Promise.resolve(runId);
   });
   await withServer(app, async (base) => {
     const key = crypto.randomUUID();
-    const first = await analyzeRequest(
+    const response = await analyzeRequest(
       base,
       `/api/v1/workspaces/local/works/${crypto.randomUUID()}/analyze`,
       { 'idempotency-key': key },
     );
-    expect(first.status).toBe(202);
-    const other = await analyzeRequest(
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ status: 'queued', runId });
+    expect(keys).toEqual([key]);
+  });
+});
+
+test('the same key with another work is a conflict and runs nothing new', async () => {
+  let calls = 0;
+  const app = appWith({
+    generate: () => {
+      calls++;
+      return Promise.resolve();
+    },
+  });
+  await withServer(app, async (base) => {
+    const key = crypto.randomUUID();
+    const first = await generateRequest(
       base,
-      `/api/v1/workspaces/local/works/${crypto.randomUUID()}/analyze`,
+      `/api/v1/workspaces/local/works/${crypto.randomUUID()}/generate`,
+      { 'idempotency-key': key },
+    );
+    expect(first.status).toBe(202);
+    const other = await generateRequest(
+      base,
+      `/api/v1/workspaces/local/works/${crypto.randomUUID()}/generate`,
       { 'idempotency-key': key },
     );
     expect(other.status).toBe(409);
@@ -224,18 +254,19 @@ test('a request with the same key while the first runs is refused as in progress
   const started = new Promise<void>((resolve) => {
     markStarted = resolve;
   });
-  const app = appWith(async () => {
-    markStarted();
-    await gate;
-    return runId;
+  const app = appWith({
+    generate: async () => {
+      markStarted();
+      await gate;
+    },
   });
   await withServer(app, async (base) => {
-    const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/analyze`;
+    const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/generate`;
     const key = crypto.randomUUID();
-    const running = analyzeRequest(base, path, { 'idempotency-key': key });
+    const running = generateRequest(base, path, { 'idempotency-key': key });
     // Второй запрос приходит, когда первый уже захватил ключ и выполняет сценарий.
     await started;
-    const parallel = await analyzeRequest(base, path, {
+    const parallel = await generateRequest(base, path, {
       'idempotency-key': key,
     });
     expect(parallel.status).toBe(409);
@@ -249,22 +280,24 @@ test('a request with the same key while the first runs is refused as in progress
 
 test('a failed command releases the key so the same key runs again', async () => {
   let calls = 0;
-  const app = appWith(() => {
-    calls++;
-    if (calls === 1) throw new AppError('WORK_BUSY', 'conflict');
-    return Promise.resolve(runId);
+  const app = appWith({
+    generate: () => {
+      calls++;
+      if (calls === 1) throw new AppError('WORK_BUSY', 'conflict');
+      return Promise.resolve();
+    },
   });
   await withServer(app, async (base) => {
-    const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/analyze`;
+    const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/generate`;
     const key = crypto.randomUUID();
-    const failed = await analyzeRequest(base, path, {
+    const failed = await generateRequest(base, path, {
       'idempotency-key': key,
     });
     expect(failed.status).toBe(409);
     expect(await failed.json()).toMatchObject({
       error: { code: 'WORK_BUSY' },
     });
-    const retried = await analyzeRequest(base, path, {
+    const retried = await generateRequest(base, path, {
       'idempotency-key': key,
     });
     expect(retried.status).toBe(202);
@@ -273,7 +306,7 @@ test('a failed command releases the key so the same key runs again', async () =>
 });
 
 test('work creation with an invalid body reports the input code before the command runs', async () => {
-  const app = appWith(() => Promise.resolve(runId));
+  const app = appWith({});
   await withServer(app, async (base) => {
     const response = await createWorkRequest(base, { title: 1 });
     expect(response.status).toBe(400);

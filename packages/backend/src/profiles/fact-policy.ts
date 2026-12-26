@@ -11,6 +11,7 @@ export interface SourceChecks {
 }
 
 export interface FactPolicy {
+  strictDraftFields?(packageVersion: string): boolean;
   automaticValue?(
     candidate: Candidate,
     context?: {

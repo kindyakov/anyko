@@ -2,6 +2,11 @@ import { unzipSync } from 'fflate';
 import { z } from 'zod';
 
 import { documentImageLimit } from '../../../platform/document-output';
+import {
+  fragmentCatalogSchema,
+  fragmentEntry,
+  fragmentEntryLimit,
+} from '../application/fragment-schema';
 import type { DocumentResult } from '../application/ports';
 import {
   hasPdfOcrProcessorVersion,
@@ -58,6 +63,7 @@ function decodeArchive(
   let markdownBytes: Uint8Array | undefined;
   let pdfOcr: DocumentResult['pdfOcr'];
   let tableImages: DocumentResult['tableImages'];
+  let fragmentCatalog: DocumentResult['fragmentCatalog'];
   const images: NonNullable<DocumentResult['images']> = [];
   try {
     let expandedSize = 0;
@@ -80,6 +86,11 @@ function decodeArchive(
         }
         if (entry.name === tableImagesEntry)
           return format === 'pdf' && entry.originalSize <= tableImagesLimit;
+        if (entry.name === fragmentEntry) {
+          if (entry.originalSize > fragmentEntryLimit)
+            throw new Error('MINERU_RESULT_TOO_LARGE');
+          return true;
+        }
         if (
           !/^images\/[a-zA-Z0-9_.-]+\.(?:jpg|jpeg|png|webp)$/i.test(entry.name)
         )
@@ -109,7 +120,8 @@ function decodeArchive(
       if (
         path === 'markdown.md' ||
         path === 'pdf-ocr.json' ||
-        path === tableImagesEntry
+        path === tableImagesEntry ||
+        path === fragmentEntry
       )
         continue;
       actualSize += bytes.length;
@@ -129,6 +141,27 @@ function decodeArchive(
       });
     }
     tableImages = readTableImages(entries[tableImagesEntry], images);
+    const fragmentBytes = entries[fragmentEntry];
+    if (fragmentBytes) {
+      if (fragmentBytes.length > fragmentEntryLimit)
+        throw new Error('MINERU_RESULT_TOO_LARGE');
+      fragmentCatalog = fragmentCatalogSchema.parse(
+        JSON.parse(
+          new TextDecoder('utf-8', { fatal: true }).decode(fragmentBytes),
+        ),
+      );
+      const expected =
+        format === 'pdf' || format === 'docx' ? format : 'raster';
+      const paths = new Set(images.map(({ path }) => path));
+      if (
+        fragmentCatalog.fragments.some(
+          ({ position, imagePath }) =>
+            (position.type !== expected && position.type !== 'source') ||
+            (imagePath && !paths.has(imagePath)),
+        )
+      )
+        throw new Error('MINERU_INVALID_RESPONSE');
+    }
   } catch (error) {
     if (error instanceof Error && archiveLimitErrors.has(error.message))
       throw error;
@@ -147,6 +180,7 @@ function decodeArchive(
         : processorVersion,
     ...(pdfOcr && { pdfOcr }),
     ...(tableImages && { tableImages }),
+    ...(fragmentCatalog && { fragmentCatalog }),
     images,
   };
 }

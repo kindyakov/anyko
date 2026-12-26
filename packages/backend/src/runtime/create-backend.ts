@@ -291,6 +291,7 @@ export function createBackend(
   const facts = createFactsModule({
     store: createFactsStore(db),
     storeFor: factsStoreFor,
+    newId: uuidV7,
   });
   const generation = createGenerationModule({
     store: createGenerationStore(db),

@@ -7,7 +7,11 @@ import {
   type FieldValue,
   type FieldValues,
 } from '@anyko/contracts/catalog';
-import type { WorkView } from '@anyko/contracts/works';
+import type {
+  ObligationEdit,
+  ObligationField,
+  WorkView,
+} from '@anyko/contracts/works';
 import {
   useAppForm,
   useFormSelector,
@@ -28,12 +32,19 @@ import {
   transitionFactsDraft,
 } from '../model/facts-draft';
 import { describeFactsSaveError } from '../model/facts-messages';
+import {
+  previewObligationValues,
+  savedObligations,
+  trackedObligationFields,
+} from '../model/obligation-draft';
 
 function readRevision(view: WorkView) {
   return {
     revision: view.work.revision,
     cleanupPending: view.cleanupPending,
     server: view.facts.values,
+    obligations: view.facts.obligations,
+    obligationFields: trackedObligationFields(view.package),
   };
 }
 
@@ -57,6 +68,7 @@ export function useFactsForm(view: WorkView) {
     draft: startFactsDraft(readRevision(view)),
   }));
   const [notice, setNotice] = useState('');
+  const [errors, setErrors] = useState<ApiError['fields']>();
   // Серверные значения передаются как значения по умолчанию: useForm переприсваивает их на каждом рендере,
   // поэтому после сохранения и синхронизации они совпадают с ответом сервера (см. сохранение ниже).
   const form = useAppForm({
@@ -65,11 +77,13 @@ export function useFactsForm(view: WorkView) {
       const input = draftForSave(sync.draft, value.fields);
       if (!input) return;
       setNotice('');
+      setErrors(undefined);
       try {
         const saved = await save.mutateAsync(input);
         dispatch({ type: 'saved', snapshot: readRevision(saved) });
       } catch (failure) {
         if (isUnauthorized(failure)) return;
+        if (failure instanceof ApiError) setErrors(failure.fields);
         setNotice(describeFactsSaveError(failure));
         // Работа изменилась после нашей ревизии: запрашиваем её заново, перенос выполнит синхронизация ниже.
         if (failure instanceof ApiError && failure.code === 'REVISION_CONFLICT')
@@ -102,15 +116,34 @@ export function useFactsForm(view: WorkView) {
 
   const hasEdits = hasFactsDraftEdits(sync.draft, values);
   useUnsavedChangesWarning(hasEdits);
+  const obligationEdits = sync.draft.obligationEdits ?? {};
   return {
-    values,
+    values: previewObligationValues(values, obligationEdits),
+    obligationFields: sync.draft.obligationFields ?? [],
+    obligationErrors: errors,
+    obligationRows(key: ObligationField) {
+      const current = obligationEdits[key];
+      return current === undefined
+        ? savedObligations(sync.draft.server, sync.draft.obligations, key)
+        : current;
+    },
+    changeObligations(key: ObligationField, rows: ObligationEdit[] | null) {
+      setErrors(undefined);
+      dispatch({ type: 'change-obligations', key, rows });
+    },
     hasEdits,
     editConflicts: sync.draft.editConflicts,
     serverValues: sync.draft.server,
     saving: save.isPending,
     notice,
     change(changes: Partial<Record<FieldKey, FieldValue>>) {
-      dispatch({ type: 'change', changes });
+      const allowed = Object.fromEntries(
+        Object.entries(changes).filter(
+          ([key]) =>
+            !sync.draft.obligationFields?.some((field) => field === key),
+        ),
+      );
+      dispatch({ type: 'change', changes: allowed });
     },
     keepMine(key: FieldKey) {
       dispatch({ type: 'keep-edit', key });
@@ -119,6 +152,7 @@ export function useFactsForm(view: WorkView) {
       dispatch({ type: 'take-server', key });
     },
     discard() {
+      setErrors(undefined);
       setNotice('');
       dispatch({ type: 'discard' });
     },

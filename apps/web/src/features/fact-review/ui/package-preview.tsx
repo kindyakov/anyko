@@ -1,7 +1,13 @@
 'use client';
 import { Tabs } from '@base-ui/react/tabs';
-import { ArrowLeft, FileText, Minus, Plus, Table2 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeft, FileText, Minus, Plus } from 'lucide-react';
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   type DocumentPackage,
@@ -9,14 +15,13 @@ import {
   type FieldValue,
   type FieldValues,
 } from '@anyko/contracts/catalog';
-import { hasSubmittedAttachments } from '@anyko/document-values/attachments';
 import { prepareTemplate } from '@anyko/document-values/template-filling';
-import { Button, Disclosure } from '@anyko/ui';
+import { Button } from '@anyko/ui';
 
 import { mentions } from '@/features/fact-review/model/preview';
 
+import { FieldForm } from './preview/field-form';
 import { PreviewPaper } from './preview/preview-paper';
-import { FieldEditor } from './work-fields';
 
 // Literal zoom classes so Tailwind can see them.
 const zooms = [
@@ -39,13 +44,24 @@ interface Props {
   disabled: boolean;
   onChange: (key: FieldKey, value: FieldValue) => void;
   onBack?: () => void;
+  customEditor?: (field: DocumentPackage['fields'][number]) => ReactNode;
+  managedCollections?: readonly FieldKey[];
   /** Bring this field into view and highlight it; a new nonce repeats the jump. */
   focus?: { key: FieldKey; nonce: number } | undefined;
 }
 
 export function PackagePreview(props: Props) {
-  const { pack, values, needsReview, disabled, onChange, onBack, focus } =
-    props;
+  const {
+    pack,
+    values,
+    needsReview,
+    disabled,
+    onChange,
+    onBack,
+    focus,
+    customEditor,
+    managedCollections,
+  } = props;
   const [selected, select] = useState(pack.documents[0]?.version);
   const [handledFocus, setHandledFocus] = useState<
     NonNullable<typeof focus> & { version: string | undefined; inForm: boolean }
@@ -96,10 +112,10 @@ export function PackagePreview(props: Props) {
     setHandledFocus({
       ...focus,
       version: host?.version ?? document?.version,
-      inForm: !host,
+      inForm: !host || Boolean(managedCollections?.includes(focus.key)),
     });
     if (host && host.version !== selected) select(host.version);
-    if (!host) setFormOpen(true);
+    if (!host || managedCollections?.includes(focus.key)) setFormOpen(true);
   }
   const focusKey = focus?.key;
   const focusNonce = focus?.nonce;
@@ -110,20 +126,27 @@ export function PackagePreview(props: Props) {
   useEffect(() => {
     if (!focusKey || focusNonce === undefined || !focusMatchesDraft) return;
     const target =
-      frame.current?.querySelector<HTMLElement>(`[data-field="${focusKey}"]`) ??
+      (handledFocus.inForm
+        ? null
+        : frame.current?.querySelector<HTMLElement>(
+            `[data-field="${focusKey}"]`,
+          )) ??
       form.current?.querySelector<HTMLElement>(
         `[data-field-editor="${focusKey}"]`,
       );
     if (!target) return;
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.setAttribute('data-review-highlight', '');
-    const input = target.querySelector('textarea');
+    const input = target.querySelector<HTMLElement>(
+      'textarea, [role="combobox"]',
+    );
     input?.focus({ preventScroll: true });
-    input?.setSelectionRange(input.value.length, input.value.length);
+    if (input instanceof HTMLTextAreaElement)
+      input.setSelectionRange(input.value.length, input.value.length);
     return () => {
       target.removeAttribute('data-review-highlight');
     };
-  }, [focusKey, focusNonce, focusMatchesDraft]);
+  }, [focusKey, focusNonce, focusMatchesDraft, handledFocus?.inForm]);
   if (!document) return null;
   const scale = zoom === 'fit' ? fit : zoom;
   const zoomIndex = zooms.findIndex((item) => item.value === scale);
@@ -251,52 +274,16 @@ export function PackagePreview(props: Props) {
             />
           </div>
         </div>
-        <Disclosure
-          open={formOpen}
-          onOpenChange={setFormOpen}
-          className="glass mt-6 rounded-3xl border border-white/[0.08] px-5 py-2 sm:px-6"
-          title={
-            <span className="flex items-center gap-3">
-              <span className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03]">
-                <Table2 size={16} />
-              </span>
-              <span>
-                <span className="block">Все поля и таблицы формой</span>
-                <span className="text-muted block text-xs font-normal">
-                  Строки кредиторов, имущества и счетов; отсутствие записей и
-                  неизвестный состав
-                </span>
-              </span>
-            </span>
-          }
-        >
-          <div
-            ref={form}
-            className="grid gap-4 sm:grid-cols-2 [&_[data-review-highlight]]:outline-2 [&_[data-review-highlight]]:outline-offset-2 [&_[data-review-highlight]]:outline-rose-500"
-          >
-            {pack.fields
-              .filter(
-                ({ key }) =>
-                  !hasSubmittedAttachments(pack.fields) ||
-                  (key !== 'attachments' && key !== 'submittedAttachments'),
-              )
-              .sort(
-                (a, b) =>
-                  Number(b.columns.length > 0) - Number(a.columns.length > 0),
-              )
-              .map((field) => (
-                <FieldEditor
-                  key={field.key}
-                  field={field}
-                  value={paperValues[field.key] ?? null}
-                  disabled={disabled}
-                  onChange={(next) => {
-                    onChange(field.key, next);
-                  }}
-                />
-              ))}
-          </div>
-        </Disclosure>
+        <FieldForm
+          pack={pack}
+          paperValues={paperValues}
+          disabled={disabled}
+          customEditor={customEditor}
+          form={form}
+          formOpen={formOpen}
+          setFormOpen={setFormOpen}
+          onChange={onChange}
+        />
       </Tabs.Panel>
     </Tabs.Root>
   );

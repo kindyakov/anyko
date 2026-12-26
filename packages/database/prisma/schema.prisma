@@ -122,6 +122,7 @@ model Work {
  documents WorkDocument[]
  uploadGroups WorkUploadGroup[]
  runs Run[]
+ runCommands WorkRunCommand[]
  facts WorkFacts?
  generations WorkGeneration[]
  events WorkEvent[]
@@ -132,6 +133,19 @@ model Work {
  @@unique([workspaceId,id])
  @@index([workspaceId,updatedAt])
  @@index([workspaceId,deletedAt,createdAt,id])
+}
+
+// A receipt survives erasure of run history when a source is unlinked.
+model WorkRunCommand {
+ workspaceId String
+ workId String
+ work Work @relation(fields:[workspaceId,workId],references:[workspaceId,id],onDelete:Cascade)
+ kind String
+ key String
+ fingerprint String
+ runId String
+ @@id([workspaceId,kind,key])
+ @@index([workspaceId,workId])
 }
 
 model WorkDeletion {
@@ -478,7 +492,9 @@ model WorkChatTurn {
  session WorkAgentSession @relation(fields:[workspaceId,workId,sessionId],references:[workspaceId,workId,id],onDelete:Cascade,map:"WorkChatTurn_session_fkey")
  run Run @relation(fields:[workspaceId,runId],references:[workspaceId,id],onDelete:Cascade,map:"WorkChatTurn_run_fkey")
  userText String
+ mode String @default("edit")
  answer String?
+ citations Json?
  answerReasoning String?
  draft Json?
  @@unique([workspaceId,runId])
@@ -519,6 +535,7 @@ model Run {
  pinnedSources WorkDocument[]
  agentEvents WorkAgentEvent[]
  chatTurn WorkChatTurn?
+ sourceRevisions Json?
  @@unique([workspaceId,id])
  @@unique([workspaceId,documentId,revision])
  @@index([workspaceId,documentId,createdAt])

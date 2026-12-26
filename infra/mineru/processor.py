@@ -14,10 +14,13 @@ import tempfile
 import uuid
 import zipfile
 
+from source_fragments import MAX_FRAGMENT_BYTES, SOURCE_FRAGMENTS
+
 
 CONTAINER_IMAGES = {'avif': 'AVIF', 'heif': 'HEIF'}
 RASTER_FORMATS = {'jpg', 'png', 'webp', 'tiff', *CONTAINER_IMAGES}
 MAX_IMAGES = 256
+MAX_ARCHIVE_BYTES = 10 * 1024 * 1024
 PDF_TABLE_IMAGES = 'pdf-table-images.json'
 REPORTED_ERRORS = {
     'TOO_MANY_EXPORTED_IMAGES',
@@ -56,12 +59,13 @@ def visual_inputs(writer, data, extension, recognize=None):
     from PIL import Image, ImageOps, ImageSequence
 
     frames = []
-    seen = set()
+    exported_by_fingerprint = {}
 
     def fingerprint(image):
         return image.size, sha256(image.convert('RGBA').tobytes()).digest()
 
     def add(name, payload):
+        paths = set()
         with Image.open(io.BytesIO(payload)) as image:
             if image.width * image.height > 25_000_000:
                 raise ValueError('IMAGE_TOO_LARGE')
@@ -73,9 +77,9 @@ def visual_inputs(writer, data, extension, recognize=None):
                 oriented = ImageOps.exif_transpose(frame)
                 if extension == 'docx':
                     identity = fingerprint(oriented)
-                    if identity in seen:
+                    if identity in exported_by_fingerprint:
+                        paths.add(exported_by_fingerprint[identity])
                         continue
-                    seen.add(identity)
                 normalized = oriented.convert('RGB')
                 if extension in RASTER_FORMATS and ('A' in oriented.getbands() or 'transparency' in oriented.info):
                     transparent = oriented.convert('RGBA')
@@ -88,7 +92,12 @@ def visual_inputs(writer, data, extension, recognize=None):
                 normalized.thumbnail((2400, 2400))
                 output = io.BytesIO()
                 normalized.save(output, format='JPEG', quality=88)
-                writer.write(f'{name}-{index:03d}.jpg', output.getvalue())
+                path = f'{name}-{index:03d}.jpg'
+                writer.write(path, output.getvalue())
+                if extension == 'docx':
+                    exported_by_fingerprint[identity] = path
+                    paths.add(path)
+        return paths.pop() if len(paths) == 1 else None
 
     if extension in RASTER_FORMATS:
         register_image_format(extension)
@@ -102,13 +111,18 @@ def visual_inputs(writer, data, extension, recognize=None):
                 with Image.open(io.BytesIO(payload)) as image:
                     if image.width * image.height > 25_000_000:
                         raise ValueError('IMAGE_TOO_LARGE')
-                    seen.add(fingerprint(ImageOps.exif_transpose(image)))
+                    if getattr(image, 'n_frames', 1) == 1:
+                        identity = fingerprint(ImageOps.exif_transpose(image))
+                        exported_by_fingerprint.setdefault(identity, path)
+        assets = {}
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             media = media_entries(archive.infolist(), MAX_IMAGES)
             for index, entry in enumerate(media):
                 if PurePosixPath(entry.filename).suffix.lower() not in {'.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff', '.gif', '.bmp'}:
                     raise ValueError('UNSUPPORTED_DOCUMENT_VISUAL')
-                add(f'images/docx-media-{index:03d}', archive.read(entry))
+                path = add(f'images/docx-media-{index:03d}', archive.read(entry))
+                assets[entry.filename] = None if entry.filename in assets else path
+        return assets
     return frames
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -144,12 +158,14 @@ class ZipWriter:
         name = PurePosixPath(path)
         if name.is_absolute() or '..' in name.parts or '\\' in path:
             raise ValueError('INVALID_EXPORT_PATH')
-        if path not in {'markdown.md', 'pdf-ocr.json', PDF_TABLE_IMAGES} and not path.startswith('images/'):
+        if path not in {'markdown.md', 'pdf-ocr.json', PDF_TABLE_IMAGES, SOURCE_FRAGMENTS} and not path.startswith('images/'):
             return
         if path == PDF_TABLE_IMAGES and (len(data) > 128 * 1024 or self.size + len(data) > 13 * 1024 * 1024):
             return
         if path == 'pdf-ocr.json' and len(data) > 2 * 1024 * 1024:
             raise ValueError('EXPORT_TOO_LARGE')
+        if path == SOURCE_FRAGMENTS and (len(data) > MAX_FRAGMENT_BYTES or self.size + len(data) > 13 * 1024 * 1024):
+            return
         self.size += len(data)
         if self.size > 13 * 1024 * 1024 or path in self.files:
             raise ValueError('EXPORT_TOO_LARGE')
@@ -158,6 +174,14 @@ class ZipWriter:
                 raise ValueError('TOO_MANY_EXPORTED_IMAGES')
             self.image_count += 1
         self.files[path] = data
+
+    def write_optional_original(self, path, data):
+        # The catalog and ZIP headers still have to fit after the required exports.
+        room = MAX_ARCHIVE_BYTES - MAX_FRAGMENT_BYTES - 256 * 1024
+        if path in self.files or self.image_count >= MAX_IMAGES or self.size + len(data) > room:
+            return False
+        self.write(path, data)
+        return True
 
     def write_string(self, path, data):
         self.write(path, data.encode('utf-8'))
@@ -172,11 +196,12 @@ class ZipWriter:
             for path, data in self.files.items():
                 archive.writestr(path, data)
         data = stream.getvalue()
-        if len(data) > 10 * 1024 * 1024:
-            table_images = self.files.pop(PDF_TABLE_IMAGES, None)
-            if table_images is not None:
-                self.size -= len(table_images)
-                return self.archive()
+        if len(data) > MAX_ARCHIVE_BYTES:
+            for name in (SOURCE_FRAGMENTS, PDF_TABLE_IMAGES):
+                optional = self.files.pop(name, None)
+                if optional is not None:
+                    self.size -= len(optional)
+                    return self.archive()
             raise ValueError('EXPORT_TOO_LARGE')
         return data
 
@@ -254,6 +279,7 @@ class Processor:
                         from mineru.parser import parse_async
                         parse = parse_async
                     unplaced_visuals = 0
+                    original = data
                     if extension == 'docx':
                         from docx_media import prepare_docx
                         from mineru.utils.async_utils import run_sync
@@ -281,7 +307,13 @@ class Processor:
                         writer.replace_markdown(f'{markdown}\n\n> {SKIPPED_VISUAL} Количество: {unplaced_visuals}.')
                     if extension in RASTER_FORMATS and self.parse is None:
                         from mineru.utils.async_utils import run_sync
-                        await run_sync(save_raster_text, writer, data, extension, self.ocr_model)
+                        await run_sync(save_raster_text, writer, original, extension, self.ocr_model)
+                    elif extension == 'docx':
+                        assets = visual_inputs(writer, data, extension)
+                        if self.parse is None:
+                            from docx_fragments import save_docx_fragments
+                            prepared = data if data is not original else None
+                            await run_sync(save_docx_fragments, original, writer, assets, prepared)
                     else:
                         visual_inputs(writer, data, extension)
                     return writer.archive()
@@ -357,12 +389,14 @@ app = FastAPI(lifespan=lifespan)
 def save_raster_text(writer, data, extension, model):
     import numpy as np
     from pdf_ocr import read_image_lines, recover_image_markdown
+    from source_fragments import save_raster_fragments
 
     def recognize(image):
         bgr = np.ascontiguousarray(np.asarray(image)[:, :, ::-1])
         return read_image_lines(bgr, model)
 
     frames = visual_inputs(writer, data, extension, recognize=recognize)
+    save_raster_fragments(writer, frames)
     markdown = recover_image_markdown(writer.files['markdown.md'].decode('utf-8'), frames)
     if markdown is not None:
         writer.replace_markdown(markdown)
@@ -398,7 +432,7 @@ async def parse_source(identity: uuid.UUID, request: Request, format: str, visua
         if visual_only:
             processor_version += '+visual-inputs.1'
         elif format == 'pdf':
-            processor_version += '+cyrillic-pdf.2'
+            processor_version += '+cyrillic-pdf.3'
         elif format in RASTER_FORMATS:
             processor_version += '+cyrillic-image.1'
         log_parse(request, identity, 'succeeded')

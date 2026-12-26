@@ -47,6 +47,7 @@ export function stubHttpOptions(): {
       queries: {
         get: unused,
         result: unused,
+        fragment: unused,
         source: unused,
         image: unused,
         analysis: unused,
@@ -107,6 +108,7 @@ export function stubHttpOptions(): {
     source: unused,
     image: unused,
     result: unused,
+    fragment: unused,
   };
   const intake: WorkIntake = {
     createWork: unused,

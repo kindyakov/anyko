@@ -8,6 +8,7 @@ import {
   emptyFacts,
   type FactsStore,
   markSelectedCandidates,
+  type ObligationEdits,
   type WorkFacts,
 } from '..';
 import { memberScope } from '../../../../tests/support/scope';
@@ -57,6 +58,7 @@ function runFacts(
   packageFields: readonly FieldDefinition[] = fieldDefinitions,
 ) {
   let saved = initial;
+  let newId = 100;
   const tx = openTransaction({});
   const store: FactsStore = {
     get(workspaceId, workId) {
@@ -72,6 +74,7 @@ function runFacts(
   };
   const facts = createFactsModule({
     store,
+    newId: () => `01900000-0000-7000-8000-${String(++newId).padStart(12, '0')}`,
     storeFor(boundTx) {
       expect(boundTx).toBe(tx);
       return store;
@@ -95,6 +98,13 @@ function runFacts(
         }),
         packageFields,
         factPolicy: bflFactPolicy,
+      }),
+    edit: (obligations: ObligationEdits, revision: number) =>
+      facts.in(tx).commands.edit(memberScope(ref.workspaceId), {
+        workId: brandWorkId(ref.workId),
+        fields: packageFields,
+        values: {},
+        obligations: { edits: obligations, revision, quotes: new Map() },
       }),
     saved: (fields = packageFields) => facts.queries.forAnalysis(ref, fields),
     confirm: (fields: readonly FieldDefinition[]) =>
@@ -1468,3 +1478,333 @@ test('accepts a credit certificate with adjacent contract number and date fields
     await accept([[sharedLines, numberLine, dateLine].join('\n')]),
   ).toEqual([row]);
 });
+
+test('fills a cited breakdown for the recorded date without replacing a lawyer’s balance or restoring an excluded row', async () => {
+  const fields = fieldDefinitions
+    .filter(({ key }) => key === 'debts')
+    .map((field) => ({
+      ...field,
+      columns: [
+        ...field.columns,
+        { key: 'creditorRef', label: 'Связь с кредитором', maxLength: 80 },
+      ],
+    }));
+  const proof = { documentId, revision: 1, fragmentId: 'b6' };
+  const id = '01900000-0000-7000-8000-000000000004';
+  const excluded = '01900000-0000-7000-8000-000000000005';
+  const contract = {
+    name: 'АО Синтетический Банк',
+    contractNumber: 'QA-VT-51',
+    contractDate: '23.05.2024',
+    debtStatus: 'Действует',
+    amountDate: '18.11.2026',
+  };
+  const balanceQuote =
+    'Полная задолженность по договору № QA-VT-51 — 145 006,47 руб.';
+  const quote = [
+    'Справка о размере задолженности',
+    'АО Синтетический Банк',
+    'Расчёт по состоянию на 18.11.2026.',
+    'Кредитный договор № QA-VT-51 от 23.05.2024.',
+    balanceQuote,
+    'Проценты — 506,47 руб.',
+  ].join('\n');
+  const unrelated = [
+    'Справка о размере задолженности',
+    'АО Синтетический Банк',
+    'Расчёт по состоянию на 18.11.2026.',
+    'Кредитный договор № QA-VT-53 от 23.05.2024.',
+    'Полная задолженность по договору № QA-VT-53 — 2 000,00 руб.',
+  ].join('\n');
+  const initial = emptyFacts(fields);
+  initial.values.debts = [{ ...contract, amount: '145000.00', interest: null }];
+  initial.obligations = {
+    debts: {
+      rows: [{ id, manual: ['amount'], balanceEvidence: proof, balanceQuote }],
+      history: [
+        {
+          id: excluded,
+          actorId: 'lawyer',
+          revision: 1,
+          before: {
+            ...contract,
+            contractNumber: 'QA-VT-53',
+            amount: '2000.00',
+          },
+          after: null,
+          beforePosition: 1,
+          afterPosition: null,
+          beforeEvidence: null,
+          afterEvidence: null,
+          exclusionReason: 'Дублирует закрытый договор',
+        },
+      ],
+    },
+  };
+  const prepared = (sourceRevision: number, asOf = '18.11.2026') => {
+    const currentText = quote.replace('18.11.2026', asOf);
+    return {
+      fields: ['debts'],
+      confirmed: false,
+      candidates: [
+        {
+          field: 'debts',
+          value: [
+            {
+              ...contract,
+              amountDate: asOf,
+              amount: '145006.47',
+              interest: '506.47',
+            },
+          ],
+          evidence: [{ documentId, imagePath: null, quote: currentText }],
+        },
+        {
+          field: 'debts',
+          value: [
+            { ...contract, contractNumber: 'QA-VT-53', amount: '2000.00' },
+          ],
+          evidence: [
+            { documentId: otherDocumentId, imagePath: null, quote: unrelated },
+          ],
+        },
+      ],
+      sourceTexts: [
+        { documentId, revision: sourceRevision, text: currentText },
+        { documentId: otherDocumentId, revision: 1, text: unrelated },
+      ],
+    };
+  };
+  for (const input of [prepared(2), prepared(1, '19.11.2026')]) {
+    const facts = runFacts(initial, fields);
+    await facts.accept(input);
+    expect((await facts.saved()).values.debts).toEqual(initial.values.debts);
+  }
+  for (const [name, contractDate, inn] of [
+    ['АО Другой Банк', '23.05.2024', undefined],
+    [contract.name, '24.05.2024', '7702070139'],
+  ] as const) {
+    const changed = prepared(1);
+    const changedText = quote
+      .replace(contract.name, name)
+      .replace(contract.contractDate, contractDate)
+      .concat(inn ? '\nИНН ' + inn : '');
+    const distinctCandidate: Candidate = {
+      field: 'debts',
+      value: [
+        {
+          ...contract,
+          name,
+          contractDate,
+          ...(inn && { inn }),
+          type: 'Кредит',
+          amount: '145006.47',
+          interest: '506.47',
+        },
+      ],
+      evidence: [{ documentId, imagePath: null, quote: changedText }],
+    };
+    changed.sourceTexts[0] = { documentId, revision: 1, text: changedText };
+    const separate = runFacts(
+      {
+        ...initial,
+        values: {
+          ...initial.values,
+          debts: [
+            {
+              ...contract,
+              ...(inn && { inn }),
+              amount: '145000.00',
+              interest: null,
+            },
+          ],
+        },
+        obligations: {
+          debts: {
+            rows: [
+              {
+                id,
+                manual: ['amount'],
+                balanceEvidence: proof,
+                balanceQuote: 'Справка о размере задолженности',
+              },
+            ],
+            history: [],
+          },
+        },
+      },
+      fields,
+    );
+    await separate.accept({
+      ...changed,
+      candidates: [distinctCandidate, ...changed.candidates.slice(1)],
+    });
+    const debts = (await separate.saved()).values.debts;
+    expect(Array.isArray(debts) && debts[0]).toMatchObject({
+      name: contract.name,
+      contractDate: contract.contractDate,
+      interest: null,
+    });
+    expect(Array.isArray(debts) && debts[0]).not.toHaveProperty('type');
+    expect(Array.isArray(debts) && debts[1]).toMatchObject({
+      name,
+      contractDate,
+      type: 'Кредит',
+      interest: '506.47',
+    });
+  }
+
+  const facts = runFacts(initial, fields);
+  await facts.accept(prepared(1));
+  expect((await facts.saved()).values.debts).toMatchObject([
+    {
+      contractNumber: 'QA-VT-51',
+      amount: '145000.00',
+      amountDate: '18.11.2026',
+      interest: '506.47',
+    },
+  ]);
+  expect((await facts.saved()).obligations?.debts?.history).toHaveLength(1);
+
+  const additionalId = '01900000-0000-7000-8000-000000000006';
+  const additionalText = unrelated.replaceAll('QA-VT-53', 'QA-VT-52');
+  const input = prepared(1);
+  input.candidates.push({
+    field: 'debts',
+    value: [{ ...contract, contractNumber: 'QA-VT-52', amount: '2000.00' }],
+    evidence: [
+      { documentId: additionalId, imagePath: null, quote: additionalText },
+    ],
+  });
+  input.sourceTexts.push({
+    documentId: additionalId,
+    revision: 1,
+    text: additionalText,
+  });
+  await facts.accept(input);
+  const expanded = await facts.saved();
+  expect(expanded.values.debts).toMatchObject([
+    { contractNumber: 'QA-VT-51', amount: '145000.00', interest: '506.47' },
+    { contractNumber: 'QA-VT-52', amount: '2000.00' },
+  ]);
+  const rows = expanded.obligations?.debts?.rows;
+  expect(rows).toMatchObject([
+    { id, manual: ['amount'], balanceEvidence: proof },
+    { manual: [], balanceEvidence: null },
+  ]);
+  expect(rows?.[1]?.id).toBeString();
+  expect(rows?.[1]?.id).not.toBe(id);
+  await facts.accept(input);
+  const repeated = await facts.saved();
+  expect(repeated.values.debts).toEqual(expanded.values.debts);
+  expect(repeated.obligations?.debts).toEqual(expanded.obligations?.debts);
+});
+
+test.each([
+  'none',
+  'unknown',
+  'excluded',
+  'legacy exclusion',
+  'none after exclusion',
+] as const)(
+  'projects sourced contracts after saving %s as the group state',
+  async (state) => {
+    const fields = fieldDefinitions
+      .filter(({ key }) => key === 'debts')
+      .map((field) => ({
+        ...field,
+        columns: [
+          ...field.columns,
+          { key: 'creditorRef', label: 'Связь с кредитором', maxLength: 80 },
+        ],
+      }));
+    let facts = runFacts(emptyFacts(fields), fields);
+    const cells = {
+      name: 'АО Синтетический Банк',
+      contractDate: '23.05.2024',
+      amountDate: '18.11.2026',
+      debtStatus: 'Действует',
+      contractNumber: 'QA-VT-51',
+      amount: '2000.00',
+    };
+    const documents = [documentId, otherDocumentId];
+    const candidates = ['QA-VT-51', 'QA-VT-52'].map((contractNumber, index) => {
+      const quote = [
+        'Справка о размере задолженности',
+        cells.name,
+        'Расчёт по состоянию на 18.11.2026.',
+        'Кредитный договор № ' + contractNumber + ' от 23.05.2024.',
+        'Полная задолженность по договору № ' +
+          contractNumber +
+          ' — 2 000,00 руб.',
+      ].join('\n');
+      return {
+        field: 'debts',
+        value: [{ ...cells, contractNumber }],
+        evidence: [
+          {
+            documentId: documents[index] ?? documentId,
+            imagePath: null,
+            quote,
+          },
+        ],
+      };
+    });
+    const excludedLast =
+      state === 'excluded' ||
+      state === 'legacy exclusion' ||
+      state === 'none after exclusion';
+    const explicitAbsence =
+      state === 'none' || state === 'none after exclusion';
+    if (excludedLast) {
+      const row = { id: '01900000-0000-7000-8000-000000000004', cells };
+      await facts.edit({ debts: [row] }, 1);
+      await facts.edit(
+        { debts: [{ ...row, exclusionReason: 'Дублирует закрытый договор' }] },
+        2,
+      );
+      const excluded = await facts.saved();
+      if (state === 'legacy exclusion')
+        facts = runFacts(
+          { ...excluded, values: { ...excluded.values, debts: [] } },
+          fields,
+        );
+      else expect(excluded.values.debts).toBeNull();
+      if (state === 'none after exclusion') await facts.edit({ debts: [] }, 3);
+    } else {
+      await facts.edit({ debts: [] }, 1);
+      if (state === 'unknown') await facts.edit({ debts: null }, 2);
+    }
+    const input = {
+      fields: ['debts'],
+      confirmed: state === 'legacy exclusion',
+      preserveExisting: true,
+      candidates,
+      sourceTexts: candidates.flatMap(({ evidence }) =>
+        evidence.map(({ documentId, quote }) => ({
+          documentId,
+          revision: 1,
+          text: quote,
+        })),
+      ),
+    };
+    await facts.accept(input);
+    const accepted = await facts.saved();
+    const rows = accepted.values.debts;
+    expect(
+      Array.isArray(rows) && rows.map(({ contractNumber }) => contractNumber),
+    ).toEqual(
+      explicitAbsence
+        ? []
+        : state === 'unknown'
+          ? ['QA-VT-51', 'QA-VT-52']
+          : ['QA-VT-52'],
+    );
+    if (excludedLast)
+      expect(accepted.obligations?.debts?.history.at(-1)).toMatchObject({
+        exclusionReason: 'Дублирует закрытый договор',
+        before: { contractNumber: 'QA-VT-51' },
+        after: null,
+      });
+  },
+);

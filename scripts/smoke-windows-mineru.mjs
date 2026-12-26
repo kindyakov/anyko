@@ -13,7 +13,7 @@ const metadata = JSON.parse(
   await readFile(resolve(source, 'complete.json'), 'utf8'),
 );
 if (
-  metadata.format !== 2 ||
+  metadata.format !== 3 ||
   typeof metadata.python !== 'string' ||
   isAbsolute(metadata.python)
 )
@@ -127,7 +127,7 @@ try {
   if (!result.ok) throw new Error(`OCR failed with status ${result.status}`);
   if (
     result.headers.get('content-type') !== 'application/zip' ||
-    result.headers.get('x-mineru-version') !== '4.2.3+cyrillic-pdf.2'
+    result.headers.get('x-mineru-version') !== '4.2.3+cyrillic-pdf.3'
   )
     throw new Error('Unexpected MinerU PDF response contract');
   const zip = resolve(temporary, 'result.zip');

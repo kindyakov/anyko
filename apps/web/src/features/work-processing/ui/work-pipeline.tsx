@@ -39,12 +39,14 @@ const runTones: Record<Run['status'], Tone> = {
 
 export function WorkPipeline({
   view,
+  replayedRunId,
   analyzeDisabled,
   busy,
   onOpen,
   onAnalyze,
 }: {
   view: WorkView;
+  replayedRunId?: string | undefined;
   analyzeDisabled: boolean;
   busy: boolean;
   onOpen: (document: Document) => void;
@@ -66,10 +68,18 @@ export function WorkPipeline({
       },
     });
   const analyses = analysisRuns(view.runs);
-  const [current, ...previous] = analyses;
+  const latest = analyses[0];
+  const current = analyses.find(({ id }) => id === replayedRunId) ?? latest;
+  const prior = current !== latest;
+  const previous = analyses.filter(({ id }) => id !== current?.id);
+  const selectedIds = current?.documentIds;
+  const outsideCount = selectedIds?.length
+    ? view.documents.filter(({ id }) => !selectedIds.includes(id)).length
+    : 0;
   const refreshSources =
     view.documents.length > 0 &&
     (!current ||
+      outsideCount > 0 ||
       (current.inputRevision !== undefined &&
         current.inputRevision !== view.work.inputRevision));
   if (!current)
@@ -135,12 +145,19 @@ export function WorkPipeline({
                 ? 'Поручение принято · ожидаем распознавание'
                 : running
                   ? 'Anyko читает файлы'
-                  : 'Последнее извлечение'}
+                  : prior
+                    ? 'Восстановленное поручение'
+                    : 'Последнее извлечение'}
             </h2>
             <p className="text-muted mt-1 text-sm">
               Запущено <RelativeTime value={current.createdAt} /> · этапов{' '}
               {done} из {current.steps.length}
             </p>
+            {selectedIds?.length ? (
+              <p className="text-muted mt-1 text-sm">
+                В поручении {selectedIds.length} · вне поручения {outsideCount}
+              </p>
+            ) : null}
           </div>
           <div className="flex items-center gap-3">
             <StatusPill tone={runTones[current.status]}>
@@ -219,7 +236,7 @@ export function WorkPipeline({
             id="history-title"
             className="font-heading mb-3 text-base font-bold"
           >
-            Предыдущие запуски
+            {prior ? 'Другие запуски' : 'Предыдущие запуски'}
           </h3>
           <ul className="grid gap-2">
             {previous.slice(0, 5).map((run) => (

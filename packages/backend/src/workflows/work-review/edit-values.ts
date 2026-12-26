@@ -5,8 +5,9 @@ import {
   packageAttachment,
 } from '@anyko/document-values/attachments';
 
+import { obligationEditsSchema } from '../../modules/facts';
 import type { DocumentPackage } from '../../modules/templates';
-import { WorkError } from '../../modules/works';
+import { WorkError, type WorkSourceRow } from '../../modules/works';
 import { AppError, fieldErrors } from '../../platform/errors';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -21,6 +22,9 @@ import {
 import { changeWork } from '../change-work';
 import { workCommandPolicy } from '../work-command-guards';
 import type { WorkDependencies } from '../work-dependencies';
+import type { WorkPackage } from '../work-package';
+
+import { validateObligationEvidence } from './obligation-evidence';
 
 type EditDeps = Pick<
   WorkDependencies,
@@ -35,8 +39,14 @@ type FieldChange = {
   revision: number;
 };
 
-function parseValues(values: unknown, fields: readonly FieldDefinition[]) {
-  const parsed = packageValuesSchema(fields).safeParse(values);
+function parseValues(
+  values: unknown,
+  fields: readonly FieldDefinition[],
+  strictFields = false,
+) {
+  const parsed = packageValuesSchema(fields, { strictFields }).safeParse(
+    values,
+  );
   if (!parsed.success)
     throw new AppError('INVALID_WORK_INPUT', 'invalid', {
       fields: fieldErrors(parsed.error.issues, values, ['values']),
@@ -93,7 +103,8 @@ function saveWorkEdit(
   deps: EditDeps,
   scope: WorkspaceScope,
   input: EditRequest,
-  apply: (tx: Tx, pack: DocumentPackage) => Promise<void>,
+  apply: (tx: Tx, pack: WorkPackage) => Promise<void>,
+  validate?: (documents: readonly WorkSourceRow[]) => Promise<void>,
 ) {
   return changeWork(
     deps,
@@ -105,31 +116,69 @@ function saveWorkEdit(
       advance: 'draft',
       event: 'facts.changed',
     },
-    ({ work }) =>
-      (tx) =>
-        apply(tx, deps.resolvePackage(work.packageVersion).description),
+    async ({ work, documents }) => {
+      await validate?.(documents);
+      return (tx) => apply(tx, deps.resolvePackage(work.packageVersion));
+    },
   );
 }
 
 export const editValues =
-  (deps: EditDeps) =>
-  async (scope: WorkspaceScope, input: EditRequest & { values: unknown }) => {
+  (deps: EditDeps & Pick<WorkDependencies, 'documents'>) =>
+  async (
+    scope: WorkspaceScope,
+    input: EditRequest & { values: unknown; obligations?: unknown },
+  ) => {
     scope.require(workCommandPolicy.edit.right);
-    await saveWorkEdit(deps, scope, input, async (tx, pack) => {
-      const { fields } = pack;
-      const values = parseValues(input.values, fields);
-      await validateSubmittedAttachments(
-        deps,
-        tx,
-        scope,
-        input.workId,
-        values,
-        pack,
-      );
-      await deps.facts
-        .in(tx)
-        .commands.edit(scope, { workId: input.workId, values, fields });
-    });
+    const parsed = obligationEditsSchema
+      .optional()
+      .safeParse(input.obligations);
+    if (!parsed.success)
+      throw new AppError('INVALID_WORK_INPUT', 'invalid', {
+        fields: fieldErrors(parsed.error.issues, input.obligations, [
+          'obligations',
+        ]),
+      });
+    const edits = parsed.data;
+    const quotes = new Map<string, string>();
+    await saveWorkEdit(
+      deps,
+      scope,
+      input,
+      async (tx, { description, factPolicy }) => {
+        const { fields, version } = description;
+        const values = parseValues(
+          input.values,
+          fields,
+          factPolicy?.strictDraftFields?.(version),
+        );
+        await validateSubmittedAttachments(
+          deps,
+          tx,
+          scope,
+          input.workId,
+          values,
+          description,
+        );
+        await deps.facts.in(tx).commands.edit(scope, {
+          workId: input.workId,
+          values,
+          fields,
+          ...(edits && {
+            obligations: { edits, revision: input.revision + 1, quotes },
+          }),
+        });
+      },
+      edits &&
+        ((sources) =>
+          validateObligationEvidence(
+            deps.documents,
+            sources,
+            scope,
+            edits,
+            quotes,
+          )),
+    );
   };
 
 async function saveFieldEdit(
@@ -141,7 +190,7 @@ async function saveFieldEdit(
 ) {
   scope.require(workCommandPolicy.edit.right);
   const result: { change?: FieldChange } = {};
-  await saveWorkEdit(deps, scope, input, async (tx, pack) => {
+  await saveWorkEdit(deps, scope, input, async (tx, { description: pack }) => {
     const { fields } = pack;
     const { field, value } = await resolve(tx);
     if (!fields.some(({ key }) => key === field))

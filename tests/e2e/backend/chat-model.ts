@@ -17,7 +17,68 @@ const completionRequest = z.object({
 });
 
 const toolCallId = 'e2e-set-last-name';
-const userMessage = z.object({ message: z.string() });
+const userMessage = z.object({
+  message: z.string(),
+  context: z
+    .object({
+      sources: z.array(z.object({ id: z.uuid(), filename: z.string() })),
+    })
+    .optional(),
+});
+
+function sourceQuestionResponse(
+  messages: z.infer<typeof completionRequest>['messages'],
+) {
+  const request = messages
+    .slice()
+    .reverse()
+    .find(({ role }) => role === 'user');
+  if (typeof request?.content !== 'string') return;
+  if (!request.content.includes('Почему суммы различаются?')) return;
+  const { message, context } = userMessage.parse(JSON.parse(request.content));
+  if (message !== 'Почему суммы различаются?') return;
+  const sources = ['chat-current.pdf', 'chat-earlier.pdf'];
+  const toolResults = messages.filter(({ role }) => role === 'tool');
+  if (toolResults.length) {
+    const links = sources.map(
+      (_, index) =>
+        /#source-\d+/u.exec(
+          JSON.stringify(
+            toolResults.find(
+              ({ tool_call_id }) =>
+                tool_call_id === `e2e-source-${String(index)}`,
+            ),
+          ),
+        )?.[0],
+    );
+    if (!links[0] || !links[1]) throw new Error('E2E_SOURCE_LINKS_MISSING');
+    return {
+      role: 'assistant',
+      content: `[Текущая справка](${links[0]}) и [Прежняя справка](${links[1]}) относятся к разным датам.`,
+    };
+  }
+  return {
+    role: 'assistant',
+    content: null,
+    tool_calls: sources.map((filename, index) => {
+      const file = context?.sources.find(
+        (source) => source.filename === filename,
+      );
+      if (!file) throw new Error('E2E_SOURCE_NOT_PRESENT');
+      return {
+        id: `e2e-source-${String(index)}`,
+        type: 'function',
+        function: {
+          name: 'readFragment',
+          arguments: JSON.stringify({
+            documentId: file.id,
+            fragmentId: 'p1.b1',
+          }),
+        },
+      };
+    }),
+  };
+}
 const values = new Map<string, FieldValue>([
   ['Поменяйте фамилию на Петрова.', 'Петрова'],
   ['Запишите таблицу в поле фамилии.', [{}]],
@@ -41,39 +102,41 @@ export const chatModelFetch = Object.assign(
       !tools?.some((tool) => tool.function.name === 'setWorkField')
     )
       throw new Error('E2E_WRITE_TOOL_NOT_AVAILABLE');
-    const message = isWrite
-      ? {
-          role: 'assistant',
-          content: null,
-          tool_calls: [
-            {
-              id: toolCallId,
-              type: 'function',
-              function: {
-                name: 'setWorkField',
-                arguments: JSON.stringify({
-                  field: 'lastName',
-                  value,
-                }),
+    const message =
+      sourceQuestionResponse(messages) ??
+      (isWrite
+        ? {
+            role: 'assistant',
+            content: null,
+            tool_calls: [
+              {
+                id: toolCallId,
+                type: 'function',
+                function: {
+                  name: 'setWorkField',
+                  arguments: JSON.stringify({
+                    field: 'lastName',
+                    value,
+                  }),
+                },
               },
-            },
-          ],
-        }
-      : {
-          role: 'assistant',
-          content:
-            last?.tool_call_id === toolCallId
-              ? 'Фамилия обновлена.'
-              : 'Могу помочь проверить сведения работы.',
-        };
+            ],
+          }
+        : {
+            role: 'assistant',
+            content:
+              last?.tool_call_id === toolCallId
+                ? 'Фамилия обновлена.'
+                : 'Могу помочь проверить сведения работы.',
+          });
+    const toolCalls = message.tool_calls;
+    const finishReason = toolCalls ? 'tool_calls' : 'stop';
     const response = {
       id: 'e2e-chat-completion',
       object: 'chat.completion',
       created: 1,
       model: 'e2e-fixture',
-      choices: [
-        { index: 0, message, finish_reason: isWrite ? 'tool_calls' : 'stop' },
-      ],
+      choices: [{ index: 0, message, finish_reason: finishReason }],
       usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
     };
     if (!stream) return Response.json(response);
@@ -106,9 +169,9 @@ export const chatModelFetch = Object.assign(
               emit({ content: '\n\nВторая часть.' });
               await Bun.sleep(7500);
               emit({ content: '\n\nОтвет завершён.' });
-            } else if (message.tool_calls) {
+            } else if (toolCalls) {
               emit({
-                tool_calls: message.tool_calls.map((call, index) => ({
+                tool_calls: toolCalls.map((call, index) => ({
                   ...call,
                   index,
                 })),
@@ -116,7 +179,7 @@ export const chatModelFetch = Object.assign(
             } else {
               emit({ content: message.content });
             }
-            emit({}, isWrite ? 'tool_calls' : 'stop');
+            emit({}, finishReason);
             output.enqueue(
               encoder.encode(
                 `data: ${JSON.stringify({ id, created, model, choices: [], usage })}\n\ndata: [DONE]\n\n`,
