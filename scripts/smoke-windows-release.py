@@ -288,18 +288,35 @@ try:
                                              'idempotency-key': str(uuid.uuid4())})
     with opener.open(upload, timeout=30) as response:
         model_state['document'] = json.load(response)['document']['id']
-    # The worker starts analysis after the uploaded source has been recognized.
+    work_path = '/v1/workspaces/local/works/'+work
     end = time.monotonic() + 300
     while time.monotonic() < end:
-        analyzed = json.loads(request('/v1/workspaces/local/works/'+work))
-        runs = [run for run in analyzed['runs'] if run['kind'] == 'analysis']
-        if runs and runs[0]['status'] not in ('queued', 'running'):
+        uploaded = json.loads(request(work_path))
+        if model_state['calls'] or any(run['kind'] == 'analysis' for run in uploaded['runs']):
+            raise RuntimeError('Uploading a work source started model analysis')
+        document = next((doc for doc in uploaded['documents'] if doc['id'] == model_state['document']), None)
+        if document and document['status'] == 'failed':
+            raise RuntimeError('Work source OCR failed')
+        if document and document['status'] == 'succeeded' and not uploaded['pendingUploadCount']:
+            break
+        time.sleep(.5)
+    else:
+        raise RuntimeError('Work source OCR timed out')
+    accepted = json.loads(request(work_path+'/analyze', {'documentIds': [model_state['document']]}))
+    run_id = accepted.get('runId')
+    if not run_id:
+        raise RuntimeError('Work analysis did not return a run identifier')
+    end = time.monotonic() + 300
+    while time.monotonic() < end:
+        analyzed = json.loads(request(work_path))
+        run = next((run for run in analyzed['runs'] if run['id'] == run_id and run['kind'] == 'analysis'), None)
+        if run and run['status'] not in ('queued', 'running'):
             break
         time.sleep(.5)
     else:
         raise RuntimeError('Work analysis timed out')
-    if runs[0]['status'] != 'succeeded' or not model_state['calls']:
-        raise RuntimeError('Work analysis with synthetic provider failed: ' + str(runs[0].get('errorCode')))
+    if run['status'] != 'succeeded' or not model_state['calls']:
+        raise RuntimeError('Work analysis with synthetic provider failed: ' + str(run.get('errorCode')))
     if analyzed['facts']['values']['firstName'] != 'ANYKO':
         raise RuntimeError('Synthetic AI extraction was not preserved')
     values = analyzed['facts']['values']

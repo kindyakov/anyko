@@ -1,3 +1,6 @@
+import { diagnoseFailure } from '@anyko/logger';
+
+import { isAppError } from '../../platform/errors';
 import type { WorkDependencies } from '../work-dependencies';
 import { workLockKey } from '../work-guards';
 
@@ -46,10 +49,17 @@ export function advanceAnalyses(
             }, signal);
           },
         );
-      } catch {
+      } catch (error) {
+        const failure = diagnoseFailure(error, {
+          code: isAppError(error) ? error.code : 'ANALYSIS_SOURCE_CHECK_FAILED',
+          message: 'Не удалось проверить готовность источников для анализа.',
+          operation: 'work.analysis.advanceWaiting',
+        });
         deps.logger.warn({
           event: 'work_analysis_waiting_for_sources',
           jobId: id,
+          errorCode: failure.code,
+          failure,
         });
       }
     }

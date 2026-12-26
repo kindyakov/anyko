@@ -90,6 +90,7 @@ export function createWorkAnalysis(deps: WorkDependencies) {
     const sources: ContinuationSource[] = [];
     const sourceTexts: { documentId: string; text: string }[] = [];
     const unreadable = new Map<string, string>();
+    const analyzed = new Set(run.documentIds);
     let failures = 0,
       completed = 0;
     for (const documentId of run.documentIds) {
@@ -352,9 +353,22 @@ export function createWorkAnalysis(deps: WorkDependencies) {
         });
       }
     }
-    const attached = unreadable.size
-      ? await deps.works.internal.documents(run.workspaceId, run.workId)
-      : [];
+    // Balance freshness depends on attached OCR revisions, even when the user
+    // selects a smaller set for this analysis.
+    const attached = await deps.works.internal.documents(
+      run.workspaceId,
+      run.workId,
+    );
+    for (const { id, deleted, ocrRevision } of attached) {
+      if (deleted || ocrRevision === null || analyzed.has(id)) continue;
+      signal.throwIfAborted();
+      const { text } = await deps.documents.internal.queries.analysis({
+        workspaceId: run.workspaceId,
+        documentId: id,
+        revision: ocrRevision,
+      });
+      sourceTexts.push({ documentId: id, text });
+    }
     await continueSession({
       attempt,
       deadline,

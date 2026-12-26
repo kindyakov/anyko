@@ -76,7 +76,7 @@ export function useWorkCommands(
   }
   function analyzeUploaded(ids: string[], onSuccess: () => void) {
     analyzeDocuments(ids, () => {
-      batch.finishFill();
+      batch.markFillAccepted();
       onSuccess();
     });
   }

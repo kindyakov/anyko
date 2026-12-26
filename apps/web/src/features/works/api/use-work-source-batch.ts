@@ -35,7 +35,7 @@ export function useWorkSourceBatch(workspaceId: string, view: WorkView) {
     uploading,
     fill,
     clear,
-    finishFill: () => {
+    markFillAccepted: () => {
       setUploads((items) => items.filter(({ state }) => state === 'failed'));
       setFill(false);
     },

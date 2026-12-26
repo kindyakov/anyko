@@ -4694,6 +4694,86 @@ test('invalid reconciliation preserves direct passport facts and a rerun keeps l
   }
 });
 
+test('a newer attached certificate flags an older balance when only the old file is analyzed', async () => {
+  const input = await create('bfl-bankruptcy-v12');
+  const name = 'АО Синтетический Банк';
+  const certificate = (date: string, balance: string) =>
+    `${name}\nКредитный договор № A-42 от 03.01.2025\nПо состоянию на ${date}\nОбщая задолженность по договору № A-42: ${balance} руб.`;
+  const older = certificate('09.11.2026', '720,50');
+  const newer = certificate('22.11.2026', '800,00');
+  const extracted: string[] = [];
+  const reconciledSources: string[][] = [];
+  let firstAnalysis = true;
+  parseFixture = (bytes) =>
+    Promise.resolve({
+      markdown: new TextDecoder().decode(bytes).slice('%PDF-1.7\n '.length),
+      processorVersion: 'fixture',
+    });
+  extractFixture = ({ document }) => {
+    extracted.push(document.id);
+    return Promise.resolve({
+      candidates: firstAnalysis
+        ? [
+            {
+              field: 'debts',
+              value: [
+                {
+                  name,
+                  contractNumber: 'A-42',
+                  contractDate: '03.01.2025',
+                  amountDate: '09.11.2026',
+                  amount: '720.50',
+                  debtStatus: 'Действует',
+                  type: 'Кредит',
+                },
+              ],
+              evidence: [
+                { documentId: document.id, imagePath: null, quote: older },
+              ],
+            },
+          ]
+        : [],
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+  };
+  reconcileHook = ({ documents }) => {
+    reconciledSources.push(documents.map(({ id }) => id));
+    return Promise.resolve({
+      candidates: [],
+      summary: 'Проверен выбранный источник.',
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+  };
+  try {
+    const oldSource = await upload(input, older);
+    await analyze(input, [oldSource.id]);
+    const initial = await until(input, terminal);
+    expect(initial.facts.values.debts).toMatchObject([{ amount: '720.50' }]);
+
+    const newSource = await upload(input, newer);
+    await until(input, (view) =>
+      view.documents.some(
+        ({ id, status }) => id === newSource.id && status === 'succeeded',
+      ),
+    );
+    firstAnalysis = false;
+    await analyze(input, [oldSource.id]);
+    const updated = await until(
+      input,
+      (view) => terminal(view) && view.runs.length > initial.runs.length,
+    );
+    expect(updated.facts.values.debts).toBeNull();
+    expect(updated.discrepancyFields).toContain('debts');
+    expect(extracted).toContain(oldSource.id);
+    expect(extracted).not.toContain(newSource.id);
+    expect(reconciledSources.flat()).not.toContain(newSource.id);
+  } finally {
+    parseFixture = undefined;
+    extractFixture = undefined;
+    reconcileHook = undefined;
+  }
+});
+
 test('statement and creditor list keep a newer documented balance after reconciliation fails', async () => {
   const input = await create('bfl-bankruptcy-v12');
   const scope = memberScope(input.workspaceId);
