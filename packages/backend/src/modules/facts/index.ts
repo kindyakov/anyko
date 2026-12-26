@@ -133,5 +133,3 @@ export interface FactsPorts {
 export interface FactsModule extends FactsPorts {
   in(tx: Tx): FactsPorts;
 }
-
-export type { FieldValues } from '../../profiles/fields';
