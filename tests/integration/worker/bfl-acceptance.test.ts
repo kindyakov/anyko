@@ -23,6 +23,7 @@ import {
 } from '../../../packages/backend/src/runtime';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
+import { verifyRestoredCopy } from './support/bfl-restored-copy';
 import { integrationConfig } from './support/composition';
 import { withWorkerTestDatabase } from './support/isolated-database';
 
@@ -682,6 +683,18 @@ test.each(['active', 'dismissed'] as const)(
         }
         await generate('confirmed');
         if (name === 'active') {
+          if (!live && process.env.ANYKO_BFL_RECOVERY === '1') {
+            await verifyRestoredCopy({
+              api,
+              scope,
+              workId,
+              blobs,
+              databaseUrl,
+              redisUrl,
+              logger,
+              agents: offline.agents,
+            });
+          }
           const before = await read();
           const previous = new Set(before.runs.map(({ id }) => id));
           const extra = await upload('16-supplement.docx');
