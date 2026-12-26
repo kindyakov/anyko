@@ -29,11 +29,11 @@ export const editValues =
   ) => {
     scope.require('works.edit');
     const current = await deps.store.get(scope.workspaceId, input.workId);
-    const values = { ...input.values };
-    for (const key of trackedObligationFields(input.fields)) {
-      if (!Object.hasOwn(values, key)) continue;
+    const tracked = trackedObligationFields(input.fields);
+    for (const key of tracked) {
+      if (!Object.hasOwn(input.values, key)) continue;
       const before = current.values[key] ?? null;
-      const after = values[key] ?? null;
+      const after = input.values[key] ?? null;
       const unchanged =
         Array.isArray(before) && Array.isArray(after)
           ? before.length === after.length &&
@@ -45,8 +45,12 @@ export const editValues =
         throw new AppError('INVALID_WORK_INPUT', 'invalid', {
           fields: [{ path: ['values', key], code: 'invalid_value' }],
         });
-      delete values[key];
     }
+    const values = Object.fromEntries(
+      Object.entries(input.values).filter(
+        ([key]) => !tracked.some((field) => field === key),
+      ),
+    );
     const edited = input.obligations
       ? editObligations(current, input.obligations.edits, input.fields, {
           actorId: scope.userId,

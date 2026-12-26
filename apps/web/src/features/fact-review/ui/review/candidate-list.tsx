@@ -193,9 +193,7 @@ export function CandidateList({
                   busy={busy}
                   emptyHint={
                     options.length
-                      ? managed
-                        ? 'Пусто — проверьте варианты и заполните таблицу'
-                        : 'Пусто — выберите вариант ниже'
+                      ? 'Пусто — проверьте варианты ниже'
                       : 'Пусто — в файлах значение не найдено'
                   }
                   onConfirmDefault={(text) => {
@@ -215,15 +213,13 @@ export function CandidateList({
                     </div>
                   ))}
                 </CurrentCandidateValue>
-                {!managed && (
-                  <ReviewFieldActions
-                    fieldKey={field.key}
-                    values={values}
-                    view={view}
-                    busy={busy}
-                    onApply={onApply}
-                  />
-                )}
+                <ReviewFieldActions
+                  fieldKey={field.key}
+                  values={values}
+                  view={view}
+                  busy={busy}
+                  onApply={onApply}
+                />
                 {options.length > 0 && (
                   <section
                     className="mt-5 space-y-2.5"
@@ -270,17 +266,6 @@ export function CandidateList({
                             <StatusPill tone="success">
                               Совпадает полностью или частично
                             </StatusPill>
-                          ) : managed ? (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={busy}
-                              onClick={() => {
-                                jump(field.key);
-                              }}
-                            >
-                              Перейти к таблице
-                            </Button>
                           ) : (
                             <Button
                               size="sm"
@@ -291,17 +276,21 @@ export function CandidateList({
                               }
                               disabled={
                                 busy ||
-                                (option.creditorSources.size > 0 &&
+                                (!managed &&
+                                  option.creditorSources.size > 0 &&
                                   !canApplyCreditorRegistryCandidate(
                                     current,
                                     option.value,
                                   ))
                               }
                               onClick={(event) => {
-                                apply(option, event.currentTarget);
+                                if (managed) jump(field.key);
+                                else apply(option, event.currentTarget);
                               }}
                             >
-                              Подставить это значение
+                              {managed
+                                ? 'Перейти к таблице'
+                                : 'Подставить это значение'}
                             </Button>
                           )
                         }

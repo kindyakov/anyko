@@ -10,7 +10,7 @@ import type {
   DocumentParser,
   SourceStorage,
 } from '../../../packages/backend/src/modules/documents';
-import { pilotDocxFragments } from '../../fixtures/bfl-acceptance/pilot/docx-fragments';
+import { pilotDocxFragments } from '../../integration/worker/support/bfl-pilot-docx';
 
 import { chatModelFetch } from './chat-model';
 import { E2E_QUEUE_PREFIX, parseE2eConfig } from './config';

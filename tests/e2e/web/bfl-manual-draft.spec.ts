@@ -242,13 +242,13 @@ test('saves two obligations of one creditor with their source fragments and keep
   const field = 'Кредиторы: личные обязательства';
   const group = page.getByRole('group', { name: field, exact: true });
   const col = (index: number, label: string) =>
-    group.getByRole('textbox', {
-      name: `${field}, строка ${index}, ${label}`,
-      exact: true,
-    });
+    group
+      .getByRole('listitem')
+      .nth(index - 1)
+      .getByRole('textbox', { name: label, exact: true });
   const select = (index: number, label: string) =>
     group.getByRole('combobox', {
-      name: `${field}, строка ${index}, ${label}`,
+      name: `${field}, строка ${String(index)}, ${label}`,
       exact: true,
     });
   const add = async (index: number, number: string, amount: string) => {
@@ -276,7 +276,12 @@ test('saves two obligations of one creditor with their source fragments and keep
     .filter({ hasText: 'QA-VT-53' })
     .getByRole('button', { name: 'Исключить из расчёта' })
     .click();
-  await col(3, 'причина исключения').fill('Договор закрыт по справке QA-5417');
+  await group
+    .getByRole('textbox', {
+      name: `${field}, строка 3, причина исключения`,
+      exact: true,
+    })
+    .fill('Договор закрыт по справке QA-5417');
   await page
     .getByRole('group', {
       name: 'Кредиторы: предпринимательские обязательства',
@@ -307,6 +312,10 @@ test('saves two obligations of one creditor with their source fragments and keep
   await expect(page.getByText(/156\s506,72/u).first()).toBeVisible();
   await group.getByRole('button', { name: 'Поднять строку 2' }).click();
   await col(1, 'Номер договора').fill('QA-VT-52-А');
+  await select(1, 'фрагмент документа').click();
+  await page.getByRole('option', { name: /Справка № QA-5417/u }).click();
+  await expect(col(1, 'Дата расчёта суммы')).toHaveValue('');
+  await col(1, 'Дата расчёта суммы').fill('18.11.2026');
   await col(1, 'Всего, руб.').clear();
   await expect(group.getByText('Остаток неизвестен')).toBeVisible();
   await saveDraft(page);
@@ -322,6 +331,9 @@ test('saves two obligations of one creditor with their source fragments and keep
       amountDate: '18.11.2026',
     },
   ]);
+  expect(
+    after.facts.obligations?.debts?.rows[0]?.balanceEvidence?.fragmentId,
+  ).not.toBe(personal?.rows[1]?.balanceEvidence?.fragmentId);
   await expect(page.getByText(/156\s506,72/u)).toHaveCount(0);
   await page.reload();
   await openDrafts(page);

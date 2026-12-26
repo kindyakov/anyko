@@ -184,7 +184,15 @@ export function ObligationRow({
         value={evidence}
         disabled={disabled}
         onChange={(balanceEvidence) => {
-          onChange({ ...row, balanceEvidence });
+          const changed =
+            evidence &&
+            balanceEvidence &&
+            JSON.stringify(evidence) !== JSON.stringify(balanceEvidence);
+          onChange({
+            ...row,
+            balanceEvidence,
+            ...(changed && { cells: { ...row.cells, amountDate: null } }),
+          });
         }}
       />
       <Disclosure title="Другие реквизиты обязательства">

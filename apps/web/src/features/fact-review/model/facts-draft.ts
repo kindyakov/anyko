@@ -71,8 +71,11 @@ export function hasFactsDraftEdits(
 
 export function draftForSave(draft: FactsDraft, values: FieldValues) {
   if (draft.editConflicts.length) return null;
-  const ordinary = { ...values };
-  for (const key of draft.obligationFields ?? []) delete ordinary[key];
+  const ordinary = Object.fromEntries(
+    Object.entries(values).filter(
+      ([key]) => !draft.obligationFields?.some((field) => field === key),
+    ),
+  );
   const obligations = draft.obligationEdits;
   return {
     revision: draft.revision,
@@ -119,8 +122,11 @@ export function transitionFactsDraft(
             Object.entries(values).filter(([key]) => key !== event.key),
           );
       const key = asObligationField(event.key);
-      const obligationEdits = { ...draft.obligationEdits };
-      if (key) delete obligationEdits[key];
+      const obligationEdits = Object.fromEntries(
+        Object.entries(draft.obligationEdits ?? {}).filter(
+          ([field]) => field !== key,
+        ),
+      );
       return {
         draft: { ...resolveEditConflict(draft, event.key), obligationEdits },
         formChange: { values: next },

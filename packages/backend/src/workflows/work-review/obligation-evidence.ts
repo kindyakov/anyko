@@ -11,7 +11,6 @@ import type { WorkSourceRow } from '../../modules/works';
 import { isAppError } from '../../platform/errors';
 import { brandDocumentId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
-import { attestedDate } from '../../profiles/value-types';
 
 export async function validateObligationEvidence(
   documents: DocumentsModule,
@@ -56,15 +55,6 @@ export async function validateObligationEvidence(
           quotes.set(
             balanceEvidenceKey(edit.balanceEvidence),
             quote.slice(0, 4000),
-          );
-        if (
-          edit.cells.amountDate &&
-          !attestedDate(edit.cells.amountDate, result.markdown)
-        )
-          obligationError(
-            key,
-            [index, 'cells', 'amountDate'],
-            'invalid_format',
           );
       } catch (error) {
         if (

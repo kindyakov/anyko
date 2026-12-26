@@ -8,7 +8,10 @@ import { PostgresStore } from '@mastra/pg';
 import { strFromU8, unzipSync } from 'fflate';
 import { z } from 'zod';
 
-import { getWorkAgentHistory } from '@anyko/contracts/works';
+import {
+  getWorkAgentHistory,
+  workResponseSchema,
+} from '@anyko/contracts/works';
 import { createDatabase, createDatabasePool } from '@anyko/database';
 import { LlmError } from '@anyko/llm';
 import { createLogger } from '@anyko/logger';
@@ -33,8 +36,8 @@ import { publishRegisteredPackages } from '../../../packages/backend/src/runtime
 import { requirePackage } from '../../../packages/backend/src/runtime/template-assets';
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
-import { pilotDocxFragments } from '../../fixtures/bfl-acceptance/pilot/docx-fragments';
 
+import { pilotDocxFragments } from './support/bfl-pilot-docx';
 import { integrationConfig } from './support/composition';
 import {
   debtClaimProfile,
@@ -6791,7 +6794,6 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
       ['balanceEvidence'],
     ],
     [{ ...attached, fragmentId: 'missing' }, '18.11.2026', ['balanceEvidence']],
-    [attached, '28.10.2026', ['cells', 'amountDate']],
   ] as const) {
     const response = await send({
       revision: initial.work.revision,
@@ -6845,27 +6847,22 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
   ]);
   const response = await app.handle(new Request(endpoint));
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({
-    facts: {
-      obligations: {
-        debts: {
-          rows: [
-            { id: second.id },
-            { id: first.id, balanceEvidence: attached },
-          ],
-          history: expect.arrayContaining([
-            expect.objectContaining({
-              id: duplicate.id,
-              exclusionReason: 'Погашен по справке QA-5417',
-            }),
-            expect.objectContaining({
-              id: second.id,
-              before: expect.objectContaining(second.cells),
-              after: expect.objectContaining(corrected.cells),
-            }),
-          ]),
-        },
-      },
-    },
+  const savedRows = workResponseSchema.parse(await response.json()).facts
+    .obligations?.debts;
+  expect(savedRows?.rows).toMatchObject([
+    { id: second.id },
+    { id: first.id, balanceEvidence: attached },
+  ]);
+  expect(
+    savedRows?.history.find(({ id }) => id === duplicate.id)?.exclusionReason,
+  ).toBe('Погашен по справке QA-5417');
+  expect(
+    savedRows?.history.find(
+      ({ id, revision }) =>
+        id === second.id && revision === after.work.revision,
+    ),
+  ).toMatchObject({
+    before: second.cells,
+    after: corrected.cells,
   });
 });

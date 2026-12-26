@@ -40,7 +40,6 @@ export function PreviewPaper({
   const listNumbers = new Map<string, number>();
   const { version, margins } = document;
   const { scalars, repeating, computedRepeats, defaults } = prepared;
-  const computed = new Set(computedRepeats);
   const scalar = (key: string) =>
     Object.hasOwn(scalars, key) ? scalars[key] : undefined;
   const collectionRows = (key: string) =>
@@ -56,7 +55,7 @@ export function PreviewPaper({
       );
     };
   const collectionNote = (key: FieldKey, collection: FieldValue) =>
-    managedCollections?.includes(key) ? null : (
+    !managedCollections?.includes(key) && (
       <CollectionNote
         fieldKey={key}
         fields={pack.fields}
@@ -94,7 +93,7 @@ export function PreviewPaper({
           const rowIndex = (rowNumber ?? 1) - 1;
           const display = Object.hasOwn(row, key) ? row[key] : undefined;
           if (
-            computed.has(rowField) ||
+            computedRepeats.includes(rowField) ||
             (Array.isArray(source) && !source.length && document.filling)
           )
             return (display ?? missingTemplateValue) + suffix;

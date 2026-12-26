@@ -1,6 +1,6 @@
 'use client';
 import { Tabs } from '@base-ui/react/tabs';
-import { ArrowLeft, FileText, Minus, Plus, Table2 } from 'lucide-react';
+import { ArrowLeft, FileText, Minus, Plus } from 'lucide-react';
 import {
   type ReactNode,
   useEffect,
@@ -15,14 +15,13 @@ import {
   type FieldValue,
   type FieldValues,
 } from '@anyko/contracts/catalog';
-import { hasSubmittedAttachments } from '@anyko/document-values/attachments';
 import { prepareTemplate } from '@anyko/document-values/template-filling';
-import { Button, Disclosure } from '@anyko/ui';
+import { Button } from '@anyko/ui';
 
 import { mentions } from '@/features/fact-review/model/preview';
 
+import { FieldForm } from './preview/field-form';
 import { PreviewPaper } from './preview/preview-paper';
-import { FieldEditor } from './work-fields';
 
 // Literal zoom classes so Tailwind can see them.
 const zooms = [
@@ -127,7 +126,7 @@ export function PackagePreview(props: Props) {
   useEffect(() => {
     if (!focusKey || focusNonce === undefined || !focusMatchesDraft) return;
     const target =
-      (handledFocus?.inForm
+      (handledFocus.inForm
         ? null
         : frame.current?.querySelector<HTMLElement>(
             `[data-field="${focusKey}"]`,
@@ -276,58 +275,16 @@ export function PackagePreview(props: Props) {
             />
           </div>
         </div>
-        <Disclosure
-          open={formOpen}
-          onOpenChange={setFormOpen}
-          className="glass mt-6 rounded-3xl border border-white/[0.08] px-5 py-2 sm:px-6"
-          title={
-            <span className="flex items-center gap-3">
-              <span className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03]">
-                <Table2 size={16} />
-              </span>
-              <span>
-                <span className="block">Все поля и таблицы формой</span>
-                <span className="text-muted block text-xs font-normal">
-                  Строки кредиторов, имущества и счетов; отсутствие записей и
-                  неизвестный состав
-                </span>
-              </span>
-            </span>
-          }
-        >
-          <div
-            ref={form}
-            className="grid gap-4 sm:grid-cols-2 [&_[data-review-highlight]]:outline-2 [&_[data-review-highlight]]:outline-offset-2 [&_[data-review-highlight]]:outline-rose-500"
-          >
-            {pack.fields
-              .filter(
-                ({ key }) =>
-                  !hasSubmittedAttachments(pack.fields) ||
-                  (key !== 'attachments' && key !== 'submittedAttachments'),
-              )
-              .sort((a, b) => {
-                if (Boolean(a.choices) !== Boolean(b.choices))
-                  return a.choices ? -1 : 1;
-                return (
-                  Number(b.columns.length > 0) - Number(a.columns.length > 0)
-                );
-              })
-              .map(
-                (field) =>
-                  customEditor?.(field) ?? (
-                    <FieldEditor
-                      key={field.key}
-                      field={field}
-                      value={paperValues[field.key] ?? null}
-                      disabled={disabled}
-                      onChange={(next) => {
-                        onChange(field.key, next);
-                      }}
-                    />
-                  ),
-              )}
-          </div>
-        </Disclosure>
+        <FieldForm
+          pack={pack}
+          paperValues={paperValues}
+          disabled={disabled}
+          customEditor={customEditor}
+          form={form}
+          formOpen={formOpen}
+          setFormOpen={setFormOpen}
+          onChange={onChange}
+        />
       </Tabs.Panel>
     </Tabs.Root>
   );

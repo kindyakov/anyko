@@ -137,8 +137,12 @@ export function useFactsForm(view: WorkView) {
     saving: save.isPending,
     notice,
     change(changes: Partial<Record<FieldKey, FieldValue>>) {
-      const allowed = { ...changes };
-      for (const key of sync.draft.obligationFields ?? []) delete allowed[key];
+      const allowed = Object.fromEntries(
+        Object.entries(changes).filter(
+          ([key]) =>
+            !sync.draft.obligationFields?.some((field) => field === key),
+        ),
+      );
       dispatch({ type: 'change', changes: allowed });
     },
     keepMine(key: FieldKey) {
