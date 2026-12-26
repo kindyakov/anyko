@@ -10,6 +10,7 @@ import type { DocumentAgents } from '../../../../packages/backend/src/modules/ag
 import {
   brandFileId,
   brandGenerationId,
+  type DocumentId,
 } from '../../../../packages/backend/src/platform/ids';
 import {
   type ApiBackend,
@@ -31,6 +32,7 @@ export async function verifyRestoredCopy({
   redisUrl,
   logger,
   agents,
+  original,
 }: {
   api: ApiBackend;
   scope: ReturnType<typeof memberScope>;
@@ -40,6 +42,7 @@ export async function verifyRestoredCopy({
   redisUrl: string;
   logger: Logger;
   agents: DocumentAgents;
+  original: { id: DocumentId; checksum: string };
 }) {
   const beforeCopy = await api.workHttp.views.get(scope, workId);
   const history = await api.workHttp.chat.list(scope, {
@@ -148,6 +151,18 @@ export async function verifyRestoredCopy({
       const reopened = await restored.workHttp.views.get(scope, workId);
       expect(reopened.work).toEqual(beforeCopy.work);
       expect(reopened.session).toEqual(beforeCopy.session);
+      expect(reopened.documents).toEqual(beforeCopy.documents);
+      expect(
+        reopened.documents.find(({ id }) => id === original.id),
+      ).toMatchObject({
+        filename: 'mixed-text-photo.pdf',
+        status: 'succeeded',
+      });
+      const source = await restored.documentHttp.documents.queries.source(
+        scope,
+        original.id,
+      );
+      expect(digest(source.bytes)).toBe(original.checksum);
       expect(
         await restored.workHttp.chat.list(scope, {
           workId,

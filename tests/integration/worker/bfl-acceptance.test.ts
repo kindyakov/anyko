@@ -12,6 +12,7 @@ import { startJobWorker } from '@anyko/worker/queues';
 
 import type { DocumentAgents } from '../../../packages/backend/src/modules/agents';
 import {
+  brandDocumentId,
   brandFileId,
   brandGenerationId,
 } from '../../../packages/backend/src/platform/ids';
@@ -688,6 +689,26 @@ test.each(['active', 'dismissed'] as const)(
         await generate('confirmed');
         if (name === 'active') {
           if (!live && process.env.ANYKO_BFL_RECOVERY === '1') {
+            const filename = 'mixed-text-photo.pdf';
+            const bytes = await Bun.file(
+              join(fixtureRoot, 'pilot', filename),
+            ).bytes();
+            const checksum = digest(bytes);
+            sources.set(checksum, 'Synthetic mixed document: text and photo');
+            const mixed = await api.workHttp.intake.uploadDocument(scope, {
+              workId,
+              filename,
+              bytes,
+              correlationId: crypto.randomUUID(),
+              requestKey: crypto.randomUUID(),
+            });
+            await wait(
+              (view) =>
+                !view.pendingUploadCount &&
+                view.documents.some(
+                  ({ id, status }) => id === mixed.id && status === 'succeeded',
+                ),
+            );
             await verifyRestoredCopy({
               api,
               scope,
@@ -697,6 +718,7 @@ test.each(['active', 'dismissed'] as const)(
               redisUrl,
               logger,
               agents: offline.agents,
+              original: { id: brandDocumentId(mixed.id), checksum },
             });
           }
           const before = await read();
