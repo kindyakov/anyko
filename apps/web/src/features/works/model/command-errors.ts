@@ -23,6 +23,8 @@ const workCommandTexts = {
   codes: {
     ...sharedCodeTexts,
     ...workCommandReasons,
+    FILLING_DATE_CHANGED:
+      'Дата заполнения изменилась. Проверьте обновлённый предпросмотр и повторите выпуск.',
     REVISION_CONFLICT:
       'Работа изменилась, пока вы действовали. Сведения обновлены — проверьте их и повторите действие.',
   },

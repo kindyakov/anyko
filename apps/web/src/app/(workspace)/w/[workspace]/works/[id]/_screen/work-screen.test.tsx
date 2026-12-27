@@ -59,6 +59,102 @@ function renderWork() {
   );
 }
 
+test('the release preview refreshes the date and waits for a new click after midnight', async () => {
+  const title = ['Заявление', 'Опись', 'Список кредиторов'];
+  const [template] = workView.package.documents;
+  if (!template) throw new Error('Missing fixture template');
+  const dateSlot = {
+    kind: 'paragraph' as const,
+    paragraph: {
+      text: '{documentDate}',
+      align: 'left' as const,
+      bold: false,
+      fontSize: 12,
+      indent: 0,
+      after: 0,
+    },
+  };
+  const initial: WorkView = {
+    ...workView,
+    package: {
+      ...workView.package,
+      fields: [
+        {
+          key: 'documentDate',
+          label: 'Дата заполнения комплекта',
+          multiline: false,
+          kind: 'text',
+          valueType: 'date',
+          limits: {},
+          columns: [],
+        },
+      ],
+      documents: title.map((name, index) => ({
+        ...template,
+        id: name,
+        version: String(index),
+        title: name,
+        blocks: index === 0 ? [dateSlot, dateSlot] : [dateSlot],
+      })),
+    },
+    fillingContext: {
+      referenceDate: '2026-12-27',
+      defaultDocumentDate: '27.12.2026',
+    },
+  };
+  let view = initial;
+  const generate = `${workAddress}/generate`;
+  const requests = serveApi(({ method, url }) => {
+    if (method === 'GET') return json(200, view);
+    if (url !== generate) throw new Error(`Unexpected request ${url}`);
+    if (view === initial) {
+      view = {
+        ...initial,
+        fillingContext: {
+          referenceDate: '2026-12-28',
+          defaultDocumentDate: '28.12.2026',
+        },
+      };
+      return json(409, {
+        error: { code: 'FILLING_DATE_CHANGED', requestId: 'stale-date' },
+      });
+    }
+    return json(202, { status: 'queued' });
+  });
+  const commands = () => requests.filter(({ url }) => url === generate);
+  const user = userEvent.setup();
+  renderWork();
+  await user.click(await screen.findByRole('tab', { name: /Документы/ }));
+  await user.click(
+    screen.getByRole('button', { name: 'Предпросмотр комплекта' }),
+  );
+  const preview = within(await screen.findByRole('dialog'));
+  expect(preview.getAllByText('27.12.2026')).toHaveLength(2);
+  expect(commands()).toHaveLength(0);
+
+  const release = preview.getByRole('button', {
+    name: 'Сформировать документы',
+  });
+  await user.click(release);
+  expect((await preview.findByRole('alert')).textContent).toContain(
+    'Дата заполнения изменилась',
+  );
+  expect(await preview.findAllByText('28.12.2026')).toHaveLength(2);
+  for (const name of title.slice(1)) {
+    await user.click(preview.getByRole('tab', { name }));
+    expect(preview.getByText('28.12.2026')).toBeTruthy();
+  }
+  expect(commands()).toHaveLength(1);
+  await user.click(release);
+  await waitFor(() => {
+    expect(commands().map(({ body }) => body)).toEqual([
+      { revision: 1, referenceDate: '2026-12-27' },
+      { revision: 1, referenceDate: '2026-12-28' },
+    ]);
+  });
+  expect(commands()[0]?.idempotencyKey).not.toBe(commands()[1]?.idempotencyKey);
+});
+
 test('upload and fill retries the failed file with the same key before submitting the accepted batch', async () => {
   const first = { ...source, filename: 'first.pdf', status: 'queued' as const };
   const second = { ...first, id: crypto.randomUUID(), filename: 'second.pdf' };

@@ -9,7 +9,7 @@ import type { ResourceLocks } from '../../modules/documents';
 import type { FactsModule } from '../../modules/facts';
 import type { GenerationModule } from '../../modules/generation';
 import type { ProcessingModule } from '../../modules/processing';
-import type { WorksModule } from '../../modules/works';
+import { WorkError, type WorksModule } from '../../modules/works';
 import type { Clock } from '../../platform/clock';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -17,6 +17,8 @@ import type { UnitOfWork } from '../../platform/transactions';
 import { changeWork } from '../change-work';
 import { workCommandPolicy } from '../work-command-guards';
 import type { ResolveWorkPackage } from '../work-package';
+
+import { readFillingDates } from './filling-dates';
 
 // Старт генерации: снимок сведений, результат, запуск и журнал в одной транзакции. Исполнение — в worker.
 export const startGeneration =
@@ -34,7 +36,12 @@ export const startGeneration =
   }) =>
   async (
     scope: WorkspaceScope,
-    input: { workId: WorkId; revision: number; correlationId: string },
+    input: {
+      workId: WorkId;
+      revision: number;
+      referenceDate?: string | undefined;
+      correlationId: string;
+    },
   ) => {
     scope.require(workCommandPolicy.generate.right);
     await changeWork(
@@ -52,9 +59,8 @@ export const startGeneration =
             .in(tx)
             .internal.configuration(scope.workspaceId);
           const facts = deps.facts.in(tx);
-          const { description: pack } = deps.resolvePackage(
-            work.packageVersion,
-          );
+          const resolved = deps.resolvePackage(work.packageVersion);
+          const { description: pack } = resolved;
           const { values, needsReview } = await facts.queries.get(
             scope,
             input.workId,
@@ -70,8 +76,29 @@ export const startGeneration =
             );
           const confirmed =
             !needsReview?.length && work.confirmedRevision === work.revision;
+          const fillingDates = resolved.requiresFillingPreview
+            ? await readFillingDates(
+                deps.generation.in(tx).internal,
+                deps.clock,
+                {
+                  workspaceId: scope.workspaceId,
+                  workId: input.workId,
+                  defaultDocumentDate: Boolean(pack.defaultDocumentDate),
+                },
+              )
+            : null;
+          if (
+            fillingDates &&
+            input.referenceDate !== fillingDates.referenceDate
+          )
+            throw new WorkError('FILLING_DATE_CHANGED');
+
           let revision = work.revision;
-          if (pack.defaultDocumentDate && values.documentDate === null) {
+          if (
+            !fillingDates &&
+            pack.defaultDocumentDate &&
+            values.documentDate === null
+          ) {
             const date = deps.clock
               .now()
               .toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' });
@@ -97,6 +124,12 @@ export const startGeneration =
               confirmed,
               values,
               packageVersion: work.packageVersion,
+              referenceDate: fillingDates?.referenceDate ?? null,
+              defaultDocumentDate:
+                values.documentDate == null
+                  ? (fillingDates?.defaultDocumentDate ?? null)
+                  : null,
+              needsReview: fillingDates ? (needsReview ?? []) : [],
               templates: pack.documents.map((template) => ({
                 templateVersion: template.version,
                 title: template.title,

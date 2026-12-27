@@ -6898,6 +6898,7 @@ test('pilot draft keeps model questions out of the saved forms until a lawyer de
   const scope = memberScope(workspaceId, lawyer);
   const { review, views } = apiBackend.workHttp;
   const read = () => views.get(scope, workId);
+  const { generation } = apiBackend.workHttp;
   const quote = 'Заявитель: Анна';
   const conflicting = 'В более раннем письме указана Мария';
   const missing = 'В старой анкете записано отчество Ивановна';
@@ -6972,6 +6973,35 @@ test('pilot draft keeps model questions out of the saved forms until a lawyer de
         evidence: [{ quote: missing }],
       },
     ]);
+
+    await generation.startGeneration(scope, {
+      workId,
+      revision: draft.work.revision,
+      referenceDate: draft.fillingContext?.referenceDate,
+      correlationId: crypto.randomUUID(),
+    });
+    const output = await until(input, (state) =>
+      state.generations.some(({ status }) => status === 'succeeded'),
+    );
+    const release = output.generations.find(
+      ({ status }) => status === 'succeeded',
+    );
+    const statement = release?.files.find(({ templateVersion }) =>
+      templateVersion.startsWith('bfl-statement-'),
+    );
+    if (!release || !statement) throw new Error('Expected the pilot statement');
+    const { bytes } = await generation.downloadResult(scope, {
+      workId,
+      generationId: brandGenerationId(release.id),
+      fileId: brandFileId(statement.id),
+    });
+    const xml = strFromU8(
+      unzipSync(bytes)['word/document.xml'] ?? new Uint8Array(),
+    );
+    expect(xml).toContain('Анна');
+    expect(xml).not.toContain('Мария');
+    expect(xml).not.toContain('Маша');
+    expect(xml).not.toContain('Ивановна');
 
     await review.confirmFacts(scope, { workId, revision: draft.work.revision });
     expect((await read()).facts.questions).toEqual(draft.facts.questions);

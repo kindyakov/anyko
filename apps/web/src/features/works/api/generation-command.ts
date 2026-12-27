@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { generateWork } from '@anyko/contracts/works';
 
 import { callApi } from '@/lib/api/call';
+import { ApiError } from '@/lib/api/errors';
 import { useIdempotencyKey, withIdempotencyKey } from '@/lib/api/idempotency';
 
 import { invalidateWork } from './mutations';
@@ -12,14 +13,21 @@ export function useGenerateWork(workspaceId: string, workId: string) {
   const client = useQueryClient();
   const key = useIdempotencyKey();
   return useMutation({
-    mutationFn: (revision: number) =>
+    mutationFn: (body: { revision: number; referenceDate?: string }) =>
       withIdempotencyKey(key, (idempotencyKey) =>
         callApi(generateWork, {
           params: { workspaceId, workId },
-          body: { revision },
+          body,
           idempotencyKey,
         }),
       ),
     onSuccess: () => invalidateWork(client, workspaceId, workId),
+    onError: (failure) => {
+      if (
+        failure instanceof ApiError &&
+        failure.code === 'FILLING_DATE_CHANGED'
+      )
+        return invalidateWork(client, workspaceId, workId);
+    },
   });
 }

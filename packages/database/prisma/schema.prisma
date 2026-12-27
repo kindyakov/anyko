@@ -260,6 +260,9 @@ model WorkGeneration {
  revision Int
  confirmed Boolean
  values Json
+ referenceDate String?
+ defaultDocumentDate String?
+ needsReview String[] @default([])
  packageVersion String
  documentPackage DocumentPackageVersion @relation(fields:[packageVersion],references:[version],onDelete:Restrict)
  status String @default("queued")

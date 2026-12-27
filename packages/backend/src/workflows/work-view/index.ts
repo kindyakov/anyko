@@ -9,6 +9,7 @@ import {
   type ReadTemplateRequirements,
 } from '../../modules/templates';
 import type { WorksModule } from '../../modules/works';
+import type { Clock } from '../../platform/clock';
 import type { ResolveWorkPackage } from '../work-package';
 
 import { agentHistoryQueries } from './get-agent-history';
@@ -19,6 +20,7 @@ import { getSource } from './get-source';
 import { getWork } from './get-work';
 
 export interface WorkViewDeps {
+  clock: Clock;
   resolvePackage: ResolveWorkPackage;
   works: WorksModule;
   facts: FactsModule;

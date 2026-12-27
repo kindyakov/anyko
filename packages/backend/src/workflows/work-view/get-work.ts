@@ -12,8 +12,10 @@ import {
 import type { GenerationModule } from '../../modules/generation';
 import type { ProcessingModule } from '../../modules/processing';
 import type { WorksModule } from '../../modules/works';
+import type { Clock } from '../../platform/clock';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
+import { readFillingDates } from '../work-generation/filling-dates';
 import { requireWork, workLockKey } from '../work-guards';
 import type { ResolveWorkPackage } from '../work-package';
 
@@ -23,6 +25,7 @@ import { workAvailability } from './work-availability';
 // изменения придут повторно, но не пропадут. Пока исходники не готовы, сведения и запуски скрыты.
 export const getWork =
   (deps: {
+    clock: Clock;
     works: WorksModule;
     resolvePackage: ResolveWorkPackage;
     facts: FactsModule;
@@ -60,9 +63,16 @@ export const getWork =
               throw error;
           }
         }
-      const { description: pack, factPolicy } = deps.resolvePackage(
-        work.packageVersion,
-      );
+      const resolved = deps.resolvePackage(work.packageVersion);
+      const { description: pack, factPolicy } = resolved;
+      const fillingContext =
+        resolved.requiresFillingPreview && !cleanupPending
+          ? await readFillingDates(deps.generation.internal, deps.clock, {
+              workspaceId: scope.workspaceId,
+              workId,
+              defaultDocumentDate: Boolean(pack.defaultDocumentDate),
+            })
+          : undefined;
       const facts = cleanupPending
         ? emptyFacts(pack.fields)
         : await deps.facts.queries.get(scope, workId, pack.fields);
@@ -75,6 +85,7 @@ export const getWork =
           ? null
           : await deps.agents.internal.get(scope.workspaceId, workId),
         package: pack,
+        fillingContext,
         documents,
         facts: {
           ...factValues,

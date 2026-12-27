@@ -79,11 +79,13 @@ export function createWorkGenerationRun(deps: WorkDependencies) {
       try {
         bytes = generateDocument(
           source,
-          resolved.templateData(
-            record.values,
-            template,
-            record.createdAt.toISOString().slice(0, 10),
-          ),
+          resolved.templateData(record.values, template, {
+            referenceDate:
+              record.referenceDate ??
+              record.createdAt.toISOString().slice(0, 10),
+            defaultDocumentDate: record.defaultDocumentDate,
+            needsReview: record.needsReview,
+          }),
           {
             logger: deps.logger,
             templateVersion: template.version,

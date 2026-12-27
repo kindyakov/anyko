@@ -19,8 +19,7 @@ export function ConfirmFactsCard({
     <li
       className={`relative overflow-hidden rounded-3xl border p-6 ${confirmed ? 'glass border-emerald-400/25 bg-emerald-400/[0.04]' : 'glass border-white/[0.08]'}`}
     >
-      <span className="font-heading text-brand-hot text-xs font-bold">01</span>
-      <div className="mt-2 flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <h2 className="font-heading text-xl font-bold">Подтвердите сведения</h2>
         {confirmed && <StatusPill tone="success">Подтверждено</StatusPill>}
       </div>

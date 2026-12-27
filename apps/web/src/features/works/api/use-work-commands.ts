@@ -34,6 +34,7 @@ export function useWorkCommands(
   const analysis = useAnalyzeWork(workspaceId, workId);
   const confirmation = useConfirmWork(workspaceId, workId);
   const generation = useGenerateWork(workspaceId, workId);
+  const referenceDate = view.fillingContext?.referenceDate;
   const deletion = useDeleteWorkDocument(workspaceId, workId);
   const retry = useRetryWorkDocument(workspaceId, workId);
   const updatingRecognition = useUpdatingWorkRecognition(workspaceId, workId);
@@ -145,10 +146,28 @@ export function useWorkCommands(
           analyzeUploaded(acceptedUploadIds(batch.uploads), onSuccess);
       },
     },
+    generationPending: generation.isPending,
+    generationError: generation.error
+      ? describeWorkCommandError(generation.error)
+      : '',
     generate: (onSuccess: () => void) => {
       if (disabled.generate) return;
       setError('');
-      generation.mutate(revision, { onSuccess, onError: fail });
+      generation.mutate(
+        { revision, ...(referenceDate && { referenceDate }) },
+        {
+          onSuccess,
+          onError: (failure) => {
+            if (
+              failure instanceof ApiError &&
+              failure.code === 'FILLING_DATE_CHANGED'
+            ) {
+              return;
+            }
+            fail(failure);
+          },
+        },
+      );
     },
     confirm: () => {
       if (disabled.confirm) return;

@@ -215,18 +215,13 @@ test('BFL retirement retries generated file deletion and keeps retained packages
       },
     ]) {
       const { label, workId, packageVersion, templateVersion } = generated;
-      await db.workGeneration.create({
-        data: {
-          id: label,
-          workId,
-          workspaceId,
-          packageVersion,
-          revision: 1,
-          confirmed: true,
-          values: {},
-          status: 'succeeded',
-        },
-      });
+      // Seed the historical schema before WorkGeneration stored a filling context.
+      await isolatedPool.query(
+        `INSERT INTO "WorkGeneration"
+          ("id", "workId", "workspaceId", "packageVersion", "revision", "confirmed", "values", "status")
+         VALUES ($1, $2, $3, $4, 1, TRUE, '{}', 'succeeded')`,
+        [label, workId, workspaceId, packageVersion],
+      );
       const key = `generated/${label}.docx`;
       await db.workGenerationFile.create({
         data: {

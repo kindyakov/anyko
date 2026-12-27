@@ -16,6 +16,7 @@ import {
   bflPackageDescriptions,
   defaultBflPackage,
 } from '../profiles/bfl/package-descriptions';
+import { pilotBflVersion } from '../profiles/bfl/packages/bfl-bankruptcy/versions/v16';
 import type { FactPolicy } from '../profiles/fact-policy';
 import type {
   PackageDescription,
@@ -161,6 +162,7 @@ export function createProcessingProfiles(
     packages.set(pack.version, {
       profile: profileRef,
       description: pack,
+      requiresFillingPreview: pack.version === pilotBflVersion,
       factPolicy: profile.factPolicy,
       analysis: resolveAnalysis(description, stepwise, profile.agentPolicy),
       templateBytes(version) {
@@ -168,7 +170,7 @@ export function createProcessingProfiles(
           throw new Error('UNREGISTERED_PACKAGE_TEMPLATE');
         return profile.templateBytes(version);
       },
-      templateData(values, template, referenceDate) {
+      templateData(values, template, context) {
         const { scalars, repeating } = prepareTemplate(
           {
             ...template,
@@ -176,7 +178,7 @@ export function createProcessingProfiles(
             attachments: pack.attachments ?? [],
           },
           values,
-          { referenceDate },
+          typeof context === 'string' ? { referenceDate: context } : context,
         );
         return { ...scalars, ...repeating };
       },
