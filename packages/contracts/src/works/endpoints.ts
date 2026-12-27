@@ -381,7 +381,8 @@ export const editWorkDocumentRecognition = endpoint({
 });
 
 export const getWorkChecklist = endpoint({
-  summary: 'Возвращает необязательные отметки о материалах работы',
+  summary:
+    'Возвращает необязательные отметки со ссылками на доступные страницы и фрагменты',
   method: 'GET',
   path: '/workspaces/:workspaceId/works/:workId/checklist-items',
   params: workParams,

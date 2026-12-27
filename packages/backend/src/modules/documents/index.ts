@@ -74,6 +74,7 @@ export interface DocumentAnalysis {
   text: string;
   pdfOcr?: DocumentResult['pdfOcr'];
   tableImages?: DocumentResult['tableImages'];
+  fragmentCatalog?: DocumentResult['fragmentCatalog'];
   images: { path: string; bytes: Uint8Array; contentType: string }[];
   sourceDigest: string;
 }

@@ -19,6 +19,7 @@ function store(calls: string[]): WorkStore {
     rename: unused,
     documents: unused,
     checklistLinks: unused,
+    checklistFindings: unused,
     saveChecklistLink: unused,
     worksForDocument: unused,
     pinPending: unused,

@@ -1,9 +1,10 @@
 import { LlmError } from '@anyko/llm';
 
-import type {
-  AnalysisStepInput,
-  DocumentAgents,
-  WorkFacts,
+import {
+  type AnalysisStepInput,
+  type DocumentAgents,
+  parseMaterialFindings,
+  type WorkFacts,
 } from '../../modules/agents';
 import { markSelectedCandidates } from '../../modules/facts';
 import type { AnalysisCheckpoint, WorkAttempt } from '../../modules/processing';
@@ -105,6 +106,7 @@ export async function runStepwiseAnalysis(input: {
   ): Promise<void>;
 }) {
   const { plan, attempt, turn } = input;
+  const materialFindings: ReturnType<typeof parseMaterialFindings> = [];
   const stored = await attempt.analysisCheckpoint();
   const saved = stored?.analysisCheckpoint;
   type Checkpoint = AnalysisCheckpoint;
@@ -404,6 +406,12 @@ export async function runStepwiseAnalysis(input: {
               error instanceof LlmError ? error.code : 'ANALYSIS_STEP_FAILED',
           };
         });
+      if ('materialFindings' in result && materialFindings.length < 100) {
+        const observed = parseMaterialFindings(result.materialFindings);
+        materialFindings.push(
+          ...observed.slice(0, 100 - materialFindings.length),
+        );
+      }
       const candidates = appendProposals(
         completed,
         checkpoint.pendingCandidates,
@@ -478,6 +486,7 @@ export async function runStepwiseAnalysis(input: {
       .join('\n')
       .slice(0, 4000),
     candidates: completed,
+    materialFindings,
     usage: {
       inputTokens: checkpoint.inputTokens,
       outputTokens: checkpoint.outputTokens,

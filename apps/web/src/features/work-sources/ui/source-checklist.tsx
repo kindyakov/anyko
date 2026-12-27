@@ -11,6 +11,7 @@ import {
 } from '@anyko/contracts/works';
 import { StatusPill } from '@anyko/ui';
 
+import type { SourceSelection } from '@/features/document-recognition';
 import { describeWorkCommandError } from '@/features/works';
 import { callApi } from '@/lib/api/call';
 import { useWorkspaceId } from '@/lib/api/workspace';
@@ -32,7 +33,11 @@ export function SourceChecklist({
 }: {
   view: WorkView;
   indicator: WorkChecklistView;
-  onOpen: (document: Document, page?: number) => void;
+  onOpen: (
+    document: Document,
+    page?: number,
+    selection?: SourceSelection,
+  ) => void;
 }) {
   const workspaceId = useWorkspaceId();
   const workId = view.work.id;
@@ -142,14 +147,23 @@ export function SourceChecklist({
                               };
                               return (
                                 <ChecklistSource
-                                  key={source.documentId}
+                                  key={JSON.stringify([
+                                    source.documentId,
+                                    source.page,
+                                    source.fragmentId,
+                                    source.quote,
+                                  ])}
                                   itemLabel={item.label}
                                   document={document}
                                   source={source}
                                   canEdit={indicator.canEditChecklist}
                                   pending={mutation.isPending}
                                   onOpen={() => {
-                                    onOpen(document, source.page ?? undefined);
+                                    onOpen(document, source.page ?? undefined, {
+                                      revision: source.revision,
+                                      fragmentId: source.fragmentId,
+                                      quote: source.quote ?? undefined,
+                                    });
                                   }}
                                   onConfirm={() => {
                                     decide('confirmed');

@@ -249,6 +249,7 @@ model WorkEvent {
  workId String
  work Work @relation(fields:[workspaceId,workId],references:[workspaceId,id],onDelete:Cascade)
  kind String
+ materialFindings Json?
  createdAt DateTime @default(now())
  @@index([workspaceId,workId,id])
 }

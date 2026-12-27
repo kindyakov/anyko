@@ -109,6 +109,7 @@ test.each([
     let stoppedBeforeReasons = false;
     let documentId: string | undefined;
     let exhaustedStepCalls = 0;
+    let providerCalls = 0;
     const call = (name: string, args: object) => ({
       id: crypto.randomUUID(),
       type: 'function',
@@ -157,6 +158,7 @@ test.each([
               context_length: completionLimit ? 131072 : 262144,
               max_completion_tokens: advertisedLimit,
             });
+          providerCalls++;
           const body = requestSchema.parse(await request.json());
           expect(body.max_tokens).toBe(advertisedLimit ?? 64000);
           const userMessages = body.messages.filter(
@@ -554,7 +556,23 @@ test.each([
                 index: 0,
                 message: toolCall
                   ? { role: 'assistant', content: null, tool_calls: [toolCall] }
-                  : { role: 'assistant', content: 'Шаг завершён.' },
+                  : {
+                      role: 'assistant',
+                      content:
+                        (key === 'identity' && !limitedStep) ||
+                        (key === 'consistency' && completionLimit)
+                          ? 'Шаг завершён.\n<material-findings>\n' +
+                            JSON.stringify([
+                              { requirementKey: 'snils', documentId },
+                              {
+                                requirementKey: 'passport',
+                                documentId,
+                                page: -1,
+                              },
+                            ]) +
+                            '\n</material-findings>'
+                          : 'Шаг завершён.',
+                    },
                 finish_reason: toolCall
                   ? 'tool_calls'
                   : key === 'consistency' && completionLimit
@@ -676,6 +694,18 @@ test.each([
         ),
       );
       expect(observedQuoteRejection).toBe(true);
+      if (!limitedStep) {
+        const beforeChecklist = providerCalls;
+        const { checklist } = await api.workHttp.views.checklist(scope, workId);
+        expect(checklist.find(({ key }) => key === 'snils')).toMatchObject({
+          status: 'found',
+          sources: [{ documentId: source.id, quote: null }],
+        });
+        expect(
+          checklist.find(({ key }) => key === 'passport')?.sources,
+        ).toEqual([]);
+        expect(providerCalls).toBe(beforeChecklist);
+      }
       if (limitedStep) {
         const reviewReadLimit = exhaustedStep === 'consistency';
         const firstStep = exhaustedStep === 'identity';
