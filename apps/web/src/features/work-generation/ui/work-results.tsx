@@ -104,6 +104,7 @@ export function WorkResults({
   view,
   confirmDisabled,
   generateDisabled,
+  retryGeneration = false,
   busy,
   hasDraft,
   onConfirm,
@@ -113,6 +114,7 @@ export function WorkResults({
   view: WorkView;
   confirmDisabled: boolean;
   generateDisabled: boolean;
+  retryGeneration?: boolean;
   busy: boolean;
   hasDraft: boolean;
   onConfirm: () => void;
@@ -136,8 +138,9 @@ export function WorkResults({
     <div className="grid grid-cols-1 gap-8">
       {hasDraft && (
         <Notice tone="warning" role="status" title="Есть несохранённые правки">
-          Сохраните или отмените правки полей — документы формируются из
-          сохранённой версии.
+          {view.fillingContext
+            ? 'Правки будут сохранены при открытии предпросмотра.'
+            : 'Сохраните или отмените правки полей перед формированием документов.'}
         </Notice>
       )}
       {needsReview && (
@@ -202,15 +205,20 @@ export function WorkResults({
             <Button
               variant={confirmed ? 'primary' : 'secondary'}
               loading={generating && generateDisabled}
-              disabled={generateDisabled || hasDraft}
+              disabled={
+                generateDisabled ||
+                (!retryGeneration && !view.fillingContext && hasDraft)
+              }
               onClick={onGenerate}
             >
               <PackageCheck size={17} />
-              {view.fillingContext
-                ? 'Предпросмотр комплекта'
-                : confirmed
-                  ? 'Сформировать комплект'
-                  : 'Сформировать черновик'}
+              {retryGeneration
+                ? 'Повторить отправку команды выпуска'
+                : view.fillingContext
+                  ? 'Предпросмотр комплекта'
+                  : confirmed
+                    ? 'Сформировать комплект'
+                    : 'Сформировать черновик'}
             </Button>
           </div>
         </li>

@@ -24,6 +24,11 @@ export interface WorkGenerationDeps {
   audit: AuditModule;
   storage: SourceStorage;
   locks: ResourceLocks;
+  replayLegacyGeneration(
+    workspaceId: string,
+    key: string,
+    fingerprint: string,
+  ): Promise<boolean>;
 }
 
 // Процесс «генерация документов»: старт запуска и скачивание результата. Исполнение запуска

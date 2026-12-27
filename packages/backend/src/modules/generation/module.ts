@@ -2,7 +2,7 @@ import type { Tx } from '../../platform/transactions';
 
 import { createGeneration } from './application/create-generation';
 import { listGenerations } from './application/list-generations';
-import { readGeneration } from './application/read-generation';
+import { readGenerationFile } from './application/read-generation-file';
 
 import type {
   GenerationModule,
@@ -22,7 +22,7 @@ export function createGenerationModule(deps: GenerationDeps): GenerationModule {
     internal: store,
     commands: { create: createGeneration({ store, newId: deps.newId }) },
     queries: {
-      get: readGeneration({ store }),
+      file: readGenerationFile({ store }),
       list: listGenerations({ store }),
     },
   });

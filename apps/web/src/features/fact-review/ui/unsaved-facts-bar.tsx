@@ -60,7 +60,7 @@ export function UnsavedFactsBar({
           loading={facts.saving}
           disabled={busy || conflicted}
           onClick={() => {
-            facts.save();
+            void facts.save();
           }}
         >
           <Save size={15} />

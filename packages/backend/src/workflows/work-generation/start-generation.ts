@@ -3,37 +3,20 @@ import {
   submittedAttachmentRows,
 } from '@anyko/document-values/attachments';
 
-import type { AuditModule } from '../../modules/audit';
-import type { ConnectionsModule } from '../../modules/connections';
-import type { ResourceLocks } from '../../modules/documents';
-import type { FactsModule } from '../../modules/facts';
-import type { GenerationModule } from '../../modules/generation';
-import type { ProcessingModule } from '../../modules/processing';
-import { WorkError, type WorksModule } from '../../modules/works';
-import type { Clock } from '../../platform/clock';
-import type { WorkId } from '../../platform/ids';
+import { WorkError } from '../../modules/works';
+import type { GenerationId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
-import type { UnitOfWork } from '../../platform/transactions';
 import { changeWork } from '../change-work';
 import { workCommandPolicy } from '../work-command-guards';
-import type { ResolveWorkPackage } from '../work-package';
+import { workRunRequest } from '../work-run-request';
 
 import { readFillingDates } from './filling-dates';
 
+import type { WorkGenerationDeps } from './index';
+
 // Старт генерации: снимок сведений, результат, запуск и журнал в одной транзакции. Исполнение — в worker.
 export const startGeneration =
-  (deps: {
-    resolvePackage: ResolveWorkPackage;
-    uow: UnitOfWork;
-    clock: Clock;
-    works: WorksModule;
-    facts: FactsModule;
-    processing: ProcessingModule;
-    connections: ConnectionsModule;
-    generation: GenerationModule;
-    audit: AuditModule;
-    locks: ResourceLocks;
-  }) =>
+  (deps: Omit<WorkGenerationDeps, 'storage'>) =>
   async (
     scope: WorkspaceScope,
     input: {
@@ -41,9 +24,24 @@ export const startGeneration =
       revision: number;
       referenceDate?: string | undefined;
       correlationId: string;
+      requestKey?: string;
     },
   ) => {
     scope.require(workCommandPolicy.generate.right);
+    const { workId, revision, referenceDate, requestKey } = input;
+    const command = requestKey
+      ? await workRunRequest(
+          deps.processing,
+          {
+            workspaceId: scope.workspaceId,
+            workId,
+            kind: 'generation',
+            key: requestKey,
+          },
+          { revision, ...(referenceDate && { referenceDate }) },
+        )
+      : undefined;
+    let generationId: GenerationId | null | undefined;
     await changeWork(
       deps,
       scope,
@@ -52,6 +50,21 @@ export const startGeneration =
         expectedRevision: input.revision,
         command: 'generate',
         event: 'generation.queued',
+        replay: async () => {
+          if (!command || !requestKey) return false;
+          generationId = await command.replayGeneration();
+          if (generationId) return true;
+          if (
+            !(await deps.replayLegacyGeneration(
+              scope.workspaceId,
+              requestKey,
+              command.fingerprint,
+            ))
+          )
+            return false;
+          generationId = null;
+          return true;
+        },
       },
       ({ work, documents }) =>
         async (tx) => {
@@ -116,27 +129,26 @@ export const startGeneration =
             values.documentDate = date;
             revision++;
           }
-          const generationId = await deps.generation
-            .in(tx)
-            .commands.create(scope, {
-              workId: input.workId,
-              revision,
-              confirmed,
-              values,
-              packageVersion: work.packageVersion,
-              referenceDate: fillingDates?.referenceDate ?? null,
-              defaultDocumentDate:
-                values.documentDate == null
-                  ? (fillingDates?.defaultDocumentDate ?? null)
-                  : null,
-              needsReview: fillingDates ? (needsReview ?? []) : [],
-              templates: pack.documents.map((template) => ({
-                templateVersion: template.version,
-                title: template.title,
-                filename: template.filename,
-              })),
-            });
-          await deps.processing.in(tx).commands.start(scope, {
+          generationId = await deps.generation.in(tx).commands.create(scope, {
+            workId: input.workId,
+            revision,
+            confirmed,
+            values,
+            packageVersion: work.packageVersion,
+            referenceDate: fillingDates?.referenceDate ?? null,
+            defaultDocumentDate:
+              values.documentDate == null
+                ? (fillingDates?.defaultDocumentDate ?? null)
+                : null,
+            needsReview: fillingDates ? (needsReview ?? []) : [],
+            templates: pack.documents.map((template) => ({
+              templateVersion: template.version,
+              title: template.title,
+              filename: template.filename,
+            })),
+          });
+          const processing = deps.processing.in(tx);
+          const runId = await processing.commands.start(scope, {
             workId: input.workId,
             kind: 'generation',
             inputRevision: work.inputRevision,
@@ -146,6 +158,7 @@ export const startGeneration =
             correlationId: input.correlationId,
             modelSnapshot: { vision: '', extraction: '' },
           });
+          await command?.remember(processing, runId);
           await deps.audit.in(tx).commands.record({
             workspaceId: scope.workspaceId,
             actorId: scope.userId,
@@ -156,4 +169,6 @@ export const startGeneration =
           });
         },
     );
+    if (generationId === undefined) throw new Error('GENERATION_MISSING');
+    return generationId;
   };

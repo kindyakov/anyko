@@ -340,14 +340,26 @@ export function worksRoutes(
     await review.confirmFacts(scope, { ...body, workId });
     return presentWork(await views.get(scope, workId));
   });
-  route(app, generateWork, async ({ scope, params, body, correlationId }) => {
-    await generation.startGeneration(scope, {
-      ...body,
-      workId: brandWorkId(params.workId),
-      correlationId,
-    });
-    return { body: { status: 'queued' as const }, resource: null };
-  });
+  route(
+    app,
+    generateWork,
+    async ({ scope, params, body, correlationId, headers }) => {
+      const generationId = await generation.startGeneration(scope, {
+        ...body,
+        workId: brandWorkId(params.workId),
+        correlationId,
+        requestKey: headers['idempotency-key'],
+      });
+      return {
+        body: {
+          status: 'queued' as const,
+          ...(generationId && { generationId }),
+        },
+        resource: null,
+      };
+    },
+    { idempotency: 'transactional' },
+  );
   route(app, downloadGeneratedFile, async ({ scope, params }) => {
     const result = await generation.downloadResult(scope, {
       workId: brandWorkId(params.workId),

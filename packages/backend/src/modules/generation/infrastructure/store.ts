@@ -44,6 +44,30 @@ export function createGenerationStore(
           }
         : null;
     },
+    async file(workspaceId, workId, generationId, fileId) {
+      const row = await db.workGenerationFile.findFirst({
+        where: {
+          workspaceId,
+          workId,
+          generationId,
+          ...(fileId && { id: fileId }),
+        },
+        orderBy: { filename: 'asc' },
+        select: {
+          filename: true,
+          status: true,
+          key: true,
+          checksum: true,
+          generation: { select: { confirmed: true, referenceDate: true } },
+        },
+      });
+      return row
+        ? {
+            ...row,
+            status: generationFileSchema.shape.status.parse(row.status),
+          }
+        : null;
+    },
     async readDefaultDocumentDate(workspaceId, workId) {
       const first = await db.workGeneration.findFirst({
         where: { workspaceId, workId, defaultDocumentDate: { not: null } },

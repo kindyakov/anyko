@@ -274,4 +274,8 @@ export const editWorkSchema = z.union([
     restore: z.strictObject({ runId: z.uuid(), eventId: z.uuid() }),
   }),
 ]);
-export const queuedStatusSchema = z.object({ status: z.literal('queued') });
+export const queuedGenerationSchema = z.object({
+  status: z.literal('queued'),
+  // Responses persisted before transactional acceptance contain only the status.
+  generationId: z.uuid().optional(),
+});

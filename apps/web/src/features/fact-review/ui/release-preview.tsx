@@ -18,6 +18,7 @@ export function ReleasePreview({
   disabled,
   hasDraft,
   pending,
+  retryRevision,
   error,
 }: {
   view: WorkView;
@@ -27,10 +28,13 @@ export function ReleasePreview({
   disabled: boolean;
   hasDraft: boolean;
   pending: boolean;
+  retryRevision: number | undefined;
   error: string;
 }) {
   const { fillingContext, package: pack } = view;
   if (!fillingContext || !open) return null;
+  const retrying = retryRevision !== undefined;
+  const revision = retryRevision ?? view.work.revision;
   const values = { ...view.facts.values };
   if (hasSubmittedAttachments(pack.fields))
     values.submittedAttachments = submittedAttachmentRows(
@@ -44,7 +48,7 @@ export function ReleasePreview({
       open={open}
       onOpenChange={onOpenChange}
       title="Предпросмотр комплекта"
-      description={`Сохранённая редакция ${String(view.work.revision)}`}
+      description={`Сохранённая редакция ${String(revision)}`}
       dismissible={!pending}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -53,7 +57,7 @@ export function ReleasePreview({
             {error}
           </Notice>
         )}
-        {hasDraft && (
+        {hasDraft && !retrying && (
           <p className="text-muted text-sm">
             Сохраните изменения в работе перед выпуском новой редакции.
           </p>
@@ -61,22 +65,26 @@ export function ReleasePreview({
         <Button
           className="ml-auto"
           loading={pending}
-          disabled={disabled || hasDraft}
+          disabled={disabled || (hasDraft && !retrying)}
           onClick={onGenerate}
         >
           <PackageCheck size={17} aria-hidden />
-          Сформировать документы
+          {retrying
+            ? 'Повторить отправку команды выпуска'
+            : 'Сформировать документы'}
         </Button>
       </div>
-      <PackagePreview
-        pack={pack}
-        values={values}
-        context={fillingContext}
-        needsReview={view.facts.needsReview}
-        readOnly
-        disabled
-        onChange={() => undefined}
-      />
+      {!retrying && (
+        <PackagePreview
+          pack={pack}
+          values={values}
+          context={fillingContext}
+          needsReview={view.facts.needsReview}
+          readOnly
+          disabled
+          onChange={() => undefined}
+        />
+      )}
     </Modal>
   );
 }

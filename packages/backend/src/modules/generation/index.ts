@@ -1,4 +1,4 @@
-import type { GenerationId, WorkId } from '../../platform/ids';
+import type { FileId, GenerationId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
 import type { FieldValues } from '../../profiles/fields';
@@ -15,6 +15,12 @@ interface GenerationFile {
   errorCode: string | null;
   key: string | null;
   checksum: string | null;
+}
+interface GenerationDownload extends Pick<
+  GenerationFile,
+  'filename' | 'status' | 'key' | 'checksum'
+> {
+  generation: { confirmed: boolean; referenceDate: string | null };
 }
 interface GenerationRecord {
   id: string;
@@ -44,6 +50,12 @@ export interface GenerationStore {
     workId: string,
     id: string,
   ): Promise<GenerationRecord | null>;
+  file(
+    workspaceId: string,
+    workId: string,
+    generationId: string,
+    fileId: string | undefined,
+  ): Promise<GenerationDownload | null>;
   list(workspaceId: string, workId: string): Promise<GenerationView[]>;
   readDefaultDocumentDate(
     workspaceId: string,
@@ -97,11 +109,12 @@ interface GenerationCommands {
 }
 // Внутренние запросы: право проверяет вызывающий сценарий.
 interface GenerationQueries {
-  get(
+  file(
     scope: WorkspaceScope,
     workId: WorkId,
     generationId: GenerationId,
-  ): Promise<GenerationRecord | null>;
+    fileId: FileId | undefined,
+  ): Promise<GenerationDownload | null>;
   list(scope: WorkspaceScope, workId: WorkId): Promise<GenerationView[]>;
 }
 export interface GenerationPorts {

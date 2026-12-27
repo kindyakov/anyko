@@ -54,6 +54,7 @@ import {
   createIdempotencyMaintenance,
   type IdempotencyApi,
 } from '../modules/idempotency';
+import { createLegacyGenerationReplay } from '../modules/idempotency/infrastructure/legacy-generation';
 import { createIdempotencyMaintenanceStore } from '../modules/idempotency/infrastructure/maintenance-store';
 import {
   claimDocumentAttempt,
@@ -471,7 +472,10 @@ export function createBackend(
             logger,
           ),
         }),
-        generation: createWorkGeneration(workflows),
+        generation: createWorkGeneration({
+          ...workflows,
+          replayLegacyGeneration: createLegacyGenerationReplay(db, systemClock),
+        }),
         settings: { ...connections.queries, ...connections.commands },
         documents,
         access,

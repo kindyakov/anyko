@@ -12,7 +12,6 @@ import {
   workCommandReasons,
 } from '../model/command-errors';
 
-import { isUnsettledAnalysis } from './analysis-outcome';
 import { useGenerateWork } from './generation-command';
 import { invalidateWork, useAnalyzeWork, useConfirmWork } from './mutations';
 import {
@@ -21,6 +20,7 @@ import {
   useUpdatingWorkRecognition,
 } from './source-commands';
 import { acceptedUploadIds, useWorkSourceBatch } from './use-work-source-batch';
+import { isUnsettledWorkCommand } from './work-command-outcome';
 
 export function useWorkCommands(
   workspaceId: string,
@@ -49,13 +49,17 @@ export function useWorkCommands(
     deletion.isPending;
   const busy = pending || batch.uploading;
   const availability = view.availability;
-  const unconfirmedAnalysis = isUnsettledAnalysis(analysis.error)
+  const unconfirmedAnalysis = isUnsettledWorkCommand(analysis.error)
     ? analysis.variables
+    : undefined;
+  const unconfirmedGeneration = isUnsettledWorkCommand(generation.error)
+    ? generation.variables
     : undefined;
   const disabled = {
     analyze:
       busy || Boolean(unconfirmedAnalysis) || !availability.analyze.available,
-    generate: busy || !availability.generate.available,
+    generate:
+      busy || (!unconfirmedGeneration && !availability.generate.available),
     confirm: busy || !availability.confirm.available,
     upload: busy || !availability.upload.available,
     remove: busy || !availability.remove.available,
@@ -96,7 +100,7 @@ export function useWorkCommands(
         onSuccess(runId);
       },
       onError: (failure) => {
-        failWithPolicy(failure, isUnsettledAnalysis);
+        failWithPolicy(failure, isUnsettledWorkCommand);
       },
     });
   }
@@ -147,6 +151,7 @@ export function useWorkCommands(
       },
     },
     generationPending: generation.isPending,
+    generationRetryRevision: unconfirmedGeneration?.revision,
     generationError: generation.error
       ? describeWorkCommandError(generation.error)
       : '',
@@ -154,7 +159,10 @@ export function useWorkCommands(
       if (disabled.generate) return;
       setError('');
       generation.mutate(
-        { revision, ...(referenceDate && { referenceDate }) },
+        unconfirmedGeneration ?? {
+          revision,
+          ...(referenceDate && { referenceDate }),
+        },
         {
           onSuccess,
           onError: (failure) => {
@@ -164,7 +172,7 @@ export function useWorkCommands(
             ) {
               return;
             }
-            fail(failure);
+            failWithPolicy(failure, isUnsettledWorkCommand);
           },
         },
       );

@@ -24,6 +24,7 @@ export async function withWorkerTestDatabase<T>(
   suite:
     | 'bfl_acceptance'
     | 'bfl_preview_date'
+    | 'bfl_release'
     | 'bfl_stepwise'
     | 'checklist_isolation'
     | 'second_profile',

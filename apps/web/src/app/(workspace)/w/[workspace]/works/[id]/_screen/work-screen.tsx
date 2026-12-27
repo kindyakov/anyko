@@ -156,8 +156,13 @@ function WorkBody({
       setStep('documents');
     });
   };
+  async function previewRelease() {
+    if (facts.hasEdits && !(await facts.save())) return;
+    setReleasePreview(true);
+  }
   const generate = () => {
-    if (view.fillingContext) setReleasePreview(true);
+    if (view.fillingContext && commands.generationRetryRevision === undefined)
+      void previewRelease();
     else startRelease();
   };
   async function deleteDocument(document: Document) {
@@ -339,6 +344,9 @@ function WorkBody({
                   }}
                   onConfirm={commands.confirm}
                   onGenerate={generate}
+                  retryGeneration={
+                    commands.generationRetryRevision !== undefined
+                  }
                 />
               </Tabs.Panel>
             </div>
@@ -350,6 +358,7 @@ function WorkBody({
             disabled={commands.disabled.generate}
             hasDraft={facts.hasEdits}
             pending={commands.generationPending}
+            retryRevision={commands.generationRetryRevision}
             error={commands.generationError}
             onGenerate={startRelease}
           />

@@ -24,7 +24,7 @@ import {
   defaultWorkPageSize,
   editChecklistLinkSchema,
   editWorkSchema,
-  queuedStatusSchema,
+  queuedGenerationSchema,
   revisionSchema,
   workChecklistResponseSchema,
   workDeletionResponseSchema,
@@ -489,7 +489,7 @@ export const generateWork = endpoint({
   path: '/workspaces/:workspaceId/works/:workId/generate',
   params: workParams,
   body: json(revisionSchema.extend({ referenceDate: z.iso.date().optional() })),
-  response: json(queuedStatusSchema),
+  response: json(queuedGenerationSchema),
   status: 202,
   errors: [
     'FORBIDDEN',

@@ -59,8 +59,9 @@ function renderWork() {
   );
 }
 
-test('the release preview refreshes the date and waits for a new click after midnight', async () => {
-  const title = ['Заявление', 'Опись', 'Список кредиторов'];
+const releaseForms = ['Заявление', 'Опись', 'Список кредиторов'];
+
+function pilotPreviewView(): WorkView {
   const [template] = workView.package.documents;
   if (!template) throw new Error('Missing fixture template');
   const dateSlot = {
@@ -74,7 +75,7 @@ test('the release preview refreshes the date and waits for a new click after mid
       after: 0,
     },
   };
-  const initial: WorkView = {
+  return {
     ...workView,
     package: {
       ...workView.package,
@@ -89,7 +90,7 @@ test('the release preview refreshes the date and waits for a new click after mid
           columns: [],
         },
       ],
-      documents: title.map((name, index) => ({
+      documents: releaseForms.map((name, index) => ({
         ...template,
         id: name,
         version: String(index),
@@ -102,6 +103,123 @@ test('the release preview refreshes the date and waits for a new click after mid
       defaultDocumentDate: '27.12.2026',
     },
   };
+}
+
+test.each(['saved', 'conflict'] as const)(
+  'the preview is opened only when entered facts are %s',
+  async (outcome) => {
+    const initial = pilotPreviewView();
+    let view = initial;
+    const requests = serveApi(({ method, url }) => {
+      if (method === 'GET') return json(200, view);
+      if (url !== `${workAddress}/fields` || method !== 'PATCH')
+        throw new Error(`Unexpected request ${method} ${url}`);
+      if (outcome === 'conflict') {
+        return json(409, {
+          error: { code: 'REVISION_CONFLICT', requestId: 'stale-revision' },
+        });
+      }
+      view = {
+        ...initial,
+        work: { ...initial.work, revision: 2 },
+        facts: { ...initial.facts, values: { documentDate: '15.12.2026' } },
+      };
+      return json(200, view);
+    });
+    const user = userEvent.setup();
+    renderWork();
+    await user.click(await screen.findByRole('tab', { name: /Проверка/ }));
+    await user.click(screen.getByText('Черновики документов', { exact: true }));
+    const date = screen.getAllByRole('textbox', {
+      name: 'Дата заполнения комплекта',
+    })[0];
+    if (!date) throw new Error('Missing date editor');
+    await user.type(date, '15.12.2026');
+    await user.click(screen.getByRole('tab', { name: /Документы/ }));
+    await user.click(
+      screen.getByRole('button', { name: 'Предпросмотр комплекта' }),
+    );
+
+    if (outcome === 'saved') {
+      const preview = within(await screen.findByRole('dialog'));
+      expect(preview.getByText('Сохранённая редакция 2')).toBeTruthy();
+      expect(preview.getAllByText('15.12.2026')).toHaveLength(2);
+    } else {
+      const notice = within(
+        screen.getByRole('region', { name: 'Несохранённые правки' }),
+      );
+      expect(await notice.findByRole('alert')).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+    expect(requests.filter(({ method }) => method === 'POST')).toHaveLength(0);
+    expect(
+      requests.find(({ method }) => method === 'PATCH')?.body,
+    ).toMatchObject({
+      revision: 1,
+      values: { documentDate: '15.12.2026' },
+    });
+  },
+);
+
+test('retrying a lost release reply resends the original command while the work is busy', async () => {
+  const view = pilotPreviewView();
+  const generationId = crypto.randomUUID();
+  let attempts = 0;
+  const requests = serveApi(({ method, url }) => {
+    if (method === 'POST' && url === `${workAddress}/generate`) {
+      attempts++;
+      return attempts === 1
+        ? networkError
+        : json(202, { status: 'queued', generationId });
+    }
+    return json(
+      200,
+      attempts
+        ? {
+            ...view,
+            work: { ...view.work, revision: 2 },
+            fillingContext: {
+              referenceDate: '2026-12-28',
+              defaultDocumentDate: '27.12.2026',
+            },
+            availability: {
+              ...view.availability,
+              generate: { available: false, reason: 'WORK_BUSY' },
+            },
+          }
+        : view,
+    );
+  });
+  const user = userEvent.setup();
+  renderWork();
+  await user.click(await screen.findByRole('tab', { name: /Документы/ }));
+  await user.click(
+    screen.getByRole('button', { name: 'Предпросмотр комплекта' }),
+  );
+  const preview = within(await screen.findByRole('dialog'));
+  await user.click(
+    preview.getByRole('button', { name: 'Сформировать документы' }),
+  );
+  await user.click(
+    await preview.findByRole('button', {
+      name: 'Повторить отправку команды выпуска',
+    }),
+  );
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  const posts = requests.filter(({ method }) => method === 'POST');
+  expect(posts).toHaveLength(2);
+  expect(posts[0]?.idempotencyKey).toBeTruthy();
+  expect(posts[1]?.idempotencyKey).toBe(posts[0]?.idempotencyKey);
+  expect(posts.map(({ body }) => body)).toEqual([
+    { revision: 1, referenceDate: '2026-12-27' },
+    { revision: 1, referenceDate: '2026-12-27' },
+  ]);
+});
+
+test('the release preview refreshes the date and waits for a new click after midnight', async () => {
+  const initial = pilotPreviewView();
   let view = initial;
   const generate = `${workAddress}/generate`;
   const requests = serveApi(({ method, url }) => {
@@ -119,7 +237,7 @@ test('the release preview refreshes the date and waits for a new click after mid
         error: { code: 'FILLING_DATE_CHANGED', requestId: 'stale-date' },
       });
     }
-    return json(202, { status: 'queued' });
+    return json(202, { status: 'queued', generationId: crypto.randomUUID() });
   });
   const commands = () => requests.filter(({ url }) => url === generate);
   const user = userEvent.setup();
@@ -140,7 +258,7 @@ test('the release preview refreshes the date and waits for a new click after mid
     'Дата заполнения изменилась',
   );
   expect(await preview.findAllByText('28.12.2026')).toHaveLength(2);
-  for (const name of title.slice(1)) {
+  for (const name of releaseForms.slice(1)) {
     await user.click(preview.getByRole('tab', { name }));
     expect(preview.getByText('28.12.2026')).toBeTruthy();
   }

@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 
 import { AppError } from '@anyko/backend/errors';
 import type { IdempotencyApi } from '@anyko/backend/idempotency';
-import type { WorkGeneration, WorkIntake } from '@anyko/backend/workflows';
+import { brandWorkId } from '@anyko/backend/ids';
+import type { WorkIntake } from '@anyko/backend/workflows';
 import { createLogger } from '@anyko/logger';
 
 import { createApp } from '../src/http/app';
@@ -15,15 +16,74 @@ const runId = crypto.randomUUID();
 
 type Analyze = WorkIntake['analyzeWork'];
 
-type Generate = WorkGeneration['startGeneration'];
+type CreateWork = WorkIntake['createWork'];
+const createdWorkId = brandWorkId(crypto.randomUUID());
+const workBody = { packageVersion: 'synthetic', title: 'Synthetic' };
+const available = { available: true } as const;
+
+const createdView = {
+  work: {
+    id: createdWorkId,
+    title: workBody.title,
+    packageVersion: workBody.packageVersion,
+    revision: 1,
+    inputRevision: 0,
+    confirmedRevision: null,
+    createdAt: '2026-12-27T15:00:00Z',
+    updatedAt: '2026-12-27T15:00:00Z',
+  },
+  package: {
+    id: 'synthetic',
+    version: workBody.packageVersion,
+    title: workBody.title,
+    technical: false,
+    fields: [],
+    documents: [
+      {
+        id: 'statement',
+        version: 'statement-v1',
+        title: 'Statement',
+        filename: 'statement.docx',
+        checksum: 'a'.repeat(64),
+        blocks: [],
+        placeholders: [],
+      },
+    ],
+  },
+  session: null,
+  fillingContext: undefined,
+  facts: {
+    version: 1 as const,
+    values: {},
+    manual: [],
+    confirmed: [],
+    candidates: [],
+  },
+  discrepancyFields: [],
+  documents: [],
+  runs: [],
+  generations: [],
+  cursor: '0',
+  cleanupPending: false,
+  pendingUploadCount: 0,
+  availability: {
+    analyze: available,
+    generate: available,
+    confirm: available,
+    upload: available,
+    remove: available,
+    attach: available,
+    updateRecognition: available,
+  },
+};
 
 function appWith({
   analyze,
-  generate,
+  createWork,
   idempotency,
 }: {
   analyze?: Analyze;
-  generate?: Generate;
+  createWork?: CreateWork;
   idempotency?: IdempotencyApi;
 }) {
   const options = stubHttpOptions();
@@ -40,13 +100,14 @@ function appWith({
       ...options.workHttp,
       access: memberAccess,
       idempotency: idempotency ?? options.workHttp.idempotency,
+      views: {
+        ...options.workHttp.views,
+        get: () => Promise.resolve(createdView),
+      },
       intake: {
         ...options.workHttp.intake,
         ...(analyze && { analyzeWork: analyze }),
-      },
-      generation: {
-        ...options.workHttp.generation,
-        ...(generate && { startGeneration: generate }),
+        ...(createWork && { createWork }),
       },
     },
   });
@@ -78,31 +139,18 @@ function analyzeRequest(
   });
 }
 
-function generateRequest(
+function createWorkRequest(
   base: string,
-  path: string,
-  headers: Record<string, string>,
+  body: unknown,
+  key = crypto.randomUUID(),
 ) {
-  return fetch(`${base}${path}`, {
-    method: 'POST',
-    headers: {
-      cookie: 'session=ok',
-      origin,
-      'content-type': 'application/json',
-      ...headers,
-    },
-    body: JSON.stringify({ revision: 1 }),
-  });
-}
-
-function createWorkRequest(base: string, body: unknown) {
   return fetch(`${base}/api/v1/workspaces/local/works`, {
     method: 'POST',
     headers: {
       cookie: 'session=ok',
       origin,
       'content-type': 'application/json',
-      'idempotency-key': crypto.randomUUID(),
+      'idempotency-key': key,
     },
     body: JSON.stringify(body),
   });
@@ -148,20 +196,17 @@ test('a malformed Idempotency-Key is refused with the key code', async () => {
 test('the same key and input run the command once and replay the stored response', async () => {
   let calls = 0;
   const app = appWith({
-    generate: () => {
+    createWork: () => {
       calls++;
-      return Promise.resolve();
+      return Promise.resolve(createdWorkId);
     },
   });
   await withServer(app, async (base) => {
-    const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/generate`;
     const key = crypto.randomUUID();
-    const first = await generateRequest(base, path, { 'idempotency-key': key });
-    const second = await generateRequest(base, path, {
-      'idempotency-key': key,
-    });
-    expect(first.status).toBe(202);
-    expect(second.status).toBe(202);
+    const first = await createWorkRequest(base, workBody, key);
+    const second = await createWorkRequest(base, workBody, key);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
     expect(await second.json()).toEqual(await first.json());
     expect(second.headers.get('content-type')).toBe(
       first.headers.get('content-type'),
@@ -216,26 +261,22 @@ test('analysis passes the verified key to the work command without requiring the
   });
 });
 
-test('the same key with another work is a conflict and runs nothing new', async () => {
+test('the same key with a different work body is a conflict and runs nothing new', async () => {
   let calls = 0;
   const app = appWith({
-    generate: () => {
+    createWork: () => {
       calls++;
-      return Promise.resolve();
+      return Promise.resolve(createdWorkId);
     },
   });
   await withServer(app, async (base) => {
     const key = crypto.randomUUID();
-    const first = await generateRequest(
+    const first = await createWorkRequest(base, workBody, key);
+    expect(first.status).toBe(201);
+    const other = await createWorkRequest(
       base,
-      `/api/v1/workspaces/local/works/${crypto.randomUUID()}/generate`,
-      { 'idempotency-key': key },
-    );
-    expect(first.status).toBe(202);
-    const other = await generateRequest(
-      base,
-      `/api/v1/workspaces/local/works/${crypto.randomUUID()}/generate`,
-      { 'idempotency-key': key },
+      { ...workBody, title: 'Other work' },
+      key,
     );
     expect(other.status).toBe(409);
     expect(await other.json()).toMatchObject({
@@ -255,52 +296,45 @@ test('a request with the same key while the first runs is refused as in progress
     markStarted = resolve;
   });
   const app = appWith({
-    generate: async () => {
+    createWork: async () => {
       markStarted();
       await gate;
+      return createdWorkId;
     },
   });
   await withServer(app, async (base) => {
-    const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/generate`;
     const key = crypto.randomUUID();
-    const running = generateRequest(base, path, { 'idempotency-key': key });
+    const running = createWorkRequest(base, workBody, key);
     // Второй запрос приходит, когда первый уже захватил ключ и выполняет сценарий.
     await started;
-    const parallel = await generateRequest(base, path, {
-      'idempotency-key': key,
-    });
+    const parallel = await createWorkRequest(base, workBody, key);
     expect(parallel.status).toBe(409);
     expect(await parallel.json()).toMatchObject({
       error: { code: 'IDEMPOTENCY_IN_PROGRESS' },
     });
     release();
-    expect((await running).status).toBe(202);
+    expect((await running).status).toBe(201);
   });
 });
 
 test('a failed command releases the key so the same key runs again', async () => {
   let calls = 0;
   const app = appWith({
-    generate: () => {
+    createWork: () => {
       calls++;
-      if (calls === 1) throw new AppError('WORK_BUSY', 'conflict');
-      return Promise.resolve();
+      if (calls === 1) throw new AppError('NOT_READY', 'conflict');
+      return Promise.resolve(createdWorkId);
     },
   });
   await withServer(app, async (base) => {
-    const path = `/api/v1/workspaces/local/works/${crypto.randomUUID()}/generate`;
     const key = crypto.randomUUID();
-    const failed = await generateRequest(base, path, {
-      'idempotency-key': key,
-    });
+    const failed = await createWorkRequest(base, workBody, key);
     expect(failed.status).toBe(409);
     expect(await failed.json()).toMatchObject({
-      error: { code: 'WORK_BUSY' },
+      error: { code: 'NOT_READY' },
     });
-    const retried = await generateRequest(base, path, {
-      'idempotency-key': key,
-    });
-    expect(retried.status).toBe(202);
+    const retried = await createWorkRequest(base, workBody, key);
+    expect(retried.status).toBe(201);
   });
   expect(calls).toBe(2);
 });

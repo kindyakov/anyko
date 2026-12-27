@@ -6,6 +6,7 @@ import { createLogger } from '@anyko/logger';
 import { startJobWorker } from '@anyko/worker/queues';
 
 import type { SourceStorage } from '../../../packages/backend/src/modules/documents';
+import { fingerprintInput } from '../../../packages/backend/src/modules/idempotency';
 import { createBackend } from '../../../packages/backend/src/runtime';
 import { publishRegisteredPackages } from '../../../packages/backend/src/runtime/publish-packages';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
@@ -95,14 +96,19 @@ test('a stale preview must be refreshed before the first release fixes its filin
           expect(response.status).toBe(200);
           return workResponseSchema.parse(await response.json());
         };
-        const release = (revision: number, referenceDate: string) =>
-          app.handle(
+        const release = (
+          revision: number,
+          referenceDate: string,
+          key = crypto.randomUUID(),
+          handler = app,
+        ) =>
+          handler.handle(
             new Request(`${url}/generate`, {
               method: 'POST',
               headers: {
                 origin: api.workHttp.origin,
                 'content-type': 'application/json',
-                'idempotency-key': crypto.randomUUID(),
+                'idempotency-key': key,
               },
               body: JSON.stringify({ revision, referenceDate }),
             }),
@@ -127,13 +133,67 @@ test('a stale preview must be refreshed before the first release fixes its filin
           referenceDate: '2026-12-28',
           defaultDocumentDate: '28.12.2026',
         });
-        expect(
-          (await release(updated.work.revision, '2026-12-28')).status,
-        ).toBe(202);
+        const key = crypto.randomUUID();
+        const firstResponse = await release(
+          updated.work.revision,
+          '2026-12-28',
+          key,
+        );
+        expect(firstResponse.status).toBe(202);
+        await firstResponse.body?.cancel();
+
+        const legacyKey = crypto.randomUUID();
+        const legacyBody = {
+          revision: updated.work.revision,
+          referenceDate: '2026-12-28',
+        };
+        const legacyCommand =
+          'POST /workspaces/:workspaceId/works/:workId/generate';
+        await db.idempotencyKey.create({
+          data: {
+            workspaceId,
+            key: legacyKey,
+            command: legacyCommand,
+            fingerprint: await fingerprintInput({
+              params: { workspaceId, workId },
+              body: legacyBody,
+            }),
+            token: crypto.randomUUID(),
+            state: 'completed',
+            status: 202,
+            body: JSON.stringify({ status: 'queued' }),
+            expiresAt: new Date('2026-12-31T00:00:00Z'),
+            lockedUntil: new Date(),
+          },
+        });
 
         setSystemTime(new Date('2026-12-28T21:00:05Z'));
+        const legacyReplay = await release(
+          legacyBody.revision,
+          legacyBody.referenceDate,
+          legacyKey,
+        );
+        expect(legacyReplay.status).toBe(202);
+        expect(await legacyReplay.json()).toEqual({ status: 'queued' });
         const accepted = await read();
         expect(accepted.generations).toHaveLength(1);
+        const replay = await release(updated.work.revision, '2026-12-28', key);
+        expect(replay.status).toBe(202);
+        expect(await replay.json()).toEqual({
+          status: 'queued',
+          generationId: accepted.generations[0]?.id,
+        });
+        expect(
+          (await release(updated.work.revision, '2026-12-29', key)).status,
+        ).toBe(409);
+        const reader = fixtureWorkApp(api, logger, workspaceId, userId, [
+          'works.read',
+        ]);
+        expect(
+          (await release(updated.work.revision, '2026-12-28', key, reader))
+            .status,
+        ).toBe(403);
+        expect((await read()).generations).toHaveLength(1);
         expect(accepted.work.revision).toBe(updated.work.revision);
         expect(accepted.facts.values.documentDate).toBeNull();
         expect(accepted.fillingContext).toEqual({
