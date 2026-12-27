@@ -46,7 +46,7 @@ test('a clarification replaces the pending answer for its order without changing
         });
         expect((await clarify(orderA, clarification, key)).status).toBe(202);
         expect(
-          (await api.workHttp.views.get(scope, workId)).agentRuns?.map(
+          (await api.workHttp.views.get(scope, workId)).agentRuns.map(
             ({ id, status }) => ({ id, status }),
           ),
         ).toEqual([{ id: orderA, status: 'queued' }]);
@@ -80,7 +80,7 @@ test('a clarification replaces the pending answer for its order without changing
           error: { code: 'REVISION_CONFLICT' },
         });
         expect(
-          (await api.workHttp.views.get(scope, workId)).agentRuns?.map(
+          (await api.workHttp.views.get(scope, workId)).agentRuns.map(
             ({ id, status }) => ({ id, status }),
           ),
         ).toEqual([{ id: orderB, status: 'running' }]);
@@ -204,7 +204,7 @@ test('a saved address preserves 600 pages of coverage and gives the same order t
           values: { registrationAddress: revisedAddress },
         });
         expect(
-          (await views.get(scope, workId)).agentRuns?.map(({ id, status }) => ({
+          (await views.get(scope, workId)).agentRuns.map(({ id, status }) => ({
             id,
             status,
           })),
