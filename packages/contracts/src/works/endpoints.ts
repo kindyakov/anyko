@@ -488,7 +488,7 @@ export const generateWork = endpoint({
   method: 'POST',
   path: '/workspaces/:workspaceId/works/:workId/generate',
   params: workParams,
-  body: json(revisionSchema),
+  body: json(revisionSchema.extend({ referenceDate: z.iso.date().optional() })),
   response: json(queuedStatusSchema),
   status: 202,
   errors: [
@@ -496,6 +496,7 @@ export const generateWork = endpoint({
     'NOT_FOUND',
     'CLEANUP_PENDING',
     'REVISION_CONFLICT',
+    'FILLING_DATE_CHANGED',
     'WORK_BUSY',
     'NOT_READY',
     'INVALID_WORK_INPUT',

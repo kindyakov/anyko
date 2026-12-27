@@ -25,6 +25,9 @@ interface GenerationRecord {
   values: FieldValues;
   packageVersion: string;
   createdAt: Date;
+  referenceDate: string | null;
+  defaultDocumentDate: string | null;
+  needsReview: string[];
   files: GenerationFile[];
 }
 export interface GenerationStore {
@@ -42,6 +45,10 @@ export interface GenerationStore {
     id: string,
   ): Promise<GenerationRecord | null>;
   list(workspaceId: string, workId: string): Promise<GenerationView[]>;
+  readDefaultDocumentDate(
+    workspaceId: string,
+    workId: string,
+  ): Promise<string | null>;
   publish(input: {
     workspaceId: string;
     workId: string;
@@ -81,6 +88,9 @@ interface GenerationCommands {
       confirmed: boolean;
       values: FieldValues;
       packageVersion: string;
+      referenceDate: string | null;
+      defaultDocumentDate: string | null;
+      needsReview: string[];
       templates: GenerationTemplate[];
     },
   ): Promise<GenerationId>;
@@ -101,6 +111,7 @@ export interface GenerationPorts {
   readonly internal: Pick<
     GenerationStore,
     | 'get'
+    | 'readDefaultDocumentDate'
     | 'keys'
     | 'stage'
     | 'failFile'

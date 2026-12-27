@@ -428,6 +428,7 @@ export function createBackend(
       logger,
     });
     const workflows = {
+      clock: systemClock,
       resolvePackage: profiles.resolve,
       uow,
       works,
@@ -470,7 +471,7 @@ export function createBackend(
             logger,
           ),
         }),
-        generation: createWorkGeneration({ ...workflows, clock: systemClock }),
+        generation: createWorkGeneration(workflows),
         settings: { ...connections.queries, ...connections.commands },
         documents,
         access,

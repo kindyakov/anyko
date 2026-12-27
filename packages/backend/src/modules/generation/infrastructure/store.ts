@@ -44,6 +44,14 @@ export function createGenerationStore(
           }
         : null;
     },
+    async readDefaultDocumentDate(workspaceId, workId) {
+      const first = await db.workGeneration.findFirst({
+        where: { workspaceId, workId, defaultDocumentDate: { not: null } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { defaultDocumentDate: true },
+      });
+      return first?.defaultDocumentDate ?? null;
+    },
     async list(workspaceId, workId) {
       return (
         await db.workGeneration.findMany({

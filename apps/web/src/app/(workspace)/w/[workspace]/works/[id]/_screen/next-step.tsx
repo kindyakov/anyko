@@ -64,6 +64,7 @@ export function NextStep({
   onStep,
   onAnalyze,
   onGenerate,
+  requiresPreview,
 }: {
   stage: WorkStage;
   step: StepKey;
@@ -73,6 +74,7 @@ export function NextStep({
   onStep: (step: StepKey) => void;
   onAnalyze: () => void;
   onGenerate: () => void;
+  requiresPreview: boolean;
 }) {
   const go = (target: StepKey, label: ReactNode, primary = true) => (
     <Button
@@ -185,7 +187,9 @@ export function NextStep({
                   onClick={onGenerate}
                 >
                   <PackageCheck size={15} />
-                  Сформировать комплект
+                  {requiresPreview
+                    ? 'Предпросмотр комплекта'
+                    : 'Сформировать комплект'}
                 </Button>
               ),
             };

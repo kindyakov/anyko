@@ -30,6 +30,7 @@ export const WorkErrors = defineErrors({
   FORBIDDEN: 'forbidden',
   INVALID_WORK_INPUT: 'invalid',
   REVISION_CONFLICT: 'conflict',
+  FILLING_DATE_CHANGED: 'conflict',
   WORK_BUSY: 'conflict',
   LLM_NOT_CONFIGURED: 'precondition',
   NOT_READY: 'precondition',

@@ -154,9 +154,6 @@ export function WorkResults({
         <li
           className={`relative overflow-hidden rounded-3xl border p-6 ${confirmed ? 'glass border-emerald-400/25 bg-emerald-400/[0.04]' : 'glass border-white/[0.08]'}`}
         >
-          <span className="font-heading text-brand-hot text-xs font-bold">
-            01
-          </span>
           <div className="mt-2 flex items-start justify-between gap-3">
             <h2 className="font-heading text-xl font-bold">
               Подтвердите сведения
@@ -191,16 +188,15 @@ export function WorkResults({
           </div>
         </li>
         <li className="glass relative overflow-hidden rounded-3xl border border-white/[0.08] p-6">
-          <span className="font-heading text-brand-hot text-xs font-bold">
-            02
-          </span>
           <h2 className="font-heading mt-2 text-xl font-bold">
             Сформируйте комплект
           </h2>
           <p className="text-muted mt-2 text-sm leading-6">
-            {confirmed
-              ? 'Anyko заполнит шаблоны подтверждёнными сведениями и соберёт DOCX.'
-              : 'Можно сформировать черновик, чтобы посмотреть документы до подтверждения.'}
+            {view.fillingContext
+              ? 'Проверьте заявление, опись и список кредиторов перед выпуском DOCX.'
+              : confirmed
+                ? 'Anyko заполнит шаблоны подтверждёнными сведениями и соберёт DOCX.'
+                : 'Можно сформировать черновик, чтобы посмотреть документы до подтверждения.'}
           </p>
           <div className="mt-5">
             <Button
@@ -210,7 +206,11 @@ export function WorkResults({
               onClick={onGenerate}
             >
               <PackageCheck size={17} />
-              {confirmed ? 'Сформировать комплект' : 'Сформировать черновик'}
+              {view.fillingContext
+                ? 'Предпросмотр комплекта'
+                : confirmed
+                  ? 'Сформировать комплект'
+                  : 'Сформировать черновик'}
             </Button>
           </div>
         </li>
