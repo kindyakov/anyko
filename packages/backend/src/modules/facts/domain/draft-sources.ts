@@ -1,25 +1,27 @@
+import { obligationFields } from '@anyko/document-values/obligations';
+
 import type { WorkFacts } from '../schemas';
 
-export function draftUsesSource(facts: WorkFacts, documentId: string) {
+export function draftSourceFields(facts: WorkFacts, documentId: string) {
   const hasSource = ({ documentId: id }: { documentId: string }) =>
     id === documentId;
-  if (facts.candidates.some(({ evidence }) => evidence.some(hasSource)))
-    return true;
-  if (
-    facts.questions?.some(
-      ({ evidence, previousEvidence }) =>
-        evidence.some(hasSource) || previousEvidence.some(hasSource),
-    )
-  )
-    return true;
+  const fields = new Set(
+    facts.candidates
+      .filter(({ evidence }) => evidence.some(hasSource))
+      .map(({ field }) => field),
+  );
+  for (const { field, evidence, previousEvidence } of facts.questions ?? [])
+    if (evidence.some(hasSource) || previousEvidence.some(hasSource))
+      fields.add(field);
   const attachments = facts.values.submittedAttachments;
   if (
     Array.isArray(attachments) &&
     attachments.some((row) => row.documentId === documentId)
   )
-    return true;
-  return Object.values(facts.obligations ?? {}).some(
-    (collection) =>
+    fields.add('submittedAttachments');
+  for (const field of obligationFields) {
+    const collection = facts.obligations?.[field];
+    if (
       collection?.rows.some(
         ({ balanceEvidence }) => balanceEvidence?.documentId === documentId,
       ) ||
@@ -27,6 +29,13 @@ export function draftUsesSource(facts: WorkFacts, documentId: string) {
         ({ beforeEvidence, afterEvidence }) =>
           beforeEvidence?.documentId === documentId ||
           afterEvidence?.documentId === documentId,
-      ),
-  );
+      )
+    )
+      fields.add(field);
+  }
+  return fields;
+}
+
+export function draftUsesSource(facts: WorkFacts, documentId: string) {
+  return draftSourceFields(facts, documentId).size > 0;
 }

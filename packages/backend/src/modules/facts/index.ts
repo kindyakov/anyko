@@ -1,3 +1,4 @@
+export { draftSourceFields } from './domain/draft-sources';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
@@ -19,7 +20,11 @@ import type {
 } from './revisions';
 import type { WorkFacts } from './schemas';
 
-export { usesDraftHistory, type DraftRevisionOrigin } from './revisions';
+export {
+  keepsDraftHistory,
+  usesDraftHistory,
+  type DraftRevisionOrigin,
+} from './revisions';
 
 export {
   candidatesForContext,
@@ -155,6 +160,14 @@ export interface FactsPorts {
   };
   // Внутренний порт обслуживания для удаления производных данных.
   readonly internal: Pick<FactsStore, 'erase'> & {
+    detachDraftSource(
+      ref: DraftHistoryRef,
+      documentId: string,
+      packageEvidence: (version: string) => {
+        fields: readonly FieldDefinition[];
+        policy?: FactPolicy | undefined;
+      },
+    ): Promise<void>;
     purgeSourceHistory(
       workspaceId: string,
       workId: string,

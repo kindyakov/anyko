@@ -3,7 +3,7 @@ import type { WorksModule } from '../../modules/works';
 import type { DocumentId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 
-import { requireWorkDocument } from './require-work-document';
+import { readWorkDocument } from './require-work-document';
 
 // Результат распознавания документа работы доступен с правом works.read.
 export const getResult =
@@ -13,16 +13,15 @@ export const getResult =
     workId: WorkId,
     documentId: DocumentId,
     revision?: number,
-  ) => {
-    const ref = await requireWorkDocument(
+  ) =>
+    readWorkDocument(
       deps.works.queries,
       scope,
       workId,
       documentId,
       revision,
+      (ref) => deps.documents.internal.queries.result(ref),
     );
-    return deps.documents.internal.queries.result(ref);
-  };
 
 export const getFragment =
   (deps: { works: WorksModule; documents: DocumentsModule }) =>
@@ -30,16 +29,16 @@ export const getFragment =
     scope: WorkspaceScope,
     workId: WorkId,
     address: { documentId: DocumentId; revision: number; fragmentId: string },
-  ) => {
-    const ref = await requireWorkDocument(
+  ) =>
+    readWorkDocument(
       deps.works.queries,
       scope,
       workId,
       address.documentId,
       address.revision,
+      (ref) =>
+        deps.documents.internal.queries.fragment({
+          workspaceId: ref.workspaceId,
+          ...address,
+        }),
     );
-    return deps.documents.internal.queries.fragment({
-      workspaceId: ref.workspaceId,
-      ...address,
-    });
-  };

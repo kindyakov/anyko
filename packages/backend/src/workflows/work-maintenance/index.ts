@@ -1,3 +1,4 @@
+import { keepsDraftHistory } from '../../modules/facts';
 import type { Clock } from '../../platform/clock';
 import type { RecordDeletion } from '../../platform/deletion-record';
 import type { WorkDependencies } from '../work-dependencies';
@@ -21,7 +22,8 @@ export function createWorkCleanup(
   async function eraseDerived(
     { workspaceId, workId }: WorkRef,
     signal: AbortSignal,
-    deletingWork: boolean,
+    draftPackageVersion?: string,
+    deletingWork = false,
   ) {
     await deps.io.assertIdle(workspaceId, workId);
     await deps.chatProgress?.erase({ workspaceId, workId });
@@ -44,11 +46,35 @@ export function createWorkCleanup(
     signal.throwIfAborted();
     await deps.uow.run(async (tx) => {
       await deps.agents.in(tx).internal.erase(workspaceId, workId);
-      await deps.facts.in(tx).internal.erase(workspaceId, workId);
-      await deps.generation.in(tx).internal.erase(workspaceId, workId);
+      const works = deps.works.in(tx).internal;
+      const facts = deps.facts.in(tx).internal;
+      if (draftPackageVersion) {
+        for (const source of await works.documents(workspaceId, workId))
+          if (source.deleted)
+            await facts.detachDraftSource(
+              { workspaceId, workId, packageVersion: draftPackageVersion },
+              source.id,
+              (version) => {
+                const { description, factPolicy } =
+                  deps.resolvePackage(version);
+                return { fields: description.fields, policy: factPolicy };
+              },
+            );
+      } else {
+        await facts.erase(workspaceId, workId);
+      }
+      const generation = deps.generation.in(tx).internal;
+      if (!deletingWork) {
+        const date = await generation.readDefaultDocumentDate(
+          workspaceId,
+          workId,
+        );
+        if (date)
+          await works.preserveDefaultDocumentDate(workspaceId, workId, date);
+      }
+      await generation.erase(workspaceId, workId);
       await deps.processing.in(tx).internal.erase(workspaceId, workId);
       await deps.processing.in(tx).internal.eraseThreads(workspaceId, workId);
-      const works = deps.works.in(tx).internal;
       await works.detachDeleted(workspaceId, workId);
       if (deletingWork) {
         await works.prepareDeletion(workspaceId, workId, options.clock.now());
@@ -75,7 +101,12 @@ export function createWorkCleanup(
             if (!deletion || deletion.completedAt) return;
             await options.recordOffHost?.('work', workspaceId, workId);
             if (!deletion.preparedAt)
-              await eraseDerived({ workspaceId, workId }, signal, true);
+              await eraseDerived(
+                { workspaceId, workId },
+                signal,
+                undefined,
+                true,
+              );
             if (
               !(await options.sourcesDeleted(workspaceId, deletion.documentIds))
             )
@@ -107,9 +138,23 @@ export function createWorkCleanup(
           workLockKey(item.workspaceId, item.workId),
           async (signal) => {
             // Deletion may have started after the dirty list was read.
-            if (!(await deps.works.internal.get(item.workspaceId, item.workId)))
-              return;
-            await eraseDerived(item, signal, false);
+            const work = await deps.works.internal.get(
+              item.workspaceId,
+              item.workId,
+            );
+            if (!work) return;
+            const preservesDraft = await keepsDraftHistory(
+              deps.facts.revisions,
+              {
+                ...item,
+                packageVersion: work.packageVersion,
+              },
+            );
+            await eraseDerived(
+              item,
+              signal,
+              preservesDraft ? work.packageVersion : undefined,
+            );
           },
         );
       } catch {

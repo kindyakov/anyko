@@ -177,10 +177,9 @@ export const defaultBflPackage = describe(
 );
 
 const pilotBflPackage = describePilot(defaultBflPackage);
-export const bflPilotUpgrade = pilotUpgrade(
-  defaultBflPackage.package,
-  pilotBflPackage.package,
-);
+export const bflPilotUpgrade = (
+  equal: (left: unknown, right: unknown) => boolean,
+) => pilotUpgrade(defaultBflPackage.package, pilotBflPackage.package, equal);
 
 export const bflPackageDescriptions = [
   defaultBflPackage,

@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { workSourceLimit, type WorkView } from '@anyko/contracts/works';
 import {
   Button,
-  Confirm,
   FileIcon,
   HoverMist,
   RelativeTime,
@@ -22,6 +21,7 @@ import {
 } from '@/features/document-recognition';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
+import { ConfirmSourceRemoval } from './confirm-source-removal';
 import { DocumentPicker } from './document-picker';
 import { OcrRevisionAction } from './ocr-revision-action';
 import { UploadBatch, type UploadBatchActions } from './upload-batch';
@@ -64,7 +64,7 @@ export function WorkSources({
   onAnalyze: () => void;
   onAnalysisAccepted: () => void;
   batchBusy: boolean;
-  onDelete: (document: Document) => Promise<void>;
+  onDelete: (document: Document, revision: number) => Promise<void>;
   onOpen: (document: Document, page?: number) => void;
   onRetry: (documentId: string) => void;
   retryingId: string | undefined;
@@ -245,25 +245,24 @@ export function WorkSources({
           }}
         />
       )}
-      <Confirm
-        open={!!deleting}
-        title={`Убрать «${deleting?.filename ?? ''}» из работы?`}
-        confirmLabel="Убрать из работы"
-        pending={removing}
-        onConfirm={() => {
-          if (!deleting) return;
-          void onDelete(deleting).finally(() => {
+      {deleting && (
+        <ConfirmSourceRemoval
+          workspaceId={workspaceId}
+          workId={view.work.id}
+          documentId={deleting.id}
+          filename={deleting.filename}
+          revision={view.work.revision}
+          pending={removing}
+          onConfirm={(revision) => {
+            void onDelete(deleting, revision).finally(() => {
+              setDeleting(undefined);
+            });
+          }}
+          onCancel={() => {
             setDeleting(undefined);
-          });
-        }}
-        onCancel={() => {
-          setDeleting(undefined);
-        }}
-      >
-        Файл и распознавание сохранятся в каталоге и других работах. Если файл
-        уже был прочитан или участвовал в извлечении, сведения и сформированные
-        документы этой работы очистятся.
-      </Confirm>
+          }}
+        />
+      )}
     </div>
   );
 }
