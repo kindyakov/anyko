@@ -17,6 +17,22 @@ export const waitRemaining = 'Сверить основание по пятом�
 export const recoveryAnswer =
   'Проверены пять результатов. В черновике пять строк.';
 export const scanQuote = 'Договор № SYN-005';
+export const scanBalanceQuote =
+  'Задолженность на 01.12.2026 составляет 700 руб.';
+export const scanReading = scanQuote + '\n' + scanBalanceQuote;
+const identity = [
+  {
+    field: 'documentNumber',
+    value: '00 01 000002',
+    quote: 'Паспорт 00 01 000002',
+  },
+  {
+    field: 'registrationAddress',
+    value: 'г. Тестовый, ул. Синтетическая, д. 4',
+    quote: 'Зарегистрирован: г. Тестовый, ул. Синтетическая, д. 4',
+  },
+] as const;
+export const identityReading = identity.map(({ quote }) => quote).join('\n');
 export const scanFragment = 'scan.2';
 export const leadingScanQuestion = 'Подтверди, что номер договора SYN-005.';
 export const decisionIds = ['first', 'second', 'third', 'fourth', 'fifth'];
@@ -37,6 +53,11 @@ export function recoveryProvider() {
         leadingPrompt: boolean;
         multipleBatches: boolean;
         waitForLawyer: boolean;
+        scanText: string;
+        readBalance: boolean;
+        readIdentity: boolean;
+        visionUnavailable: boolean;
+        scanCost?: number | undefined;
         beforeDecision?:
           | ((signal: AbortSignal | null | undefined) => Promise<void>)
           | undefined;
@@ -53,8 +74,10 @@ export function recoveryProvider() {
       );
       if (model === 'fixture-vision') {
         visualRequests.push(messages);
+        if (decision.visionUnavailable)
+          return Response.json({}, { status: 400 });
         if (stream) {
-          const content = JSON.stringify({ description: scanQuote });
+          const content = JSON.stringify({ description: decision.scanText });
           const chunk = { id: 'controlled-draft-visual', model };
           return new Response(
             [
@@ -71,6 +94,7 @@ export function recoveryProvider() {
               {
                 ...chunk,
                 choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+                usage: { cost: decision.scanCost },
               },
             ]
               .map((part) => 'data: ' + JSON.stringify(part) + '\n\n')
@@ -87,7 +111,7 @@ export function recoveryProvider() {
               finish_reason: 'stop',
               message: {
                 role: 'assistant',
-                content: JSON.stringify({ description: scanQuote }),
+                content: JSON.stringify({ description: decision.scanText }),
               },
             },
           ],
@@ -106,7 +130,8 @@ export function recoveryProvider() {
         : hasFirstResults;
       const secondBatch = decision.multipleBatches && hasFirstResults;
       const batch = secondBatch ? followingDecisionIds : decisionIds;
-      const readOriginal = decision.readScan && calls.length === 1;
+      const readOriginal =
+        (decision.readScan || decision.readIdentity) && calls.length === 1;
       const data = (choice: Record<string, unknown>) =>
         'data: ' +
         JSON.stringify({
@@ -154,6 +179,24 @@ export function recoveryProvider() {
                           },
                         ],
                       },
+                      ...(decision.readBalance
+                        ? [
+                            { column: 'amount', value: '700' },
+                            { column: 'amountDate', value: '01.12.2026' },
+                          ].map(({ column, value }) => ({
+                            field: 'debts',
+                            rowId: 'new:' + id,
+                            column,
+                            value,
+                            evidence: [
+                              {
+                                documentId: decision?.documentId,
+                                fragmentId: scanFragment,
+                                quote: scanBalanceQuote,
+                              },
+                            ],
+                          }))
+                        : []),
                     ]
                   : []),
               ],
@@ -171,7 +214,15 @@ export function recoveryProvider() {
             arguments: JSON.stringify({
               documentId: decision.documentId,
               fragmentId: scanFragment,
-              ...(decision.leadingPrompt && { question: leadingScanQuestion }),
+              ...(decision.leadingPrompt
+                ? { question: leadingScanQuestion }
+                : {
+                    requisites: decision.readIdentity
+                      ? ['documentNumber', 'registrationAddress']
+                      : decision.readBalance
+                        ? ['contractNumber', 'amount', 'amountDate']
+                        : ['contractNumber'],
+                  }),
             }),
           },
         },
@@ -199,7 +250,35 @@ export function recoveryProvider() {
           ? { role: 'assistant', content: recoveryAnswer }
           : {
               role: 'assistant',
-              tool_calls: readOriginal ? requestedRead : remaining,
+              tool_calls: readOriginal
+                ? requestedRead
+                : decision.readIdentity
+                  ? [
+                      {
+                        index: 0,
+                        id: 'fifth',
+                        type: 'function',
+                        function: {
+                          name: operationTool,
+                          arguments: JSON.stringify({
+                            changes: identity.map(
+                              ({ field, value, quote }) => ({
+                                field,
+                                value,
+                                evidence: [
+                                  {
+                                    documentId: decision?.documentId,
+                                    fragmentId: scanFragment,
+                                    quote,
+                                  },
+                                ],
+                              }),
+                            ),
+                          }),
+                        },
+                      },
+                    ]
+                  : remaining,
             },
         finish_reason: null,
       });
@@ -230,6 +309,11 @@ export function recoveryProvider() {
         leadingPrompt?: boolean;
         multipleBatches?: boolean;
         waitForLawyer?: boolean;
+        scanText?: string;
+        readBalance?: boolean;
+        readIdentity?: boolean;
+        visionUnavailable?: boolean;
+        scanCost?: number;
         beforeDecision?: (
           signal: AbortSignal | null | undefined,
         ) => Promise<void>;
@@ -242,6 +326,17 @@ export function recoveryProvider() {
         leadingPrompt: options.leadingPrompt ?? false,
         multipleBatches: options.multipleBatches ?? false,
         waitForLawyer: options.waitForLawyer ?? false,
+        scanText:
+          options.scanText ??
+          (options.readIdentity
+            ? identityReading
+            : options.readBalance
+              ? scanReading
+              : scanQuote),
+        readBalance: options.readBalance ?? false,
+        readIdentity: options.readIdentity ?? false,
+        visionUnavailable: options.visionUnavailable ?? false,
+        scanCost: options.scanCost,
         beforeDecision: options.beforeDecision,
       };
       calls.splice(0);

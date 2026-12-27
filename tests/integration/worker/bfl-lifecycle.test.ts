@@ -137,7 +137,7 @@ test(
 test(
   'OCR may finish after stop without starting the accepted analysis',
   withDraftRecovery(async (fixture) => {
-    const work = await fixture.draft(false);
+    const work = await fixture.draft('contract', { prepareSource: false });
     fixture.provider.configure(work.sourceId);
     const runId = await fixture.api.workHttp.intake.analyzeWork(fixture.scope, {
       workId: work.workId,
@@ -207,7 +207,10 @@ test(
 test(
   'a stopped legacy order cannot continue on an upgraded package before its OCR is ready',
   withDraftRecovery(async (fixture) => {
-    const work = await fixture.draft(false, 'bfl-bankruptcy-v15');
+    const work = await fixture.draft('contract', {
+      prepareSource: false,
+      packageVersion: 'bfl-bankruptcy-v15',
+    });
     fixture.provider.configure(work.sourceId);
     const { intake, lifecycle, review } = fixture.api.workHttp;
     const runId = await intake.analyzeWork(fixture.scope, {
@@ -229,6 +232,7 @@ test(
       targetVersion,
       revision,
       comparison,
+      correlationId: crypto.randomUUID(),
     });
     const upgraded = await work.view();
     expect(upgraded.work.packageVersion).toBe(targetVersion);

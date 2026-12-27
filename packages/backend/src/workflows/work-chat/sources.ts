@@ -1,6 +1,7 @@
 import { LlmError } from '@anyko/llm';
 
 import type {
+  ChatOriginalRead,
   ChatSourceFragment,
   ChatSourceReader,
 } from '../../modules/agents';
@@ -58,7 +59,7 @@ function createChatSources(
     image: DocumentImage;
     question: string;
     signal: AbortSignal;
-  }) => Promise<string | null>,
+  }) => Promise<Exclude<ChatOriginalRead, { kind: 'native' }>>,
 ) {
   function sourceRef(documentId: string) {
     const source = sources.find(({ id }) => id === documentId);
@@ -121,6 +122,7 @@ function createChatSources(
       );
       if (!fragment) throw new Error('SOURCE_FRAGMENT_NOT_ALLOWED');
       if (
+        fragment.position.type !== 'raster' &&
         fragment.origin === 'native' &&
         (fragment.text || fragment.rows?.length)
       )
@@ -136,16 +138,13 @@ function createChatSources(
         ...sourceRef(documentId),
         index: visual.index,
       });
-      const description = await inspectImage({
+      return inspectImage({
         documentId,
         imagePath: visual.path,
         image,
         question,
         signal,
       });
-      return description === null
-        ? { kind: 'unavailable' }
-        : { kind: 'visual_description', description };
     },
   };
   return {
@@ -193,6 +192,7 @@ export function createWorkAgentSources(
     workId,
     documents,
     async (input) => {
+      const costs = new Map<number, number | null>();
       try {
         await assertCurrent();
         const {
@@ -203,6 +203,15 @@ export function createWorkAgentSources(
           signal: visualSignal,
         } = input;
         const callId = deps.newId();
+        const observe = history.observe({
+          interactionId: callId,
+          stage: 'vision',
+          documentId,
+          imagePath,
+          provider: config.connection.id,
+          model: config.visionModel,
+        });
+        let callIndex = 0;
         const visual = await callModel({
           logger: deps.logger,
           callId,
@@ -219,14 +228,21 @@ export function createWorkAgentSources(
                 stage: 'ocr',
                 documentId,
               },
-              observe: history.observe({
-                interactionId: callId,
-                stage: 'vision',
-                documentId,
-                imagePath,
-                provider: config.connection.id,
-                model: config.visionModel,
-              }),
+              observe: async (prompt) => {
+                const reservation = await observe(prompt);
+                const index = callIndex++;
+                costs.set(index, null);
+                return {
+                  finish(result, cost) {
+                    costs.set(index, cost ?? null);
+                    return reservation.finish(result);
+                  },
+                  release() {
+                    costs.delete(index);
+                    return reservation.release();
+                  },
+                };
+              },
               assertCurrent,
               connection: config.connection,
               modelId: config.visionModel,
@@ -240,12 +256,16 @@ export function createWorkAgentSources(
             }),
         });
         await assertCurrent();
-        return visual.description;
+        return {
+          kind: 'visual_description',
+          description: visual.description,
+          costs: [...costs.values()],
+        };
       } catch (error) {
         input.signal.throwIfAborted();
         await assertCurrent();
         if (!(error instanceof LlmError)) throw error;
-        return null;
+        return { kind: 'unavailable', costs: [...costs.values()] };
       }
     },
   );

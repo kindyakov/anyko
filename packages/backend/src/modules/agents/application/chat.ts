@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { AgentDraftTarget } from '../../../profiles/agent-draft-target';
 import { fieldKeySchema, fieldValueSchema } from '../../../profiles/fields';
+import type { ScanRequisite } from '../../../profiles/scan-reading';
 
 import type { ChatProgress } from './chat-progress';
 
@@ -71,6 +72,15 @@ export interface ChatSourceFragment {
   continuationOf?: string;
   reason?: string;
 }
+export type ChatOriginalRead =
+  | { kind: 'native'; fragment: ChatSourceFragment }
+  | {
+      kind: 'visual_description';
+      description: string;
+      costs?: (number | null)[];
+    }
+  | { kind: 'unavailable'; costs?: (number | null)[] };
+
 interface ChatSourceCatalog {
   revision: number;
   fragments: ChatSourceFragment[];
@@ -82,6 +92,7 @@ export interface ChatSourceReader {
   repeatOriginal?: (
     documentId: string,
     fragmentId: string,
+    requisites: readonly ScanRequisite[],
     signal: AbortSignal,
   ) => ReturnType<ChatSourceReader['original']>;
   original(
@@ -89,11 +100,7 @@ export interface ChatSourceReader {
     fragmentId: string,
     question: string,
     signal: AbortSignal,
-  ): Promise<
-    | { kind: 'native'; fragment: ChatSourceFragment }
-    | { kind: 'visual_description'; description: string }
-    | { kind: 'unavailable' }
-  >;
+  ): Promise<ChatOriginalRead>;
 }
 
 type ChatRef = { workspaceId: string; workId: string; runId: string };

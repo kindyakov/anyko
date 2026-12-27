@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { scanCheckSchema } from './scan-check';
+
 export const obligationId = z
   .string()
   .regex(
@@ -33,7 +35,15 @@ const rowDecision = z.strictObject({
   cellEvidence: z
     .record(
       z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/u),
-      z.array(balanceEvidence).min(1).max(12),
+      z
+        .array(
+          balanceEvidence.extend({
+            quote: z.string().max(4000).optional(),
+            scanCheck: scanCheckSchema.optional(),
+          }),
+        )
+        .min(1)
+        .max(12),
     )
     .optional(),
 });

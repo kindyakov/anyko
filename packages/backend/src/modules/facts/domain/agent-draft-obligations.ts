@@ -76,7 +76,7 @@ export function draftAgentObligations(
         row.balanceEvidence = null;
       }
       const exact = evidence.flatMap(
-        ({ documentId, fragment, quote, independent }) =>
+        ({ documentId, fragment, quote, independent, scanCheck }) =>
           fragment
             ? [
                 {
@@ -84,6 +84,7 @@ export function draftAgentObligations(
                   revision: fragment.revision,
                   fragmentId: fragment.id,
                   quote,
+                  ...(scanCheck && { scanCheck }),
                   ...(independent && { independent }),
                 },
               ]

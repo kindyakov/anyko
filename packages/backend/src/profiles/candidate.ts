@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { fieldKeySchema, fieldValueSchema } from './fields';
+import { scanCheckSchema } from './scan-check';
 
 export const factEvidenceQuoteMaxLength = 2000;
 
@@ -19,6 +20,7 @@ const candidateBaseSchema = z
             documentId: z.uuid(),
             imagePath: z.string().max(240).nullable(),
             quote: z.string().max(factEvidenceQuoteMaxLength),
+            scanCheck: scanCheckSchema.optional(),
             page: z.number().int().min(1).optional(),
             fragment: z
               .strictObject({

@@ -98,12 +98,15 @@ export function filterObligationEvidence(
             Object.entries(cellEvidence ?? {}).flatMap(([column, sources]) => {
               const allowed = sources
                 .filter(({ documentId }) => allows(documentId))
-                .map(({ documentId, revision, fragmentId, quote }) => ({
-                  documentId,
-                  revision,
-                  fragmentId,
-                  ...(includeQuotes && quote && { quote }),
-                }));
+                .map(
+                  ({ documentId, revision, fragmentId, quote, scanCheck }) => ({
+                    documentId,
+                    revision,
+                    fragmentId,
+                    ...((includeQuotes || scanCheck) && quote && { quote }),
+                    ...(scanCheck && { scanCheck }),
+                  }),
+                );
               return allowed.length ? [[column, allowed]] : [];
             }),
           );
