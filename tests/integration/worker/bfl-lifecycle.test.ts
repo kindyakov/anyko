@@ -236,12 +236,18 @@ test(
     });
     const upgraded = await work.view();
     expect(upgraded.work.packageVersion).toBe(targetVersion);
-    await expect(
-      lifecycle.resume(fixture.scope, {
-        ...target,
+    const refused = await work.sendLifecycle(
+      runId,
+      'resume',
+      crypto.randomUUID(),
+      {
         revision: upgraded.work.revision,
-      }),
-    ).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+      },
+    );
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({
+      error: { code: 'REVISION_CONFLICT' },
+    });
     await fixture.dispatch();
     await fixture.cleanup();
     await fixture.dispatch();
