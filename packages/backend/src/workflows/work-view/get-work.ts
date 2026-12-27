@@ -23,7 +23,10 @@ import {
   packageUpgradeTargets,
   type ResolveWorkPackage,
 } from '../work-package';
-import { getSourceChanges } from '../work-source-changes';
+import {
+  getSourceChanges,
+  summarizeSourceChanges,
+} from '../work-source-changes';
 
 import { workAvailability } from './work-availability';
 
@@ -122,22 +125,6 @@ export const getWork =
             sourceRows,
           )
         : undefined;
-      const fullyDelivered = new Set(
-        sourceCoverage
-          ?.filter(
-            ({ incompleteCatalog, pages }) =>
-              !incompleteCatalog &&
-              pages.length > 0 &&
-              pages.every(
-                ({ status }) =>
-                  status === 'delivered' || status === 'processed',
-              ),
-          )
-          .map(({ documentId }) => documentId),
-      );
-      const processed =
-        changes?.unchanged.filter((id) => fullyDelivered.has(id)).length ?? 0;
-      const incomplete = (changes?.unchanged.length ?? 0) - processed;
       const availability = await workAvailability(deps, scope, workId, sources);
       return {
         work,
@@ -151,12 +138,7 @@ export const getWork =
         documents,
         ...(sourceCoverage && { sourceCoverage }),
         ...(changes && {
-          sourceChanges: {
-            processed,
-            ...(incomplete > 0 && { incomplete }),
-            added: changes.added,
-            recognitionUpdated: changes.recognitionUpdated,
-          },
+          sourceChanges: summarizeSourceChanges(changes, sourceCoverage ?? []),
         }),
         facts: {
           ...factValues,

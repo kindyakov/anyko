@@ -290,6 +290,7 @@ export const workResponseSchema = z.object({
   sourceChanges: z
     .object({
       processed: z.number().int().nonnegative(),
+      delivered: z.number().int().positive().optional(),
       incomplete: z.number().int().positive().optional(),
       added: z.array(z.uuid()),
       recognitionUpdated: z.array(

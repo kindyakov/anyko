@@ -1,6 +1,8 @@
 import type { ProcessingModule } from '../modules/processing';
 import type { WorkSourceRow } from '../modules/works';
 
+import type { projectSourceCoverage } from './work-agent-draft/source-coverage';
+
 export async function getSourceChanges(
   processing: ProcessingModule,
   workspaceId: string,
@@ -28,4 +30,40 @@ export async function getSourceChanges(
     else unchanged.push(id);
   }
   return { unchanged, added, recognitionUpdated };
+}
+
+export function summarizeSourceChanges(
+  changes: NonNullable<Awaited<ReturnType<typeof getSourceChanges>>>,
+  coverage: ReturnType<typeof projectSourceCoverage>,
+) {
+  const sources = new Map(
+    coverage.map((source) => [source.documentId, source]),
+  );
+  let processed = 0;
+  let delivered = 0;
+  let incomplete = 0;
+  for (const id of changes.unchanged) {
+    const source = sources.get(id);
+    if (
+      !source ||
+      source.incompleteCatalog ||
+      !source.pages.length ||
+      source.pages.some(
+        ({ status }) => status !== 'processed' && status !== 'delivered',
+      )
+    ) {
+      incomplete++;
+    } else if (source.pages.every(({ status }) => status === 'processed')) {
+      processed++;
+    } else {
+      delivered++;
+    }
+  }
+  return {
+    processed,
+    ...(delivered > 0 && { delivered }),
+    ...(incomplete > 0 && { incomplete }),
+    added: changes.added,
+    recognitionUpdated: changes.recognitionUpdated,
+  };
 }

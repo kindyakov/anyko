@@ -122,7 +122,8 @@ test(
     expect(message).toContain(work.sourceId);
     expect(message).not.toContain(extra.id);
     expect((await work.view()).sourceChanges).toEqual({
-      processed: 2,
+      processed: 0,
+      delivered: 2,
       added: [extra.id],
       recognitionUpdated: [],
     });
