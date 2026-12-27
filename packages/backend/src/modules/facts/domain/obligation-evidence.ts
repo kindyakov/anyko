@@ -1,5 +1,8 @@
+import { moneyAmountsInText } from '@anyko/document-values/money';
 import { obligationFields } from '@anyko/document-values/obligations';
 
+import type { FieldColumn } from '../../../profiles/fields';
+import { literalEvidence, typedEvidence } from '../../../profiles/value-types';
 import {
   balanceEvidenceKey,
   type ObligationCellSources,
@@ -86,4 +89,77 @@ export function obligationFieldEvidence(facts: WorkFacts, field: string) {
     }
   }
   return [...sources.values()];
+}
+
+function supportsRetainedCell(
+  column: FieldColumn,
+  value: string,
+  quote: string,
+) {
+  if (column.valueType === 'money')
+    return moneyAmountsInText(quote, { allowBare: false }).includes(value);
+  const check =
+    typedEvidence({ ...column, evidence: undefined }) ?? literalEvidence;
+  return check(value, quote);
+}
+
+export function remainingObligationCellEvidence(
+  collection: Collection,
+  value: WorkFacts['values'][string] | undefined,
+  documentId: string,
+  columns: readonly FieldColumn[],
+) {
+  const definitions = new Map(columns.map((column) => [column.key, column]));
+  const affected = new Set<string>();
+  const cells = Array.isArray(value) ? [...value] : undefined;
+  const rows = collection.rows.map(
+    ({ cellEvidence: previous, ...row }, index) => {
+      if (!previous) return row;
+      const entries = Object.entries(previous);
+      if (
+        !entries.some(([, evidence]) =>
+          evidence.some((proof) => proof.documentId === documentId),
+        )
+      )
+        return { ...row, cellEvidence: previous };
+      const next = { ...cells?.[index] };
+      const manual = new Set(row.manual);
+      const cellEvidence = Object.fromEntries(
+        entries.flatMap(([column, sources]) => {
+          const remaining = sources.filter(
+            (source) => source.documentId !== documentId,
+          );
+          if (remaining.length === sources.length) return [[column, remaining]];
+          const definition = definitions.get(column);
+          const cell = next[column];
+          if (
+            definition &&
+            cell &&
+            remaining.some(
+              ({ quote }) =>
+                quote && supportsRetainedCell(definition, cell, quote),
+            )
+          )
+            return [[column, remaining]];
+          next[column] = null;
+          manual.delete(column);
+          affected.add(row.id);
+          return [];
+        }),
+      );
+      if (cells) cells[index] = next;
+      return {
+        ...row,
+        manual: [...manual],
+        ...(Object.keys(cellEvidence).length && { cellEvidence }),
+      };
+    },
+  );
+  return {
+    value: cells ?? value,
+    collection: {
+      rows,
+      history: collection.history.filter(({ id }) => !affected.has(id)),
+    },
+  };
 }

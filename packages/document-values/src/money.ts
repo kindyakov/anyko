@@ -219,7 +219,10 @@ function denominatedEnd(text: string, start: number): number {
   return Math.max(annotationEnd, minorEnd);
 }
 
-export function moneyAmountsInText(text: string): string[] {
+export function moneyAmountsInText(
+  text: string,
+  { allowBare = true } = {},
+): string[] {
   const normalized = normalize(text.replace(/[\r\n]+/gu, ' | '));
   const explicit: string[] = [];
   const remainder: string[] = [];
@@ -234,6 +237,7 @@ export function moneyAmountsInText(text: string): string[] {
     );
     if (canonical !== undefined) explicit.push(canonical);
   }
+  if (!allowBare) return explicit;
   remainder.push(normalized.slice(cursor));
   return [
     ...explicit,

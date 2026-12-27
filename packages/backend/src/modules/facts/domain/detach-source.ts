@@ -9,11 +9,11 @@ import type {
 import type { ObligationField } from '../obligation-schema';
 import type { WorkFacts } from '../schemas';
 
-import { remainingObligationCellEvidence } from './agent-draft-obligations';
 import {
   balanceColumns,
   changeUsesSource,
   obligationCollectionUsesSource,
+  remainingObligationCellEvidence,
 } from './obligation-evidence';
 import { sameFactValue, supportedFactParts } from './values';
 
@@ -213,6 +213,7 @@ export function detachDraftSource(
       collection,
       values[field],
       documentId,
+      definitions.get(field)?.columns ?? [],
     );
     const { value, collection: remaining } = remainingBalances(
       exact.collection,

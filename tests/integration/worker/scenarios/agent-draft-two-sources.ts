@@ -11,6 +11,11 @@ export const creditorFragmentId = 'creditor.5';
 const creditorName = 'Синтетический кредитор';
 export const creditorQuote = 'Кредитор по договору B: ' + creditorName;
 
+export const amountFragmentId = 'amount.6';
+export const amountQuote = 'Задолженность: 11 500 рублей.';
+export const numberFragmentId = 'contract.7';
+export const numberQuote = 'Номер договора 11500.';
+
 export async function verifySequentialDraftDetachment({
   api,
   scope,
@@ -54,11 +59,21 @@ export async function verifySequentialDraftDetachment({
     amount: '700.00',
     amountDate: '01.12.2026',
   };
+  const otherDebts = [
+    {
+      id: crypto.randomUUID(),
+      cells: { name: 'Банк', contractNumber: '11500', amount: null },
+    },
+    {
+      id: crypto.randomUUID(),
+      cells: { name: 'Банк', contractNumber: 'C-103', amount: null },
+    },
+  ];
   await review.editValues(scope, {
     workId,
     revision: ready.work.revision,
     values: {},
-    obligations: { debts: [{ id, cells }] },
+    obligations: { debts: [{ id, cells }, ...otherDebts] },
   });
   const draft = await read();
   configure(
@@ -98,7 +113,10 @@ export async function verifySequentialDraftDetachment({
   });
   expect((await finished(turn.runId)).status).toBe('succeeded');
   const named = await read();
-  expect(named.facts.values.debts).toEqual([{ ...cells, name: creditorName }]);
+  expect(named.facts.values.debts).toEqual([
+    { ...cells, name: creditorName },
+    ...otherDebts.map(({ cells }) => cells),
+  ]);
   await review.editValues(scope, {
     workId,
     revision: named.work.revision,
@@ -114,10 +132,47 @@ export async function verifySequentialDraftDetachment({
             fragmentId: balanceFragmentId,
           },
         },
+        ...otherDebts,
       ],
     },
   });
+  const primary = {
+    documentId: balanceSource,
+    fragmentId: amountFragmentId,
+    quote: amountQuote,
+  };
+  configure(
+    otherDebts.map(({ id }, index) => ({
+      changes: [
+        {
+          field: 'debts',
+          rowId: id,
+          column: 'amount',
+          value: '11500.00',
+          evidence: [
+            primary,
+            {
+              documentId: creditorSource,
+              ...(index === 0
+                ? { fragmentId: numberFragmentId, quote: numberQuote }
+                : { fragmentId: amountFragmentId, quote: amountQuote }),
+            },
+          ],
+        },
+      ],
+    })),
+    ['applied', 'applied'],
+  );
+  const runId = await intake.analyzeWork(scope, {
+    workId,
+    correlationId: crypto.randomUUID(),
+  });
+  expect((await finished(runId)).status).toBe('succeeded');
   const both = await read();
+  expect(both.facts.values.debts).toEqual([
+    { ...cells, name: creditorName },
+    ...otherDebts.map(({ cells }) => ({ ...cells, amount: '11500.00' })),
+  ]);
   await intake.removeDocument(scope, {
     workId,
     documentId: balanceSource,
@@ -126,6 +181,8 @@ export async function verifySequentialDraftDetachment({
   const one = await until(({ cleanupPending }) => !cleanupPending);
   expect(one.facts.values.debts).toEqual([
     { ...cells, name: creditorName, amount: null, amountDate: null },
+    { name: 'Банк', contractNumber: '11500', amount: null },
+    { name: 'Банк', contractNumber: 'C-103', amount: '11500.00' },
   ]);
 
   await intake.removeDocument(scope, {
@@ -136,6 +193,8 @@ export async function verifySequentialDraftDetachment({
   const detached = await until(({ cleanupPending }) => !cleanupPending);
   const expected = [
     { contractNumber: 'B', name: null, amount: null, amountDate: null },
+    { name: 'Банк', contractNumber: '11500', amount: null },
+    { name: 'Банк', contractNumber: 'C-103', amount: null },
   ];
   expect(detached.facts.values.debts).toEqual(expected);
   await review.restoreRevision(scope, {

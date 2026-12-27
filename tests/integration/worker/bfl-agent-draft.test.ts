@@ -19,8 +19,12 @@ import {
 } from './scenarios/agent-draft-address';
 import { verifyManualScalarDetachment } from './scenarios/agent-draft-manual-scalar';
 import {
+  amountFragmentId,
+  amountQuote,
   creditorFragmentId,
   creditorQuote,
+  numberFragmentId,
+  numberQuote,
   verifySequentialDraftDetachment,
 } from './scenarios/agent-draft-two-sources';
 import { integrationConfig } from './support/composition';
@@ -78,6 +82,8 @@ test.each([
           fragment('scan.3', passportQuote, 'ocr', 3),
           fragment(balanceFragmentId, balanceQuote, 'native', 4),
           fragment(creditorFragmentId, creditorQuote, 'native', 5),
+          fragment(amountFragmentId, amountQuote, 'native', 6),
+          fragment(numberFragmentId, numberQuote, 'native', 7),
         ];
         let proposed = [
           { changes: [{ field: 'firstName', value: 'Семён' }] },

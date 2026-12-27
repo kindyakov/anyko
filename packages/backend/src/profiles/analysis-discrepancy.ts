@@ -6,7 +6,7 @@ import {
   fieldKeySchema,
   packageValuesSchema,
 } from './fields';
-import { canonicalScalar, typedEvidence } from './value-types';
+import { canonicalScalar, literalEvidence, typedEvidence } from './value-types';
 
 export const proposalRejectionSchema = z.enum([
   'multiple_fields',
@@ -39,15 +39,8 @@ export function validateDiscrepancyProposal(
     canonicalScalar(field, proposed) === undefined
   )
     return { proposalRejection: 'invalid_value' };
-  const check = typedEvidence(field);
-  const words = proposed.trim().split(/\s+/u).map(RegExp.escape).join('\\s+');
-  const wholeValue = new RegExp(
-    '(?<![\\p{L}\\p{M}\\p{N}‐‑-])' + words + '(?![\\p{L}\\p{M}\\p{N}‐‑-])',
-    'u',
-  );
-  const supported = evidence.some(({ quote }) =>
-    check ? check(proposed, quote) : wholeValue.test(quote),
-  );
+  const check = typedEvidence(field) ?? literalEvidence;
+  const supported = evidence.some(({ quote }) => check(proposed, quote));
   return supported ? { proposed } : { proposalRejection: 'not_in_evidence' };
 }
 
