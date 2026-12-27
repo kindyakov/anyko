@@ -430,6 +430,7 @@ export function registerSourceDetachmentScenarios(
       await fixture.withGeneratedFilePaused('write', async (writePause) => {
         await start();
         await writePause.entered();
+        const beforeRemoval = await read();
         await intake.removeDocument(scope, {
           workId,
           documentId,
@@ -446,6 +447,15 @@ export function registerSourceDetachmentScenarios(
           ({ cleanupPending }) => !cleanupPending,
         );
         expect(cleaned.generations).toEqual([]);
+        const events = await fixture.workHttp.works.queries.events(
+          scope,
+          workId,
+          beforeRemoval.cursor,
+        );
+        expect(events.map(({ kind }) => kind)).toContain('sources.erased');
+        expect(events.map(({ kind }) => kind)).not.toContain(
+          'generation.file.ready',
+        );
         expect(cleaned.facts.values.sroContacts).toBe('+7 495 000-01-02');
         expect((await download()).status).toBe(404);
         await fixture.rejects(

@@ -15,7 +15,7 @@ import { memberScope } from '../../../../packages/backend/tests/support/scope';
 
 type WorkHttp = Pick<
   ApiBackend['workHttp'],
-  'review' | 'views' | 'generation' | 'deletion' | 'origin' | 'intake'
+  'review' | 'views' | 'generation' | 'deletion' | 'origin' | 'intake' | 'works'
 >;
 type WorkRef = { workId: WorkId; workspaceId: string };
 type WorkView = Awaited<ReturnType<WorkHttp['views']['get']>>;
