@@ -109,10 +109,13 @@ export function detachDraftSource(
     entry.documentId === documentId;
   const definitions = new Map(fields.map((field) => [field.key, field]));
   const affected = new Set<string>();
+  const withdrawnCandidates: WorkFacts['candidates'] = [];
+  const dependentDecisions = new Set<string>();
   const candidates = current.candidates.flatMap((candidate) => {
     const evidence = candidate.evidence.filter((entry) => !removed(entry));
     if (evidence.length === candidate.evidence.length) return [candidate];
     affected.add(candidate.field);
+    withdrawnCandidates.push(candidate);
     if (!evidence.length || candidate.origin === 'inference') return [];
     const definition = definitions.get(candidate.field);
     if (!definition) return [];
@@ -131,8 +134,19 @@ export function detachDraftSource(
         collection &&
         obligationCollectionUsesSource(collection, documentId));
     const hasEvidence = question.evidence.some(removed);
-    if (!collection && (hasPrevious || (hasEvidence && question.resolved)))
-      affected.add(question.field);
+    if (!collection) {
+      if (hasPrevious || (hasEvidence && question.resolved))
+        affected.add(question.field);
+      if (
+        (hasPrevious &&
+          sameFactValue(
+            current.values[question.field] ?? null,
+            question.previous,
+          )) ||
+        (hasEvidence && question.resolved)
+      )
+        dependentDecisions.add(question.field);
+    }
     // Даже при доступном предложении пояснение может пересказывать прежнее основание.
     return !hasPrevious && !hasEvidence;
   });
@@ -152,6 +166,20 @@ export function detachDraftSource(
     const saved = values[field];
     if (saved == null || field === 'submittedAttachments') continue;
     const definition = definitions.get(field);
+    if (
+      typeof saved === 'string' &&
+      definition &&
+      current.manual.includes(field) &&
+      !dependentDecisions.has(field) &&
+      !supportedFactParts(
+        policy,
+        definition,
+        saved,
+        withdrawnCandidates,
+        true,
+      ).has('value')
+    )
+      continue;
     const supported = definition
       ? supportedFactParts(policy, definition, saved, supportedCandidates, true)
       : new Set<string>();

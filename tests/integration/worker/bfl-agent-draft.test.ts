@@ -17,6 +17,7 @@ import {
   balanceQuote,
   verifyAddressedDraftDetachment,
 } from './scenarios/agent-draft-address';
+import { verifyManualScalarDetachment } from './scenarios/agent-draft-manual-scalar';
 import {
   creditorFragmentId,
   creditorQuote,
@@ -418,6 +419,13 @@ test.each([
                   fragment: { id: 'first.1' },
                 },
               ],
+            });
+            if (!sourceId) throw new Error('DRAFT_SOURCE_MISSING');
+            await verifyManualScalarDetachment({
+              api,
+              scope,
+              workId,
+              sourceId,
             });
           }
         } finally {
