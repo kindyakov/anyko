@@ -84,7 +84,8 @@ test.each([
     const pool = createDatabasePool(databaseUrl);
     const db = createDatabase(pool);
     const workspaceId = crypto.randomUUID();
-    const scope = memberScope(workspaceId, 'fixture');
+    const userId = pilotIndicator ? crypto.randomUUID() : 'fixture';
+    const scope = memberScope(workspaceId, userId);
     const quote = 'Должник: Примеров Матвей Лабораториевич.';
     const otherQuote = 'Податель заявления: Примеров Матвей Лабораторович.';
     const missingQuote = 'Должник, Примеров Матвей Лабораториевич.';
@@ -113,7 +114,6 @@ test.each([
     let observedQuoteRejection = false;
     let proposedCourt = false;
     let proposedDistrict = false;
-    let pilotReports = 0;
     const pilotFeedback: string[] = [];
     let triedDistrictRewrite = false;
     let recordedReasons = false;
@@ -175,6 +175,124 @@ test.each([
           providerCalls++;
           const body = requestSchema.parse(await request.json());
           expect(body.max_tokens).toBe(advertisedLimit ?? 64000);
+          if (pilotIndicator) {
+            if (!documentId) throw new Error('EXPECTED_PILOT_SOURCE');
+            const parsedReplies = body.messages
+              .filter(({ role }) => role === 'tool')
+              .map(({ content }) => JSON.stringify(content));
+            const evidence = (text: string) => ({
+              documentId,
+              fragmentId: 'pdf.2.snils',
+              quote: text,
+            });
+            const asked = (
+              field: string,
+              question: string,
+              proposed: string,
+              quotes: string[],
+              relatedFields?: string[],
+            ) => ({
+              field,
+              question,
+              proposed,
+              evidence: quotes.map(evidence),
+              ...(relatedFields && { relatedFields }),
+            });
+            const reports = [
+              asked(
+                'middleName',
+                'Есть конкретный вариант из другой цитаты.',
+                'Лабораторович',
+                [quote, otherQuote],
+              ),
+              asked(
+                'middleName',
+                'Модель указала вариант без основания.',
+                'Выдуманович',
+                [quote, otherQuote],
+              ),
+              asked(
+                'middleName',
+                'Вопрос затрагивает два поля.',
+                'Лабораторович',
+                [quote, otherQuote],
+                ['lastName'],
+              ),
+              asked(
+                'lastName',
+                'Вариант совпадает только с частью фамилии.',
+                'Петров',
+                [surname, anotherSurname],
+              ),
+              asked(
+                'cashOnHand',
+                'Вариант содержит только единицу денег.',
+                'руб.',
+                [cash, anotherCash],
+              ),
+              asked('cashOnHand', 'Цифры взяты из середины суммы.', '000', [
+                cash,
+                anotherCash,
+              ]),
+              asked(
+                'cashOnHand',
+                'Целая сумма из второй цитаты.',
+                '15 000 руб.',
+                [cash, anotherCash],
+              ),
+            ];
+            const calls =
+              parsedReplies.length === 0
+                ? [
+                    call('readFragment', {
+                      documentId,
+                      fragmentId: 'pdf.2.snils',
+                      offset: 0,
+                    }),
+                  ]
+                : parsedReplies.length === 1
+                  ? reports.map((change, index) =>
+                      call('applyDraftOperations', {
+                        changes: [change],
+                        ...(index === 0 && {
+                          materialFindings: [
+                            {
+                              requirementKey: 'snils',
+                              documentId,
+                              fragmentId: 'pdf.2.snils',
+                            },
+                            {
+                              requirementKey: 'passport',
+                              documentId,
+                              fragmentId: 'pdf.30.passport',
+                            },
+                          ],
+                        }),
+                      }),
+                    )
+                  : [];
+            if (parsedReplies.length > 1) {
+              pilotFeedback.push(...parsedReplies.slice(1));
+              observedQuoteRejection = pilotFeedback.some((entry) =>
+                entry.includes('not_in_evidence'),
+              );
+            }
+            return completionStream({
+              id: crypto.randomUUID(),
+              created: 1,
+              model: 'fixture',
+              choices: [
+                {
+                  index: 0,
+                  message: calls.length
+                    ? { role: 'assistant', tool_calls: calls }
+                    : { role: 'assistant', content: 'Проверка завершена.' },
+                  finish_reason: calls.length ? 'tool_calls' : 'stop',
+                },
+              ],
+              usage: { prompt_tokens: 10, completion_tokens: 5 },
+            });
+          }
           const userMessages = body.messages.filter(
             ({ role }) => role === 'user',
           );
@@ -313,28 +431,6 @@ test.each([
           ) {
             observedSource = true;
             toolCall = call('proposeFacts', {
-              ...(pilotIndicator && {
-                materialFindings: [
-                  {
-                    requirementKey: 'snils',
-                    documentId: source,
-                    fragmentId: 'pdf.2.snils',
-                  },
-                  { requirementKey: 'snils', documentId: source, page: 30 },
-                  {
-                    requirementKey: 'passport',
-                    documentId: source,
-                    fragmentId: 'pdf.30.passport',
-                  },
-                  { requirementKey: 'passport', documentId: source, page: -1 },
-                  {
-                    requirementKey: 'passport',
-                    documentId: source,
-                    fragmentId: 'pdf.2.snils',
-                    page: 30,
-                  },
-                ],
-              }),
               candidates: [
                 {
                   field: 'lastName',
@@ -376,73 +472,6 @@ test.each([
             }
             if (exhaustedStep === 'identity')
               toolCall = call('readField', { field: 'middleName', offset: 0 });
-          } else if (pilotIndicator) {
-            if (key === 'consistency') {
-              const evidenceForReport = [
-                ...evidence(quote),
-                ...evidence(otherQuote),
-              ];
-              if (pilotReports > 0) pilotFeedback.push(resultText);
-              const reports = [
-                {
-                  fields: ['middleName'],
-                  explanation: 'Есть конкретный вариант из другой цитаты.',
-                  evidence: evidenceForReport,
-                  proposed: 'Лабораторович',
-                },
-                {
-                  fields: ['middleName'],
-                  explanation: 'Модель указала вариант без основания.',
-                  evidence: evidenceForReport,
-                  proposed: 'Выдуманович',
-                },
-                {
-                  fields: ['middleName', 'lastName'],
-                  explanation: 'Вопрос затрагивает два поля.',
-                  evidence: evidenceForReport,
-                  proposed: 'Лабораторович',
-                },
-                {
-                  fields: ['lastName'],
-                  explanation: 'Вариант совпадает только с частью фамилии.',
-                  evidence: [...evidence(surname), ...evidence(anotherSurname)],
-                  proposed: 'Петров',
-                },
-                {
-                  fields: ['cashOnHand'],
-                  explanation: 'Вариант содержит только единицу денег.',
-                  evidence: [...evidence(cash), ...evidence(anotherCash)],
-                  proposed: 'руб.',
-                },
-                {
-                  fields: ['cashOnHand'],
-                  explanation: 'Цифры взяты из середины суммы.',
-                  evidence: [...evidence(cash), ...evidence(anotherCash)],
-                  proposed: '000',
-                },
-                {
-                  fields: ['cashOnHand'],
-                  explanation: 'Целая сумма из второй цитаты.',
-                  evidence: [...evidence(cash), ...evidence(anotherCash)],
-                  proposed: '15 000 руб.',
-                },
-              ];
-              const report = reports[pilotReports++];
-              if (report) {
-                toolCall = call('reportDiscrepancy', report);
-              } else if (!recordedReasons) {
-                recordedReasons = true;
-                toolCall = call('recordMissingFields', {
-                  fields: input.review?.fields.map(({ key }) => ({
-                    field: key,
-                    reason: 'not_in_sources',
-                  })),
-                });
-              } else if (!finishRequested) {
-                finishRequested = true;
-                toolCall = call('finishReview', {});
-              }
-            }
           } else if (start && key === 'obligations') {
             expect(input.step.instructions).toContain(
               '«Кредитный договор» и «Договор потребительского кредита»',
@@ -748,7 +777,7 @@ test.each([
                         position: { type: 'pdf', page: 2 },
                         kind: 'text',
                         origin: 'native',
-                        text: quote,
+                        text: document,
                       },
                       {
                         id: 'pdf.30.passport',
@@ -772,6 +801,19 @@ test.each([
       await db.anykoWorkspace.create({
         data: { id: workspaceId, name: 'Synthetic pilot' },
       });
+      if (pilotIndicator) {
+        await db.user.create({
+          data: {
+            id: userId,
+            name: 'Пилот',
+            email: userId + '@example.test',
+            emailVerified: true,
+          },
+        });
+        await db.membership.create({
+          data: { userId, workspaceId, role: 'owner' },
+        });
+      }
       await api.workHttp.settings.save(scope, {
         baseURL: 'https://fixture.invalid/v1',
         extractionModel: 'fixture',
@@ -844,7 +886,7 @@ test.each([
         expect(providerCalls).toBe(beforeChecklist);
         expect(draft.runs[0]?.status).toBe('succeeded');
         expect(draft.facts.values.middleName).toBeNull();
-        const app = fixtureWorkApp(api, logger, workspaceId, 'fixture');
+        const app = fixtureWorkApp(api, logger, workspaceId, userId);
         const response = await app.handle(
           new Request(
             'http://localhost/api/v1/workspaces/' +
@@ -1164,7 +1206,10 @@ test.each([
         await db.run.deleteMany({ where });
         await db.sourceDocument.deleteMany({ where });
         await db.auditEvent.deleteMany({ where });
+        if (pilotIndicator)
+          await db.membership.deleteMany({ where: { workspaceId, userId } });
         await db.anykoWorkspace.deleteMany({ where: { id: workspaceId } });
+        if (pilotIndicator) await db.user.deleteMany({ where: { id: userId } });
       } finally {
         await db.$disconnect();
         await pool.end().catch(() => {});

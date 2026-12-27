@@ -23,6 +23,7 @@ export async function withWorkerTestDatabase<T>(
   base: string | undefined,
   suite:
     | 'bfl_acceptance'
+    | 'bfl_agent_draft'
     | 'bfl_preview_date'
     | 'bfl_release'
     | 'bfl_stepwise'
