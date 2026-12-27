@@ -18,6 +18,7 @@ import { completionStream } from '../../../packages/backend/tests/support/comple
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
 import { integrationConfig } from './support/composition';
+import { fixtureWorkApp } from './support/work-app';
 
 const requestSchema = z.object({
   max_tokens: z.number(),
@@ -841,7 +842,18 @@ test.each([
         expect(providerCalls).toBe(beforeChecklist);
         expect(draft.runs[0]?.status).toBe('succeeded');
         expect(draft.facts.values.middleName).toBeNull();
-        const questions = workResponseSchema.parse(draft).facts.questions ?? [];
+        const app = fixtureWorkApp(api, logger, workspaceId, 'fixture');
+        const response = await app.handle(
+          new Request(
+            'http://localhost/api/v1/workspaces/' +
+              workspaceId +
+              '/works/' +
+              workId,
+          ),
+        );
+        expect(response.status).toBe(200);
+        const questions =
+          workResponseSchema.parse(await response.json()).facts.questions ?? [];
         expect(
           questions.find(
             ({ explanation }) =>
