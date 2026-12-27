@@ -18,14 +18,14 @@ export async function getSourceChanges(
   const added: string[] = [];
   const recognitionUpdated: { documentId: string; previousRevision: number }[] =
     [];
-  let processed = 0;
+  const unchanged: string[] = [];
   for (const { id, deleted, ocrRevision } of documents) {
     if (deleted) continue;
     const previousRevision = previous.get(id);
     if (previousRevision == null) added.push(id);
     else if (ocrRevision !== previousRevision)
       recognitionUpdated.push({ documentId: id, previousRevision });
-    else processed++;
+    else unchanged.push(id);
   }
-  return { processed, added, recognitionUpdated };
+  return { unchanged, added, recognitionUpdated };
 }

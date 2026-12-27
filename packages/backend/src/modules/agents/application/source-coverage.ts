@@ -14,6 +14,12 @@ export interface SourceDelivery {
   to: number;
 }
 
+export type SourceRead =
+  | (SourceDelivery & { original?: never })
+  | (Pick<SourceDelivery, 'documentId' | 'revision' | 'fragmentId'> & {
+      original: true;
+    });
+
 export interface DraftSourceCoverage {
   prepare(input: {
     documentId: string;
@@ -21,7 +27,7 @@ export interface DraftSourceCoverage {
     incompleteCatalog: boolean;
     parts: SourcePart[];
   }): Promise<void>;
-  delivered(deliveries: SourceDelivery[]): Promise<void>;
+  delivered(deliveries: SourceRead[]): Promise<void>;
   process: (input: {
     documentId: string;
     fragmentIds: string[];
@@ -39,6 +45,7 @@ export interface DraftSourceCoverage {
           totalLength: number;
           received: [number, number][];
           unreadable: boolean;
+          originalRead?: true;
           incomplete: boolean;
         }[];
         nextOffset: number | null;

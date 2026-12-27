@@ -12,6 +12,9 @@ export function SourceChanges({
           Обработано {changes.processed}, ещё {changes.added.length} не учтены
         </p>
       )}
+      {changes.incomplete !== undefined && (
+        <p>Охват неполный у файлов: {changes.incomplete}.</p>
+      )}
       {changes.recognitionUpdated.length > 0 && (
         <p>
           Обновлено распознавание у файлов: {changes.recognitionUpdated.length}.

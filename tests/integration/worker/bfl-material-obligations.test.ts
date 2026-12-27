@@ -4,7 +4,7 @@ import { bflDraftFragment, withBflDraftAgent } from './support/bfl-draft-agent';
 
 const name = 'Банк Тестовый';
 const quote =
-  'Банк Тестовый. Договоры № BFL-301, BFL-302 и BFL-303. Остаток 10,00 руб. по каждому договору.';
+  'Банк Тестовый. Договоры № BFL-301, BFL-302 и BFL-303. Остатки 10,00 руб. и 15,00 руб. на 01.02.2026.';
 const liveId = crypto.randomUUID();
 const excludedId = crypto.randomUUID();
 let materialId = '';
@@ -63,6 +63,13 @@ test(
             text.includes('OBLIGATION_EXCLUDED') && text.includes(excludedId),
         ),
       ).toBe(true);
+      expect(
+        reasons.some(
+          (text) =>
+            text.includes('OBLIGATION_IDENTITY_CONFLICT') &&
+            text.includes(liveId),
+        ),
+      ).toBe(true);
       const { facts } = await read();
       expect(facts.values.debts).toEqual([
         expect.objectContaining(cells('BFL-301')),
@@ -83,24 +90,31 @@ test(
           case 2:
             expect(toolText.join(' ')).toContain('Дубль в выписке');
             expect(toolText.join(' ')).toContain(excludedId);
-            return ['BFL-301', 'BFL-302', 'BFL-303'].map((contractNumber) => ({
+            return [
+              cells('BFL-301'),
+              cells('BFL-302'),
+              cells('BFL-303'),
+              {
+                ...cells('BFL-301'),
+                amount: '15.00',
+                amountDate: '2026-02-01',
+              },
+            ].map((values, index) => ({
               name: 'applyDraftOperations',
               args: {
-                changes: Object.entries(cells(contractNumber)).map(
-                  ([column, value]) => ({
-                    field: 'debts',
-                    rowId: 'new:' + contractNumber,
-                    column,
-                    value,
-                    evidence: [
-                      {
-                        documentId: materialId,
-                        fragmentId: 'contracts.1',
-                        quote,
-                      },
-                    ],
-                  }),
-                ),
+                changes: Object.entries(values).map(([column, value]) => ({
+                  field: 'debts',
+                  rowId: 'new:' + String(index),
+                  column,
+                  value,
+                  evidence: [
+                    {
+                      documentId: materialId,
+                      fragmentId: 'contracts.1',
+                      quote,
+                    },
+                  ],
+                })),
               },
             }));
           default:

@@ -259,53 +259,42 @@ test(
 );
 
 test(
-  'a stopped legacy order cannot continue on an upgraded package before its OCR is ready',
+  'legacy work keeps its analysis status without the pilot order controls',
   withDraftRecovery(async (fixture) => {
     const work = await fixture.draft('contract', {
       prepareSource: false,
       packageVersion: 'bfl-bankruptcy-v15',
     });
-    fixture.provider.configure(work.sourceId);
-    const { intake, lifecycle, review } = fixture.api.workHttp;
-    const runId = await intake.analyzeWork(fixture.scope, {
+    const runId = await fixture.api.workHttp.intake.analyzeWork(fixture.scope, {
       workId: work.workId,
       correlationId: crypto.randomUUID(),
     });
-    const target = { workId: work.workId, runId };
-    await lifecycle.stop(fixture.scope, target);
-    const targetVersion = 'bfl-bankruptcy-v16';
-    const { revision, comparison } = await review.comparePackage(
-      fixture.scope,
-      {
-        workId: work.workId,
-        targetVersion,
-      },
+    const before = await work.httpView();
+    expect(before.runs).toMatchObject([{ id: runId, status: 'queued' }]);
+    expect(before.agentRuns).toEqual([]);
+
+    const stopped = await work.sendLifecycle(
+      runId,
+      'stop',
+      crypto.randomUUID(),
     );
-    await review.upgradePackage(fixture.scope, {
-      workId: work.workId,
-      targetVersion,
-      revision,
-      comparison,
-      correlationId: crypto.randomUUID(),
+    expect(await stopped.json()).toMatchObject({
+      error: { code: 'INVALID_WORK_INPUT' },
     });
-    const upgraded = await work.view();
-    expect(upgraded.work.packageVersion).toBe(targetVersion);
-    const refused = await work.sendLifecycle(
+    const resumed = await work.sendLifecycle(
       runId,
       'resume',
       crypto.randomUUID(),
       {
-        revision: upgraded.work.revision,
+        revision: before.work.revision,
       },
     );
-    expect(refused.status).toBe(409);
-    expect(await refused.json()).toMatchObject({
-      error: { code: 'REVISION_CONFLICT' },
+    expect(await resumed.json()).toMatchObject({
+      error: { code: 'INVALID_WORK_INPUT' },
     });
-    await fixture.dispatch();
-    await fixture.cleanup();
-    await fixture.dispatch();
-    expect(fixture.provider.calls).toHaveLength(0);
+    expect((await work.httpView()).runs).toMatchObject([
+      { id: runId, status: 'queued' },
+    ]);
   }),
   60_000,
 );

@@ -102,6 +102,42 @@ export const getWork =
         : await deps.facts.queries.get(scope, workId, pack.fields);
       const { obligations, questions, ...factValues } = facts;
       const availableDocuments = new Set(documents.map(({ id }) => id));
+      const sourceRows = rows.filter(({ id }) => availableDocuments.has(id));
+      const pilot = usesDraftHistory(pack.version);
+      const showCoverage = pilot && !cleanupPending;
+      const sourceCoverage = showCoverage
+        ? projectSourceCoverage(
+            await deps.processing.internal.sourceCoverage(
+              scope.workspaceId,
+              workId,
+            ),
+            sourceRows,
+          )
+        : undefined;
+      const changes = showCoverage
+        ? await getSourceChanges(
+            deps.processing,
+            scope.workspaceId,
+            workId,
+            sourceRows,
+          )
+        : undefined;
+      const fullyDelivered = new Set(
+        sourceCoverage
+          ?.filter(
+            ({ incompleteCatalog, pages }) =>
+              !incompleteCatalog &&
+              pages.length > 0 &&
+              pages.every(
+                ({ status }) =>
+                  status === 'delivered' || status === 'processed',
+              ),
+          )
+          .map(({ documentId }) => documentId),
+      );
+      const processed =
+        changes?.unchanged.filter((id) => fullyDelivered.has(id)).length ?? 0;
+      const incomplete = (changes?.unchanged.length ?? 0) - processed;
       const availability = await workAvailability(deps, scope, workId, sources);
       return {
         work,
@@ -113,24 +149,15 @@ export const getWork =
         ...(packageUpgrades.length > 0 && { packageUpgrades }),
         fillingContext,
         documents,
-        ...(usesDraftHistory(pack.version) &&
-          !cleanupPending && {
-            sourceChanges: await getSourceChanges(
-              deps.processing,
-              scope.workspaceId,
-              workId,
-              rows,
-            ),
-            sourceCoverage: projectSourceCoverage(
-              await deps.processing.internal.sourceCoverage(
-                scope.workspaceId,
-                workId,
-              ),
-              rows
-                .filter(({ deleted }) => !deleted)
-                .map(({ id, ocrRevision }) => ({ id, ocrRevision })),
-            ),
-          }),
+        ...(sourceCoverage && { sourceCoverage }),
+        ...(changes && {
+          sourceChanges: {
+            processed,
+            ...(incomplete > 0 && { incomplete }),
+            added: changes.added,
+            recognitionUpdated: changes.recognitionUpdated,
+          },
+        }),
         facts: {
           ...factValues,
           ...(usesDraftHistory(pack.version) && {
@@ -170,22 +197,22 @@ export const getWork =
           pack.fields,
           factPolicy,
         ),
-        agentRuns: cleanupPending
-          ? []
-          : (
-              await deps.processing.internal.agentRuns(
-                scope.workspaceId,
-                workId,
-              )
-            ).map((run) => ({
-              ...run,
-              ...(usesDraftHistory(pack.version) &&
-                scope.has('works.edit') &&
-                run.kind === 'analysis' &&
-                (run.status === 'queued' || run.status === 'running') && {
-                  canClarify: true as const,
-                }),
-            })),
+        agentRuns:
+          cleanupPending || !pilot
+            ? []
+            : (
+                await deps.processing.internal.agentRuns(
+                  scope.workspaceId,
+                  workId,
+                )
+              ).map((run) => ({
+                ...run,
+                ...(scope.has('works.edit') &&
+                  run.kind === 'analysis' &&
+                  (run.status === 'queued' || run.status === 'running') && {
+                    canClarify: true as const,
+                  }),
+              })),
         runs: cleanupPending
           ? []
           : await deps.processing.queries.runs(scope, workId),

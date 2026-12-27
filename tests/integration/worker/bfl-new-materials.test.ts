@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { getWork } from '@anyko/contracts/works';
+import { getWork, getWorkAgentHistory } from '@anyko/contracts/works';
 
 import { bflDraftFragment, withBflDraftAgent } from './support/bfl-draft-agent';
 
@@ -120,6 +120,24 @@ test(
           ({ documentId }) => documentId === untouchedId,
         )?.pages[0]?.status,
       ).toBe('delivered');
+      expect(
+        reviewed.sourceCoverage?.find(
+          ({ documentId }) => documentId === previousId,
+        )?.pages[0]?.status,
+      ).toBe('delivered');
+      const history = await app.handle(
+        new Request(
+          url.replace(/analyze$/, `runs/${accepted.runId}/agent-history`),
+        ),
+      );
+      expect(history.status).toBe(200);
+      const run = getWorkAgentHistory.response.schema.parse(
+        await history.json(),
+      );
+      expect(
+        run.sourceCoverage?.find(({ documentId }) => documentId === previousId)
+          ?.pages[0]?.status,
+      ).toBe('partially_delivered');
     },
     {
       context: 131072,
@@ -144,14 +162,15 @@ test(
                 name: 'readSourceBatch',
                 args: {
                   documentId: previousId,
-                  parts: [{ fragmentId: 'name.1' }],
+                  parts: [{ fragmentId: 'name.1', offset: 10 }],
                 },
               },
             ];
           default:
             previousSourceOpened = body.messages.some(
               ({ role, content }) =>
-                role === 'tool' && JSON.stringify(content).includes(quote),
+                role === 'tool' &&
+                JSON.stringify(content).includes(quote.slice(10)),
             );
             return [];
         }

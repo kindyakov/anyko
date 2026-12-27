@@ -9,7 +9,7 @@ import type {
 } from '../application/chat';
 import type {
   DraftSourceCoverage,
-  SourceDelivery,
+  SourceRead,
 } from '../application/source-coverage';
 
 import { createDraftCoverageTools } from './draft-coverage-tools';
@@ -51,7 +51,7 @@ export function createChatSourceTools(input: {
   coverage?: {
     record(
       toolCallId: string | undefined,
-      deliveries: SourceDelivery[],
+      deliveries: SourceRead[],
     ): string | undefined;
     process: DraftSourceCoverage['process'];
     progress: DraftSourceCoverage['progress'];
@@ -294,8 +294,20 @@ export function createChatSourceTools(input: {
           : fragmentText(original.fragment)
         : original.description;
     const content = page(text, args.offset);
+    const originalReceipt =
+      original.kind === 'visual_description' &&
+      content.text &&
+      coverage?.record(toolCallId, [
+        {
+          documentId: args.documentId,
+          revision,
+          fragmentId: fragment.id,
+          original: true,
+        },
+      ]);
     return {
       ...common,
+      ...(originalReceipt && { sourceDelivery: originalReceipt }),
       ...content,
       ...(original.kind === 'native' && {
         ...trackSlice(toolCallId, args, { revision, text: content.text }),

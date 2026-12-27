@@ -250,6 +250,7 @@ export const workSourceCoverageSchema = z.array(
       z.object({
         label: z.string(),
         hasUnreadableParts: z.literal(true).optional(),
+        originalRead: z.literal(true).optional(),
         status: z.enum([
           'prepared',
           'partially_delivered',
@@ -289,6 +290,7 @@ export const workResponseSchema = z.object({
   sourceChanges: z
     .object({
       processed: z.number().int().nonnegative(),
+      incomplete: z.number().int().positive().optional(),
       added: z.array(z.uuid()),
       recognitionUpdated: z.array(
         z.object({

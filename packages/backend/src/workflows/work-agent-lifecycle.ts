@@ -1,4 +1,5 @@
 import type { WorkspaceActorScope } from '../modules/access';
+import { usesDraftHistory } from '../modules/facts';
 import { WorkError } from '../modules/works';
 import { AppError } from '../platform/errors';
 import type { WorkId } from '../platform/ids';
@@ -33,6 +34,8 @@ export function createWorkAgentLifecycle(
     const ref = { workspaceId, workId, runId };
     return deps.locks.run(workLockKey(workspaceId, workId), async (signal) => {
       const work = await requireWork(deps.works.queries, scope, workId);
+      if (!usesDraftHistory(work.packageVersion))
+        throw new WorkError('INVALID_WORK_INPUT');
       return deps.uow.run(async (tx) => {
         const currentScope = await actorScope(workspaceId, scope.userId, tx);
         if (!currentScope) throw new AppError('FORBIDDEN', 'forbidden');

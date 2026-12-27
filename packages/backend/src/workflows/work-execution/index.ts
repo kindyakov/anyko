@@ -43,6 +43,8 @@ export function createWorkExecution(
         const timeoutMs = 1_500_000;
         const deadline = Date.now() + timeoutMs;
         const stopped = new AbortController();
+        const checkFailed = new Error('WORK_ATTEMPT_CHECK_FAILED');
+        let observing = true;
         const unsubscribe =
           run.kind === 'generation'
             ? undefined
@@ -58,11 +60,21 @@ export function createWorkExecution(
                 )
                   return;
                 void attempt.assertCurrent().catch((error: unknown) => {
+                  if (!observing || stopped.signal.aborted) return;
                   if (
                     error instanceof Error &&
                     error.message === 'STALE_WORK_ATTEMPT'
-                  )
+                  ) {
                     stopped.abort(error);
+                    return;
+                  }
+                  stopped.abort(checkFailed);
+                  logWorkFailure(deps.logger, run, error, {
+                    code: 'WORK_ATTEMPT_CHECK_FAILED',
+                    message: 'Не удалось проверить актуальность попытки.',
+                    operation: 'work.attempt.check',
+                    state: 'cancelled',
+                  });
                 });
               });
         const bounded = AbortSignal.any([
@@ -120,7 +132,7 @@ export function createWorkExecution(
                 .internal.event(workspaceId, run.workId, 'processing.failed');
             },
           );
-          if (!finished) return;
+          if (!finished || bounded.reason === checkFailed) return;
           logWorkFailure(deps.logger, run, error, {
             code: errorCode,
             message: 'Не удалось завершить обработку работы.',
@@ -128,6 +140,7 @@ export function createWorkExecution(
             state: bounded.aborted ? 'cancelled' : 'failed',
           });
         } finally {
+          observing = false;
           unsubscribe?.();
         }
       },
