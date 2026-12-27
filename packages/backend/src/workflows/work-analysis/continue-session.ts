@@ -42,6 +42,7 @@ export interface ContinuationSource extends FindingSource {
   visuals: { path: string; description: string }[];
   filename: string;
   digest: string;
+  materialRaster?: boolean;
 }
 
 /** One entry point for continuing a logical work session; transport never owns its context. */
@@ -225,12 +226,20 @@ export function createWorkContinuation(deps: WorkDependencies) {
             materialTypes: input.materialTypes,
           }),
           documents: input.sources.map(
-            ({ id, filename, digest, visuals, materialLocations }) => ({
+            ({
+              id,
+              filename,
+              digest,
+              visuals,
+              materialLocations,
+              materialRaster,
+            }) => ({
               id,
               filename,
               digest,
               images: visuals.map((v) => v.path),
               ...(materialLocations && { materialLocations }),
+              ...(materialRaster && { materialRaster }),
             }),
           ),
           signal: input.signal,

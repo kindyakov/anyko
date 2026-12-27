@@ -22,5 +22,5 @@ export const readArtifact =
     const result = documentResultSchema.parse(
       JSON.parse(new TextDecoder().decode(bytes)) as unknown,
     );
-    return { result, revision: ready.revision };
+    return { result, revision: ready.revision, filename: found.filename };
   };

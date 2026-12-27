@@ -33,6 +33,11 @@ const requestSchema = z.object({
 test.each([
   { scenario: 'generates three DOCX', exhaustedStep: null },
   {
+    scenario: 'marks only the locations read on the current pilot',
+    exhaustedStep: 'registration',
+    pilotIndicator: true,
+  },
+  {
     scenario: 'retains its first draft at the model call limit',
     exhaustedStep: 'identity',
   },
@@ -55,7 +60,7 @@ test.each([
   },
 ])(
   'stepwise analysis $scenario',
-  async ({ exhaustedStep }) => {
+  async ({ exhaustedStep, pilotIndicator = false }) => {
     const completionLimit = exhaustedStep === 'review-completion';
     const incompleteReview =
       exhaustedStep === 'review-coverage' || completionLimit;
@@ -299,6 +304,28 @@ test.each([
           ) {
             observedSource = true;
             toolCall = call('proposeFacts', {
+              ...(pilotIndicator && {
+                materialFindings: [
+                  {
+                    requirementKey: 'snils',
+                    documentId: source,
+                    fragmentId: 'pdf.2.snils',
+                  },
+                  { requirementKey: 'snils', documentId: source, page: 30 },
+                  {
+                    requirementKey: 'passport',
+                    documentId: source,
+                    fragmentId: 'pdf.30.passport',
+                  },
+                  { requirementKey: 'passport', documentId: source, page: -1 },
+                  {
+                    requirementKey: 'passport',
+                    documentId: source,
+                    fragmentId: 'pdf.2.snils',
+                    page: 30,
+                  },
+                ],
+              }),
               candidates: [
                 {
                   field: 'lastName',
@@ -567,20 +594,7 @@ test.each([
                   ? { role: 'assistant', content: null, tool_calls: [toolCall] }
                   : {
                       role: 'assistant',
-                      content:
-                        (key === 'identity' && !limitedStep) ||
-                        (key === 'consistency' && completionLimit)
-                          ? 'Шаг завершён.\r\n<material-findings>' +
-                            JSON.stringify([
-                              { requirementKey: 'snils', documentId },
-                              {
-                                requirementKey: 'passport',
-                                documentId,
-                                page: -1,
-                              },
-                            ]) +
-                            '</material-findings>'
-                          : 'Шаг завершён.',
+                      content: 'Шаг завершён.',
                     },
                 finish_reason: toolCall
                   ? 'tool_calls'
@@ -648,6 +662,28 @@ test.each([
                 markdown: document,
                 processorVersion: 'fixture',
                 images: [],
+                ...(pilotIndicator && {
+                  fragmentCatalog: {
+                    version: 1,
+                    truncated: false,
+                    fragments: [
+                      {
+                        id: 'pdf.2.snils',
+                        position: { type: 'pdf', page: 2 },
+                        kind: 'text',
+                        origin: 'native',
+                        text: quote,
+                      },
+                      {
+                        id: 'pdf.30.passport',
+                        position: { type: 'pdf', page: 30 },
+                        kind: 'text',
+                        origin: 'native',
+                        text: 'Текст страницы 30, который не вернул инструмент.',
+                      },
+                    ],
+                  },
+                }),
               }),
             eraseAttempt: () => Promise.resolve(),
           },
@@ -667,7 +703,9 @@ test.each([
         apiKey: crypto.randomUUID(),
       });
       const workId = await api.workHttp.intake.createWork(scope, {
-        packageVersion: 'bfl-bankruptcy-v13',
+        packageVersion: pilotIndicator
+          ? 'bfl-bankruptcy-v16'
+          : 'bfl-bankruptcy-v13',
         title: 'Пилот БФЛ',
       });
       const source = await api.workHttp.intake.uploadDocument(scope, {
@@ -703,17 +741,44 @@ test.each([
         ),
       );
       expect(observedQuoteRejection).toBe(true);
-      if (!limitedStep) {
+      if (pilotIndicator) {
         const beforeChecklist = providerCalls;
-        const { checklist } = await api.workHttp.views.checklist(scope, workId);
-        expect(checklist.find(({ key }) => key === 'snils')).toMatchObject({
-          status: 'found',
-          sources: [{ documentId: source.id, quote: null }],
-        });
-        expect(
-          checklist.find(({ key }) => key === 'passport')?.sources,
-        ).toEqual([]);
+        for (let retry = 0; retry < 250; retry++) {
+          const { checklist, indicatorOnly } =
+            await api.workHttp.views.checklist(scope, workId);
+          const snils = checklist.find(({ key }) => key === 'snils');
+          if (snils?.status === 'found') {
+            expect(indicatorOnly).toBe(true);
+            expect(snils.sources).toEqual([
+              expect.objectContaining({
+                documentId: source.id,
+                fragmentId: 'pdf.2.snils',
+                page: 2,
+                quote: null,
+              }),
+            ]);
+            expect(
+              checklist.find(({ key }) => key === 'passport')?.sources,
+            ).toEqual([]);
+            break;
+          }
+          if (retry === 249) throw new Error('PILOT_CHECKLIST_TIMEOUT');
+          await Bun.sleep(40);
+        }
         expect(providerCalls).toBe(beforeChecklist);
+        expect(draft.runs[0]?.status).toBe('partial');
+        expect(draft.facts.values.middleName).toBe('Лабораториевич');
+        return;
+      }
+      if (!limitedStep) {
+        const { checklist, indicatorOnly } = await api.workHttp.views.checklist(
+          scope,
+          workId,
+        );
+        expect(indicatorOnly).toBeUndefined();
+        expect(checklist.every(({ sources }) => sources.length === 0)).toBe(
+          true,
+        );
       }
       if (limitedStep) {
         const reviewReadLimit = exhaustedStep === 'consistency';

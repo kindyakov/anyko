@@ -103,6 +103,7 @@ export type AnalysisStepInput = WorkReadContext & {
     filename: string;
     images: string[];
     materialLocations?: readonly MaterialLocation[];
+    materialRaster?: boolean;
   }[];
   signal: AbortSignal;
   proposeFacts(
@@ -207,6 +208,7 @@ export interface DocumentAgents {
       digest: string;
       images: string[];
       materialLocations?: readonly MaterialLocation[];
+      materialRaster?: boolean;
     }[];
     signal: AbortSignal;
     assertCurrent(): Promise<void>;

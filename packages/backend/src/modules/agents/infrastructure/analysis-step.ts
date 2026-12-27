@@ -14,7 +14,6 @@ import {
   analysisMissingFieldSchema,
 } from '../../../profiles/analysis-discrepancy';
 import { candidateSchema } from '../../../profiles/candidate';
-import { parseMaterialFindings } from '../application/material-findings';
 
 import {
   analysisProposalsSchema,
@@ -31,10 +30,7 @@ import {
   reviewCreditorCandidates,
 } from './creditor-lookup-tool';
 import type { findCreditor } from './creditor-registry';
-import {
-  materialFindingInstructions,
-  splitMaterialFindingReply,
-} from './material-findings-reply';
+import { createMaterialReadProof } from './material-read-proof';
 import {
   decodeModelFieldValue,
   encodeModelFieldValue,
@@ -106,15 +102,10 @@ export function createAnalysisStepAgent(options: {
       const hasEvidence = async (candidate: Candidate) =>
         !!(await bindEvidence(candidate.evidence)).evidence;
       const materialTypes = input.materialTypes ?? [];
-      const readDocuments = new Set<string>();
-      const materialFindings: ReturnType<typeof parseMaterialFindings> = [];
+      const material = createMaterialReadProof(materialTypes, input.documents);
       const read = createWorkReadTools({
         ...input,
-        ...(materialTypes.length > 0 && {
-          onSourcePage: (documentId: string) => {
-            readDocuments.add(documentId);
-          },
-        }),
+        ...(materialTypes.length > 0 && { material }),
         pageCharacters: budget.pageCharacters,
         maxReads: review ? options.reviewMaxReads : options.maxReads,
         ...(review && {
@@ -143,8 +134,9 @@ export function createAnalysisStepAgent(options: {
         id: 'propose-facts',
         description:
           'Сохранить кандидатов текущего шага. evidence — массив объектов с documentId, imagePath (null для текста), quote (дословная копия фрагмента) и page, если физическая страница известна. explanation — null для document, для inference объясни вывод. В feedback проверь статус каждого кандидата и осталось ли поле пустым.',
-        inputSchema: analysisProposalsSchema(fields),
-        execute: async ({ candidates }, { agent }) => {
+        inputSchema: analysisProposalsSchema(fields).extend(material.input),
+        execute: async (args, { agent }) => {
+          const { candidates } = args;
           if (!agent?.toolCallId) throw new Error('MISSING_TOOL_CALL_ID');
           await input.assertCurrent();
           const accepted: { candidate: Candidate; index: number }[] = [];
@@ -230,6 +222,8 @@ export function createAnalysisStepAgent(options: {
             statuses,
             candidates.map(({ field }) => field),
           );
+          if ('materialFindings' in args)
+            material.accept(args.materialFindings);
           const result = {
             ...saved,
             ...(review && { remainingFields: review.remainingFields() }),
@@ -260,12 +254,16 @@ export function createAnalysisStepAgent(options: {
             )
             .min(1)
             .max(100),
+          ...material.input,
         }),
-        execute: async ({ fields }, { agent }) => {
+        execute: async (args, { agent }) => {
+          const { fields } = args;
           if (!review || !agent?.toolCallId)
             throw new Error('ANALYSIS_REVIEW_REQUIRED');
           await input.assertCurrent();
           const result = await review.recordReasons(agent.toolCallId, fields);
+          if ('materialFindings' in args)
+            material.accept(args.materialFindings);
           await input.traceTool?.({
             input: JSON.stringify({ tool: 'record-missing-fields', fields }),
             output: JSON.stringify(result),
@@ -367,9 +365,7 @@ export function createAnalysisStepAgent(options: {
               }
             : { proposeFacts, ...court.tools, ...creditor.tools }),
         },
-        instructions:
-          stepwiseAnalysisInstructions +
-          materialFindingInstructions(materialTypes),
+        instructions: stepwiseAnalysisInstructions + material.instructions,
       });
       let conversation: Parameters<Agent['stream']>[0] = JSON.stringify({
         sessionId: input.sessionId,
@@ -425,22 +421,11 @@ export function createAnalysisStepAgent(options: {
         if (result.error) throw result.error;
         if (result.finishReason === 'length')
           throw new LlmError('LLM_COMPLETION_LIMIT');
-        const reply = materialTypes.length
-          ? splitMaterialFindingReply(result.text)
-          : { summary: result.text };
-        if ('materialFindings' in reply) {
-          const observed = parseMaterialFindings(reply.materialFindings).filter(
-            ({ documentId }) => readDocuments.has(documentId),
-          );
-          materialFindings.push(
-            ...observed.slice(0, 100 - materialFindings.length),
-          );
-        }
         if (result.totalUsage.inputTokens !== undefined)
           inputTokens = (inputTokens ?? 0) + result.totalUsage.inputTokens;
         if (result.totalUsage.outputTokens !== undefined)
           outputTokens = (outputTokens ?? 0) + result.totalUsage.outputTokens;
-        const text = reply.summary.trim().slice(0, 2000);
+        const text = result.text.trim().slice(0, 2000);
         if (text) summary = text;
         if (!review) {
           if (result.finishReason === 'tool-calls')
@@ -506,6 +491,7 @@ export function createAnalysisStepAgent(options: {
         summary,
         ...(reviewLimit && { reviewLimit }),
       });
+      const materialFindings = material.values();
       return {
         summary,
         usage: { inputTokens, outputTokens },

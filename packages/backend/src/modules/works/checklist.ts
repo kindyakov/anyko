@@ -1,26 +1,20 @@
 import { z } from 'zod';
 
-const findingSchema = z.object({
-  requirementKey: z.string().regex(/^[a-z][a-z0-9._-]{0,127}$/u),
-  documentId: z.uuid(),
+import {
+  materialFindingSchema,
+  readMaterialFindingList,
+} from '../../profiles/material-findings';
+
+const findingSchema = materialFindingSchema.extend({
   ocrRevision: z.number().int().positive(),
   uploadGroupId: z.string().regex(/^\d+$/u).nullable(),
-  page: z.number().int().positive().optional(),
   block: z.number().int().positive().optional(),
-  fragmentId: z
-    .string()
-    .regex(/^[a-z][a-z0-9.]{0,63}$/u)
-    .optional(),
 });
 
 export type ChecklistFinding = z.infer<typeof findingSchema>;
 
 export function readChecklistFindings(input: unknown): ChecklistFinding[] {
-  if (!Array.isArray(input)) return [];
-  return input.slice(0, 100).flatMap((item: unknown) => {
-    const finding = findingSchema.safeParse(item);
-    return finding.success ? [finding.data] : [];
-  });
+  return readMaterialFindingList(input, findingSchema);
 }
 
 export interface ChecklistRequirement {

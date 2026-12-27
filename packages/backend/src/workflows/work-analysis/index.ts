@@ -205,6 +205,8 @@ export function createWorkAnalysis(deps: WorkDependencies) {
           text: source.text,
           ...(source.pdfOcr && { pdfOcr: source.pdfOcr }),
           ...(pack.materialChecklist &&
+            source.raster && { materialRaster: true }),
+          ...(pack.materialChecklist &&
             source.fragmentCatalog && {
               materialLocations: source.fragmentCatalog.fragments
                 .filter(({ kind }) => kind !== 'gap')

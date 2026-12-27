@@ -10,6 +10,7 @@ import type { WorkReadContext } from '..';
 import { fieldKeySchema } from '../../../profiles/fields';
 import type { MaterialLocation } from '../application/material-findings';
 
+import type { createMaterialReadProof } from './material-read-proof';
 import type { encodeModelFieldValue } from './model-field-value';
 
 const defaultMaxReads = 24;
@@ -50,6 +51,7 @@ type SourceInput = Pick<
   }[];
   listSourceMetadata?: boolean;
   listSourceImages?(documentId: string): Promise<string[]>;
+  material?: ReturnType<typeof createMaterialReadProof>;
   onSourcePage?(
     documentId: string,
     text: string,
@@ -106,10 +108,12 @@ function createWorkSourceTools(input: SourceInput) {
       documentId: z.uuid(),
       imagePath: z.string().max(240).nullable().default(null),
       offset: z.number().int().min(0).max(2_000_000).default(0),
+      ...input.material?.input,
     }),
     outputSchema: z.union([sourcePageSchema, readLimitSchema]),
-    execute: ({ documentId, imagePath, offset }, context) =>
-      withHistory(
+    execute: (args, context) => {
+      const { documentId, imagePath, offset } = args;
+      return withHistory(
         'read-work-source',
         { documentId, imagePath, offset },
         async () => {
@@ -137,13 +141,17 @@ function createWorkSourceTools(input: SourceInput) {
               block,
               excerpt,
             }));
+          input.material?.recordRead(documentId, text, locations ?? []);
+          if ('materialFindings' in args)
+            input.material?.accept(args.materialFindings);
           return {
             text,
             nextOffset: end < source.length ? end : null,
             ...(locations?.length && { locations }),
           };
         },
-      ),
+      );
+    },
   });
   const listImages = createTool({
     id: 'list-work-source-images',
@@ -217,10 +225,12 @@ export function createWorkReadTools(
     inputSchema: z.object({
       field: fieldKeySchema,
       offset: z.number().int().min(0).max(2_000_000).default(0),
+      ...input.material?.input,
     }),
     outputSchema: z.union([textPageSchema, readLimitSchema]),
-    execute: ({ field, offset }, context) =>
-      withHistory('read-work-field', { field, offset }, async () => {
+    execute: (args, context) => {
+      const { field, offset } = args;
+      return withHistory('read-work-field', { field, offset }, async () => {
         const definition = input.fields.find(({ key }) => key === field);
         if (!definition) throw new Error('FIELD_NOT_ALLOWED');
         const facts = (await input.currentFacts?.()) ?? input.facts;
@@ -262,8 +272,11 @@ export function createWorkReadTools(
           nextOffset,
           context.agent?.toolCallId,
         );
+        if ('materialFindings' in args)
+          input.material?.accept(args.materialFindings);
         return { text: text.slice(offset, end), nextOffset };
-      }),
+      });
+    },
   });
   return {
     tools: { readField, ...tools },

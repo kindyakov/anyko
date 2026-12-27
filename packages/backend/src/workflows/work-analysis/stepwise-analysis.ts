@@ -11,6 +11,7 @@ import type { AnalysisCheckpoint, WorkAttempt } from '../../modules/processing';
 import { isAppError } from '../../platform/errors';
 import type { AnalysisPlan } from '../../profiles/analysis-plan';
 import type { FactPolicy } from '../../profiles/fact-policy';
+import { maxMaterialFindings } from '../../profiles/material-findings';
 
 import { addUsage } from './model-call';
 
@@ -406,10 +407,13 @@ export async function runStepwiseAnalysis(input: {
               error instanceof LlmError ? error.code : 'ANALYSIS_STEP_FAILED',
           };
         });
-      if ('materialFindings' in result && materialFindings.length < 100) {
+      if (
+        'materialFindings' in result &&
+        materialFindings.length < maxMaterialFindings
+      ) {
         const observed = parseMaterialFindings(result.materialFindings);
         materialFindings.push(
-          ...observed.slice(0, 100 - materialFindings.length),
+          ...observed.slice(0, maxMaterialFindings - materialFindings.length),
         );
       }
       const candidates = appendProposals(
