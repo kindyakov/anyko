@@ -2,7 +2,7 @@
 import { Field } from '@base-ui/react/field';
 import { Fieldset } from '@base-ui/react/fieldset';
 import { Ban, CircleHelp, Plus, Trash2 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
 import {
   type DocumentPackage,
@@ -21,6 +21,7 @@ const panel = `${fieldSurface} min-h-9 px-2.5 py-1.5 text-[13px] leading-5`;
  */
 export function TextSlot({
   label,
+  inputRef,
   hint,
   placeholder,
   value,
@@ -35,6 +36,7 @@ export function TextSlot({
   tone = 'paper',
 }: {
   label: string;
+  inputRef?: RefObject<HTMLTextAreaElement | null> | undefined;
   hint?: string | undefined;
   placeholder?: string;
   value: string | null;
@@ -48,7 +50,8 @@ export function TextSlot({
   suffix?: string;
   tone?: 'paper' | 'panel';
 }) {
-  const textarea = useRef<HTMLTextAreaElement>(null);
+  const localInput = useRef<HTMLTextAreaElement>(null);
+  const textarea = inputRef ?? localInput;
   const [focused, setFocused] = useState(false);
   const shown = (!focused && displayValue) || value;
   useLayoutEffect(() => {
@@ -56,7 +59,7 @@ export function TextSlot({
     if (!node || CSS.supports('field-sizing', 'content')) return;
     node.style.height = 'auto';
     node.style.height = `${String(Math.max(node.scrollHeight, 22))}px`;
-  }, [shown, multiline]);
+  }, [shown, multiline, textarea]);
   const block = (multiline && !inline) || tone === 'panel';
   const text = shown || placeholder || label;
   return (
