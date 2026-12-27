@@ -219,10 +219,166 @@ test('pilot releases keep the preview revision, issue each form, and download th
         resume.resolve(undefined);
       }
     },
-    async (key) => {
-      if (!key.startsWith('generated/')) return;
-      firstWrite.resolve(undefined);
-      await resume.promise;
+    {
+      async beforeWrite(key) {
+        if (!key.startsWith('generated/')) return;
+        firstWrite.resolve(undefined);
+        await resume.promise;
+      },
+    },
+  );
+});
+
+test('an unavailable inventory template leaves the other forms downloadable now and in history', async () => {
+  let inventoryAvailable = false;
+  await withPilotRelease(
+    async ({ createWork, startWorker }) => {
+      setSystemTime(new Date('2026-12-27T15:00:00Z'));
+      const work = await createWork();
+      const saved = await work.request('/fields', 'PATCH', {
+        revision: (await work.read()).work.revision,
+        values: { registrationAddress: oldAddress },
+      });
+      expect(saved.status).toBe(200);
+      const firstId = await releaseId(await work.release(await work.read()));
+      await startWorker();
+
+      const first = await waitForRelease(work.read, firstId);
+      expect(first.status).toBe('partial');
+      expect(
+        first.files.map(({ filename, status }) => [filename, status]),
+      ).toEqual([
+        ['creditors.docx', 'succeeded'],
+        ['inventory.docx', 'failed'],
+        ['statement.docx', 'succeeded'],
+      ]);
+      const inventory = first.files.find(
+        ({ filename }) => filename === 'inventory.docx',
+      );
+      expect(inventory).toMatchObject({
+        templateVersion: 'bfl-inventory-v4',
+        errorCode: 'TEMPLATE_READ_FAILED',
+      });
+      const output = new Map<string, Uint8Array<ArrayBuffer>>();
+      for (const file of first.files) {
+        const response = await work.request(
+          `/generations/${firstId}/files/${file.id}`,
+        );
+        if (file.status === 'failed') {
+          expect(response.status).toBe(409);
+          continue;
+        }
+        expect(response.status).toBe(200);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        expect(pilotDocxFragments(bytes).markdown).toContain(oldAddress);
+        output.set(file.id, bytes);
+      }
+
+      inventoryAvailable = true;
+      setSystemTime(new Date('2026-12-28T15:00:00Z'));
+      const updated = await work.request('/fields', 'PATCH', {
+        revision: (await work.read()).work.revision,
+        values: { registrationAddress: newAddress },
+      });
+      expect(updated.status).toBe(200);
+      const secondId = await releaseId(await work.release(await work.read()));
+      const second = await waitForRelease(work.read, secondId);
+      expect(second.status).toBe('succeeded');
+      expect(second.files).toHaveLength(3);
+      for (const { id } of second.files) {
+        expect(first.files.some((file) => file.id === id)).toBe(false);
+        const response = await work.request(
+          `/generations/${secondId}/files/${id}`,
+        );
+        expect(response.status).toBe(200);
+        const text = pilotDocxFragments(
+          new Uint8Array(await response.arrayBuffer()),
+        ).markdown;
+        expect(text).toContain(newAddress);
+        expect(text).not.toContain(oldAddress);
+      }
+
+      expect((await work.read()).generations).toEqual([second, first]);
+      for (const [fileId, bytes] of output) {
+        const response = await work.request(
+          `/generations/${firstId}/files/${fileId}`,
+        );
+        expect(response.status).toBe(200);
+        expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+      }
+    },
+    {
+      beforeRead(key) {
+        if (
+          !inventoryAvailable &&
+          key.startsWith('templates/bfl-inventory-v4/')
+        )
+          throw new Error('MISSING_OBJECT');
+      },
+    },
+  );
+});
+
+test('redelivery after an interrupted release keeps the first file and renders only pending forms', async () => {
+  const secondWrite = Promise.withResolvers<undefined>();
+  const resume = Promise.withResolvers<undefined>();
+  let generatedWrites = 0;
+  await withPilotRelease(
+    async ({ reads, createWork, startWorker, reconcile }) => {
+      try {
+        setSystemTime(new Date('2026-12-27T15:00:00Z'));
+        const work = await createWork();
+        const generationId = await releaseId(
+          await work.release(await work.read()),
+        );
+        await startWorker();
+        await secondWrite.promise;
+        const running = (await work.read()).generations[0];
+        expect(running).toMatchObject({ id: generationId, status: 'queued' });
+        const saved = running?.files.filter(
+          ({ status }) => status === 'succeeded',
+        );
+        expect(saved).toHaveLength(1);
+        const firstFile = saved?.[0];
+        if (!firstFile) throw new Error('The first form was not published');
+        const href = `/generations/${generationId}/files/${firstFile.id}`;
+        const first = await work.request(href);
+        expect(first.status).toBe(200);
+        const bytes = new Uint8Array(await first.arrayBuffer());
+
+        setSystemTime(new Date('2026-12-27T15:31:00Z'));
+        await reconcile();
+        expect((await work.read()).runs[0]?.status).toBe('queued');
+        resume.resolve(undefined);
+
+        const completed = await waitForRelease(work.read, generationId);
+        expect(completed.status).toBe('succeeded');
+        expect(completed.files.map(({ status }) => status)).toEqual([
+          'succeeded',
+          'succeeded',
+          'succeeded',
+        ]);
+        expect(
+          reads.filter((key) =>
+            key.startsWith(`templates/${firstFile.templateVersion}/`),
+          ),
+        ).toHaveLength(1);
+        expect(generatedWrites).toBe(4);
+        const retained = await work.request(href);
+        expect(retained.status).toBe(200);
+        expect(new Uint8Array(await retained.arrayBuffer())).toEqual(bytes);
+        expect((await work.read()).generations).toHaveLength(1);
+      } finally {
+        resume.resolve(undefined);
+      }
+    },
+    {
+      async beforeWrite(key) {
+        if (key.startsWith('generated/') && ++generatedWrites === 2) {
+          secondWrite.resolve(undefined);
+          await resume.promise;
+        }
+      },
     },
   );
 });

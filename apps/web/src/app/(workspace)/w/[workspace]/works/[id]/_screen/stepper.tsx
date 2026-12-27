@@ -75,7 +75,10 @@ function stepMeta(
       stage.kind === 'generating'
         ? { caption: 'Формируется', tone: 'progress' }
         : stage.kind === 'generated'
-          ? { caption: `Готово: ${String(stage.files)}`, tone: 'success' }
+          ? {
+              caption: `Готово ${String(stage.files)} из ${String(stage.total)}`,
+              tone: stage.files < stage.total ? 'warning' : 'success',
+            }
           : confirmed
             ? { caption: 'Можно формировать', tone: 'muted' }
             : { caption: 'После проверки', tone: 'muted' },

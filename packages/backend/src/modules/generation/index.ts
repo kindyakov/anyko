@@ -73,12 +73,12 @@ export interface GenerationStore {
     workspaceId: string,
     generationId: string,
     fileId: string,
+    errorCode: string,
   ): Promise<void>;
   finish(
     workspaceId: string,
     generationId: string,
-    status: 'succeeded' | 'partial' | 'failed',
-  ): Promise<void>;
+  ): Promise<'succeeded' | 'partial' | 'failed'>;
   fail(workspaceId: string, id: string): Promise<void>;
   stage(workspaceId: string, workId: string, key: string): Promise<void>;
   keys(workspaceId: string, workId: string): Promise<string[]>;

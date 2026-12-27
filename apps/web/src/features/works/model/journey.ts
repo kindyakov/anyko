@@ -33,7 +33,7 @@ export type WorkStage =
   | { kind: 'review'; run: Run; fields: number; conflicts: number }
   | { kind: 'confirmed' }
   | { kind: 'generating' }
-  | { kind: 'generated'; files: number };
+  | { kind: 'generated'; files: number; total: number };
 
 const active = (run: Run) =>
   run.status === 'queued' || run.status === 'running';
@@ -87,6 +87,7 @@ export function workStage(view: WorkView): WorkStage {
       kind: 'generated',
       files: generation.files.filter((file) => file.status === 'succeeded')
         .length,
+      total: generation.files.length,
     };
   if (view.work.confirmedRevision === view.work.revision)
     return { kind: 'confirmed' };
