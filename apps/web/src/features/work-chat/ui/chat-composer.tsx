@@ -65,8 +65,6 @@ export function ChatComposer({
     if (initialText !== undefined) input.current?.focus();
   }, [initialText]);
   const attempt = useRef<{
-    text: string;
-    mode: 'question' | 'edit' | undefined;
     scope: string;
     key: ReturnType<typeof createIdempotencyKey>;
   }>(null);
@@ -89,19 +87,9 @@ export function ChatComposer({
               allowProtected: grant === scopeFor(userText),
             }
           : undefined;
-      const scope = JSON.stringify([targetRunId, editTarget]);
-      if (
-        attempt.current?.text !== userText ||
-        attempt.current.mode !== mode ||
-        attempt.current.scope !== scope
-      ) {
-        attempt.current = {
-          text: userText,
-          mode,
-          scope,
-          key: createIdempotencyKey(),
-        };
-      }
+      const scope = JSON.stringify([targetRunId, mode, editTarget, userText]);
+      if (attempt.current?.scope !== scope)
+        attempt.current = { scope, key: createIdempotencyKey() };
       try {
         await send.mutateAsync({
           userText,

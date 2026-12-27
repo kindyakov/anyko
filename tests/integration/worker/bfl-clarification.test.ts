@@ -3,10 +3,10 @@ import { expect, test } from 'bun:test';
 import { bflDraftFragment, withBflDraftAgent } from './support/bfl-draft-agent';
 
 test('a clarification replaces the pending answer for its order without changing a later order', () => {
-  const startedA = Promise.withResolvers<void>();
-  const releaseA = Promise.withResolvers<void>();
-  const startedB = Promise.withResolvers<void>();
-  const releaseB = Promise.withResolvers<void>();
+  const startedA = Promise.withResolvers<undefined>();
+  const releaseA = Promise.withResolvers<undefined>();
+  const startedB = Promise.withResolvers<undefined>();
+  const releaseB = Promise.withResolvers<undefined>();
   const clarification = 'Проверь только сведения о регистрации.';
   let phase = 'old';
   let documentId: string;
@@ -46,11 +46,11 @@ test('a clarification replaces the pending answer for its order without changing
         });
         expect((await clarify(orderA, clarification, key)).status).toBe(202);
         expect((await api.workHttp.views.get(scope, workId)).agentRuns).toEqual(
-          [expect.objectContaining({ id: orderA, status: 'queued' })],
+          [{ id: orderA, status: 'queued' }],
         );
       } finally {
         phase = 'revised';
-        releaseA.resolve();
+        releaseA.resolve(undefined);
       }
       expect(await finished(orderA)).toMatchObject({ status: 'succeeded' });
       const view = await api.workHttp.views.get(scope, workId);
@@ -78,10 +78,10 @@ test('a clarification replaces the pending answer for its order without changing
           error: { code: 'REVISION_CONFLICT' },
         });
         expect((await api.workHttp.views.get(scope, workId)).agentRuns).toEqual(
-          [expect.objectContaining({ id: orderB, status: 'running' })],
+          [{ id: orderB, status: 'running' }],
         );
       } finally {
-        releaseB.resolve();
+        releaseB.resolve(undefined);
       }
       expect(await finished(orderB)).toMatchObject({ status: 'succeeded' });
     },
@@ -90,7 +90,7 @@ test('a clarification replaces the pending answer for its order without changing
       async calls({ messages }) {
         const payload = JSON.stringify(messages);
         if (phase === 'old') {
-          startedA.resolve();
+          startedA.resolve(undefined);
           await releaseA.promise;
           return [
             {
@@ -115,7 +115,7 @@ test('a clarification replaces the pending answer for its order without changing
         }
         if (phase === 'new') {
           expect(payload).not.toContain('Уточнение к первому поручению.');
-          startedB.resolve();
+          startedB.resolve(undefined);
           await releaseB.promise;
           return [];
         }
@@ -132,17 +132,21 @@ test('a saved address preserves 600 pages of coverage and gives the same order t
   const courtName = 'Арбитражный суд тестовой области';
   const previousCourt = 'Прежний арбитражный суд';
   const sourceValue = (index: number) =>
-    index === 0 ? courtName : index === 1 ? previousCourt : `Лист ${index + 1}`;
+    index === 0
+      ? courtName
+      : index === 1
+        ? previousCourt
+        : `Лист ${String(index + 1)}`;
   const fragments = Array.from({ length: 1000 }, (_, index) =>
     bflDraftFragment(
-      `page.${index + 1}`,
+      `page.${String(index + 1)}`,
       sourceValue(index),
       'native',
       index + 1,
     ),
   );
-  const priorAnswer = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
+  const priorAnswer = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
   let documentId: string;
   const batchSize = 32;
   const readPages = (from: number, to: number) =>
@@ -195,12 +199,12 @@ test('a saved address preserves 600 pages of coverage and gives the same order t
           revision: during.work.revision,
           values: { registrationAddress: revisedAddress },
         });
-        expect((await views.get(scope, workId)).agentRuns).toEqual([
-          expect.objectContaining({ id: runId, status: 'queued' }),
+        expect((await views.get(scope, workId)).agentRuns).toMatchObject([
+          { id: runId, status: 'queued' },
         ]);
       } finally {
         revised = true;
-        release.resolve();
+        release.resolve(undefined);
       }
       expect(await finished(runId)).toMatchObject({
         status: 'partial',
@@ -296,7 +300,7 @@ test('a saved address preserves 600 pages of coverage and gives the same order t
               },
             ];
           default:
-            priorAnswer.resolve();
+            priorAnswer.resolve(undefined);
             await release.promise;
             return [];
         }
