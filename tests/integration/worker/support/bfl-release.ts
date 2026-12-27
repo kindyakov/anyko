@@ -64,15 +64,20 @@ function workClient(
   };
 }
 
+interface StorageHooks {
+  beforeWrite?: (key: string) => Promise<void>;
+  beforeRead?: (key: string) => void;
+}
+
 export async function withPilotRelease(
   run: (fixture: Awaited<ReturnType<typeof pilotWork>>) => Promise<void>,
-  beforeWrite?: (key: string) => Promise<void>,
+  hooks: StorageHooks = {},
 ) {
   await withWorkerTestDatabase(
     process.env.TEST_DATABASE_URL,
     'bfl_release',
     async (databaseUrl) => {
-      const fixture = await pilotWork(databaseUrl, beforeWrite);
+      const fixture = await pilotWork(databaseUrl, hooks);
       try {
         await run(fixture);
       } finally {
@@ -84,7 +89,7 @@ export async function withPilotRelease(
 
 async function pilotWork(
   databaseUrl: string,
-  beforeWrite?: (key: string) => Promise<void>,
+  { beforeRead, beforeWrite }: StorageHooks,
 ) {
   const redisUrl = process.env.TEST_REDIS_URL;
   if (!redisUrl) throw new Error('TEST_REDIS_URL required');
@@ -105,6 +110,7 @@ async function pilotWork(
     exists: (key) => Promise.resolve(files.has(key)),
     get: (key) => {
       reads.push(key);
+      beforeRead?.(key);
       const bytes = files.get(key);
       if (!bytes) throw new Error('MISSING_OBJECT');
       return Promise.resolve(bytes);
@@ -195,6 +201,7 @@ async function pilotWork(
           prefix: `bfl-release-${crypto.randomUUID()}`,
         });
       },
+      reconcile: () => worker.jobs.reconcile(),
       stop,
     };
   } catch (error) {

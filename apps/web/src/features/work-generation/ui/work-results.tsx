@@ -1,97 +1,40 @@
 'use client';
-import { BadgeCheck, Download, FileType2, PackageCheck } from 'lucide-react';
+import { BadgeCheck, PackageCheck } from 'lucide-react';
 
-import { downloadGeneratedFile, type WorkView } from '@anyko/contracts/works';
+import { type WorkView } from '@anyko/contracts/works';
 import {
   Button,
-  buttonStyles,
   Disclosure,
   Notice,
   RelativeTime,
-  Spinner,
-  stagger,
   StatusPill,
   type Tone,
 } from '@anyko/ui';
 import { EventHorizon } from '@anyko/ui/brand';
 
-import { endpointUrl } from '@/lib/api/call';
-import { useWorkspaceId } from '@/lib/api/workspace';
-
 import { ConfirmFactsCard } from './confirm-facts-card';
+import { GeneratedFiles } from './generated-files';
 
 type Generation = WorkView['generations'][number];
-const generationTones: Record<Generation['status'], [string, Tone]> = {
-  queued: ['Формируется', 'progress'],
-  succeeded: ['Готово', 'success'],
-  partial: ['Готово частично', 'warning'],
-  failed: ['Ошибка', 'danger'],
+const generationTones: Record<Generation['status'], Tone> = {
+  queued: 'progress',
+  succeeded: 'success',
+  partial: 'warning',
+  failed: 'danger',
 };
 
-function Files({
-  workId,
-  generation,
-  large = false,
-}: {
-  workId: string;
-  generation: Generation;
-  large?: boolean;
-}) {
-  const workspaceId = useWorkspaceId();
+function GenerationStatus({ generation }: { generation: Generation }) {
+  const ready = generation.files.filter(
+    ({ status }) => status === 'succeeded',
+  ).length;
   return (
-    <ul
-      className={`grid gap-3 ${large ? 'md:grid-cols-2 xl:grid-cols-3' : ''}`}
-    >
-      {generation.files.map((file, index) => (
-        <li
-          key={file.id}
-          className={`animate-rise glass flex items-center gap-3 rounded-2xl border border-white/[0.07] p-4 ${stagger(index)}`}
-        >
-          <span className="relative grid size-12 shrink-0 place-items-center rounded-xl border border-sky-300/20 bg-sky-400/[0.06] text-sky-200">
-            <FileType2 size={22} strokeWidth={1.5} />
-            <span className="absolute -right-1.5 -bottom-1.5 rounded-md border border-white/10 bg-[#1b1b20] px-1 text-[9px] font-semibold text-zinc-300">
-              DOCX
-            </span>
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm leading-5 font-medium">{file.title}</p>
-            {file.errorCode ? (
-              <p role="status" className="mt-1 text-xs text-red-300">
-                Не удалось сформировать. Создайте комплект повторно.
-              </p>
-            ) : file.status === 'queued' ? (
-              <p className="text-muted mt-1 flex items-center gap-1.5 text-xs">
-                <Spinner className="size-3" /> Формируется
-              </p>
-            ) : (
-              <p className="text-muted mt-1 truncate text-xs">
-                {file.filename}
-              </p>
-            )}
-          </div>
-          {file.status === 'succeeded' && (
-            <a
-              href={endpointUrl(downloadGeneratedFile, {
-                params: {
-                  workspaceId,
-                  workId,
-                  generationId: generation.id,
-                  fileId: file.id,
-                },
-              })}
-              className={buttonStyles({
-                variant: 'secondary',
-                size: 'icon-sm',
-              })}
-              aria-label={`Скачать DOCX: ${file.title}`}
-              title="Скачать DOCX"
-            >
-              <Download size={16} />
-            </a>
-          )}
-        </li>
-      ))}
-    </ul>
+    <StatusPill tone={generationTones[generation.status]}>
+      {generation.status === 'queued'
+        ? 'Формируется'
+        : generation.status === 'failed' && ready === 0
+          ? 'Ошибка'
+          : `Сформировано ${String(ready)} из ${String(generation.files.length)}`}
+    </StatusPill>
   );
 }
 
@@ -116,7 +59,8 @@ export function WorkResults({
   onGenerate: () => void;
   onReview: () => void;
 }) {
-  const pilot = view.facts.questions !== undefined;
+  const questions = view.facts.questions?.length;
+  const pilot = questions !== undefined;
   const needsReview = !!view.facts.needsReview?.length;
   const confirmed =
     !needsReview && view.work.confirmedRevision === view.work.revision;
@@ -193,12 +137,23 @@ export function WorkResults({
         </li>
       </ol>
       <section aria-labelledby="files-title">
-        <h2
-          id="files-title"
-          className="font-heading mb-4 text-xl font-bold tracking-tight"
-        >
-          Готовые документы
-        </h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2
+            id="files-title"
+            className="font-heading text-xl font-bold tracking-tight"
+          >
+            Готовые документы
+          </h2>
+          {questions === 0 ? (
+            <p className="text-muted text-xs">Открытые вопросы · 0</p>
+          ) : (
+            questions !== undefined && (
+              <Button variant="ghost" size="sm" onClick={onReview}>
+                Открытые вопросы · {questions}
+              </Button>
+            )
+          )}
+        </div>
         {!latest ? (
           <div className="glass flex flex-col items-center rounded-3xl border border-dashed border-white/10 px-6 py-12 text-center">
             <EventHorizon
@@ -226,9 +181,7 @@ export function WorkResults({
               <p className="font-heading text-lg font-bold">
                 {latest.confirmed ? 'Комплект документов' : 'Черновой комплект'}
               </p>
-              <StatusPill tone={generationTones[latest.status][1]}>
-                {generationTones[latest.status][0]}
-              </StatusPill>
+              <GenerationStatus generation={latest} />
               <span className="text-muted text-xs">
                 версия сведений {latest.revision} ·{' '}
                 <RelativeTime value={latest.createdAt} />
@@ -243,7 +196,7 @@ export function WorkResults({
                 </Notice>
               </div>
             )}
-            <Files workId={view.work.id} generation={latest} large />
+            <GeneratedFiles workId={view.work.id} generation={latest} large />
           </div>
         )}
         {older.length > 0 && (
@@ -255,20 +208,24 @@ export function WorkResults({
               </span>
             }
           >
-            <ul className="grid gap-5">
+            <ul aria-label="Предыдущие выпуски" className="grid gap-5">
               {older.map((generation) => (
                 <li key={generation.id}>
                   <p className="text-muted mb-2 flex flex-wrap items-center gap-2 text-xs">
                     {generation.confirmed ? 'Документы' : 'Черновик'} · версия{' '}
                     {generation.revision} ·{' '}
                     <RelativeTime value={generation.createdAt} />
+                    <GenerationStatus generation={generation} />
                   </p>
                   {generation.revision !== view.work.revision && (
                     <p className="text-muted mb-2 text-xs">
                       Сведения или источники изменились после формирования.
                     </p>
                   )}
-                  <Files workId={view.work.id} generation={generation} />
+                  <GeneratedFiles
+                    workId={view.work.id}
+                    generation={generation}
+                  />
                 </li>
               ))}
             </ul>

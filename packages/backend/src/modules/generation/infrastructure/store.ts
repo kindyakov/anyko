@@ -98,31 +98,24 @@ export function createGenerationStore(
           workId: input.workId,
           generationId: input.id,
           id: input.fileId,
+          status: 'queued',
         },
         data: { status: 'succeeded', key: input.key, checksum: input.checksum },
       });
     },
-    async failFile(workspaceId, generationId, fileId) {
+    async failFile(workspaceId, generationId, fileId, errorCode) {
       await db.workGenerationFile.updateMany({
         where: { workspaceId, generationId, id: fileId, status: 'queued' },
-        data: { status: 'failed', errorCode: 'DOCUMENT_GENERATION_FAILED' },
+        data: { status: 'failed', errorCode },
       });
     },
-    async finish(workspaceId, id, status) {
-      await db.workGeneration.updateMany({
-        where: { workspaceId, id },
-        data: { status },
-      });
-    },
+    finish: (workspaceId, id) => finishGeneration(db, workspaceId, id),
     async fail(workspaceId, id) {
-      await db.workGeneration.updateMany({
-        where: { workspaceId, id },
-        data: { status: 'failed' },
-      });
       await db.workGenerationFile.updateMany({
         where: { workspaceId, generationId: id, status: 'queued' },
         data: { status: 'failed', errorCode: 'GENERATION_INTERRUPTED' },
       });
+      await finishGeneration(db, workspaceId, id);
     },
     async stage(workspaceId, workId, key) {
       await db.workArtifact.create({ data: { workspaceId, workId, key } });
@@ -149,6 +142,25 @@ export function createGenerationStore(
       await db.workArtifact.deleteMany({ where: { workspaceId, workId } });
     },
   };
+}
+
+async function finishGeneration(
+  db: Pick<Database, 'workGeneration' | 'workGenerationFile'>,
+  workspaceId: string,
+  id: string,
+) {
+  const files = await db.workGenerationFile.findMany({
+    where: { workspaceId, generationId: id },
+    select: { status: true },
+  });
+  const ready = files.filter(({ status }) => status === 'succeeded').length;
+  const status =
+    ready === 0 ? 'failed' : ready === files.length ? 'succeeded' : 'partial';
+  await db.workGeneration.updateMany({
+    where: { workspaceId, id },
+    data: { status },
+  });
+  return status;
 }
 
 // Результаты генерации внутри транзакции действия: токен превращается в клиент транзакции драйвера.
