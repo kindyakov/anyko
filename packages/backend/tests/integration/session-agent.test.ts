@@ -724,10 +724,33 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
       '\n</material-findings>';
     const withFindings = await invoke();
     expect(withFindings).toEqual({ ...result, materialFindings: [finding] });
-    responseSummary =
-      summary + '\n<material-findings>\n{bad json\n</material-findings>';
-    expect(await invoke()).toEqual(result);
-    expect(calls - beforeFindings).toBe(2);
+    const pageFindings = Array.from({ length: 50 }, (_, index) => ({
+      ...finding,
+      page: index + 1,
+    }));
+    responseSummary = `${summary}\r\n<material-findings>${JSON.stringify(pageFindings)}</material-findings>`;
+    expect(await invoke()).toEqual({
+      ...result,
+      materialFindings: pageFindings,
+    });
+    for (const note of [
+      '\n<material-findings>\n{bad json\n</material-findings>',
+      `\r\n<material-findings>${JSON.stringify(pageFindings)}`,
+      `\n<material-findings>${JSON.stringify([finding])}${' '.repeat(12_001)}</material-findings>`,
+    ]) {
+      responseSummary = summary + note;
+      expect(await invoke()).toEqual(result);
+    }
+    expect(calls - beforeFindings).toBe(5);
+    for (const prose of [
+      'В тексте упомянут <material-findings> как пример тега.',
+      'Пример разметки:\n<material-findings>[]</material-findings>\nКонец примера.',
+    ]) {
+      responseSummary = prose;
+      expect(await invoke()).toEqual({ ...result, summary: prose });
+    }
+    responseSummary = `${'А'.repeat(4_001)}\n<material-findings>[]</material-findings>`;
+    expect(await failure(invoke())).toBe('LLM_INVALID_RESPONSE');
     responseSummary = summary;
     for (const table of [
       '<table><tr><td>Имя</td><td>Анна</td></tr></table>',
