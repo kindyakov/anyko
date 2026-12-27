@@ -48,7 +48,9 @@ export const resolveQuestion =
         ...next,
         manual: tracked ? next.manual : [...new Set([...next.manual, field])],
         questions: questions.map((entry) =>
-          entry.id === questionId ? { ...entry, resolved: true } : entry,
+          entry.id === questionId
+            ? { ...entry, resolved: true, resolution: action }
+            : entry,
         ),
       },
       origin,

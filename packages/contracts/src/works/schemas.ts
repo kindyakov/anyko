@@ -13,6 +13,7 @@ import { documentSchema } from '../documents';
 import { agentSessionSchema } from './agent-session';
 import {
   obligationEditsSchema,
+  obligationId,
   obligationStateSchema,
 } from './obligation-draft';
 export type {
@@ -91,9 +92,11 @@ export const factsSchema = z
         z.strictObject({
           id: z.uuid(),
           field: fieldKeySchema,
+          rowId: obligationId.optional(),
+          column: fieldKeySchema.optional(),
           runId: z.uuid(),
           explanation: z.string().min(1).max(2000),
-          evidence: z.array(evidenceSchema).min(1).max(12),
+          evidence: z.array(evidenceSchema).max(12),
           previous: fieldValueSchema,
           previousEvidence: z.array(evidenceSchema),
           proposed: fieldValueSchema.optional(),
@@ -229,6 +232,10 @@ export const workResponseSchema = z.object({
   work: workSummarySchema,
   session: agentSessionSchema.nullable().optional(),
   package: documentPackageSchema,
+  draftHistory: z.literal(true).optional(),
+  packageUpgrades: z
+    .array(z.object({ version: z.string(), title: z.string() }))
+    .optional(),
   fillingContext: z
     .object({
       referenceDate: z.iso.date(),

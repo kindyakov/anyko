@@ -60,3 +60,17 @@ export interface AgentPolicy {
     ): string | undefined;
   };
 }
+
+export function modelFields(
+  fields: readonly FieldDefinition[],
+  policy: AgentPolicy['modelFields'],
+) {
+  return fields
+    .filter(({ key }) => !policy?.serverFields.includes(key))
+    .map((field) => ({
+      ...field,
+      columns: field.columns.filter(
+        ({ key }) => !policy?.serverColumns.includes(key),
+      ),
+    }));
+}

@@ -23,6 +23,10 @@ import {
   draftRevisionPageSize,
 } from './draft-revisions';
 import {
+  comparePackageQuery,
+  packageComparisonSchema,
+} from './package-comparison';
+import {
   createdWorkResponseSchema,
   createWorkSchema,
   defaultWorkPageSize,
@@ -345,11 +349,34 @@ export const analyzeWork = endpoint({
   idempotency: 'key',
 });
 
+export const getWorkDocumentDeletionImpact = endpoint({
+  summary: 'Показывает последствия снятия связи исходника с работой',
+  method: 'GET',
+  path: '/workspaces/:workspaceId/works/:workId/documents/:documentId/deletion-impact',
+  params: workDocumentParams,
+  response: json(
+    z.object({
+      revision: revisionSchema.shape.revision,
+      preservesDraft: z.boolean(),
+      affectedFields: z.array(z.string()),
+    }),
+  ),
+  status: 200,
+  errors: ['FORBIDDEN', 'NOT_FOUND', 'INVALID_WORK_INPUT'],
+  invalid: 'INVALID_WORK_INPUT',
+});
+
 export const removeWorkDocument = endpoint({
   summary: 'Убирает связь исходного документа с работой',
   method: 'DELETE',
   path: '/workspaces/:workspaceId/works/:workId/documents/:documentId',
   params: workDocumentParams,
+  query: z.strictObject({
+    revision: z.coerce
+      .number<string | number>()
+      .pipe(revisionSchema.shape.revision)
+      .optional(),
+  }),
   response: json(deletingStatusSchema),
   status: 202,
   errors: ['FORBIDDEN', 'NOT_FOUND', 'REVISION_CONFLICT', 'INVALID_WORK_INPUT'],
@@ -489,6 +516,43 @@ export const confirmWork = endpoint({
   idempotency: 'natural',
 });
 
+export const getWorkPackageComparison = endpoint({
+  summary: 'Сравнивает текущую и выбранную версии пакета работы',
+  method: 'GET',
+  path: '/workspaces/:workspaceId/works/:workId/package-comparison',
+  params: workParams,
+  query: comparePackageQuery,
+  response: json(packageComparisonSchema),
+  status: 200,
+  errors: ['FORBIDDEN', 'NOT_FOUND', 'CLEANUP_PENDING', 'INVALID_WORK_INPUT'],
+  invalid: 'INVALID_WORK_INPUT',
+});
+
+export const upgradeWorkPackage = endpoint({
+  summary: 'Применяет подтверждённое сравнение версий пакета к той же работе',
+  method: 'POST',
+  path: '/workspaces/:workspaceId/works/:workId/upgrade',
+  params: workParams,
+  body: json(
+    revisionSchema.extend({
+      targetVersion: comparePackageQuery.shape.targetVersion,
+      comparison: packageComparisonSchema.shape.comparison,
+    }),
+  ),
+  response: json(z.strictObject({ status: z.literal('updated') })),
+  status: 200,
+  errors: [
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'CLEANUP_PENDING',
+    'REVISION_CONFLICT',
+    'WORK_BUSY',
+    'INVALID_WORK_INPUT',
+  ],
+  invalid: 'INVALID_WORK_INPUT',
+  idempotency: 'natural',
+});
+
 export const listDraftRevisions = endpoint({
   summary: 'Показывает изменения черновика и историю редакций',
   method: 'GET',
@@ -520,6 +584,7 @@ export const restoreDraftRevision = endpoint({
     'NOT_FOUND',
     'CLEANUP_PENDING',
     'REVISION_CONFLICT',
+    'WORK_BUSY',
     'INVALID_WORK_INPUT',
   ],
   invalid: 'INVALID_WORK_INPUT',

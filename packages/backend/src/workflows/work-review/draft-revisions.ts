@@ -7,6 +7,7 @@ import type { Right } from '../../platform/scope';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
 import { changeWork } from '../change-work';
+import { requireIdleWork } from '../work-command-guards';
 import type { WorkDependencies } from '../work-dependencies';
 import { requireCleanSources, requireWork, workLockKey } from '../work-guards';
 
@@ -49,7 +50,10 @@ export const readRevisions =
       await requireDraftActor(deps, scope, 'works.read');
       const work = await requireWork(deps.works.queries, scope, workId);
       await requireCleanSources(deps.works.queries, scope, workId);
-      if (!usesDraftHistory(work.packageVersion))
+      if (
+        !usesDraftHistory(work.packageVersion) &&
+        !(await deps.facts.revisions.hasHistory({ workspaceId, workId }))
+      )
         throw new WorkError('NOT_FOUND');
       const { description, factPolicy } = deps.resolvePackage(
         work.packageVersion,
@@ -60,6 +64,7 @@ export const readRevisions =
         factPolicy,
         page,
         pageSize,
+        (version) => deps.resolvePackage(version).description.fields,
       );
       const authors = await deps.actorNames(workspaceId, [
         ...new Set(
@@ -110,12 +115,9 @@ export const restoreRevision =
         workId,
         expectedRevision: revision,
         command: 'edit',
-        advance: 'draft',
         event: 'facts.changed',
       },
       ({ work }) => {
-        if (!usesDraftHistory(work.packageVersion))
-          throw new WorkError('NOT_FOUND');
         if (targetRevision >= revision)
           throw new WorkError('INVALID_WORK_INPUT');
         return async (tx) => {
@@ -133,9 +135,18 @@ export const restoreRevision =
               actorId: scope.userId,
               authorKind: 'lawyer',
             },
-            deps.resolvePackage(work.packageVersion).description.fields,
+            (version) => deps.resolvePackage(version).description.fields,
           );
           if (!restored) throw new WorkError('NOT_FOUND');
+          const switched = restored !== work.packageVersion;
+          if (switched)
+            requireIdleWork(
+              await deps.processing.in(tx).queries.isActive(scope, workId),
+            );
+          await deps.works.in(tx).internal.touch(scope.workspaceId, workId, {
+            expectedRevision: revision,
+            ...(switched && { packageVersion: restored, inputChanged: true }),
+          });
         };
       },
     );

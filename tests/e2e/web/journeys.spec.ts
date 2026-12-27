@@ -813,29 +813,49 @@ test('uploading matching content offers reuse or a separate source in recognitio
   await expect(page.getByText('Использован файл из каталога')).toBeVisible();
   await expect(catalog.getByText('E2E 46 другое имя.pdf')).toHaveCount(0);
 
+  await expect(
+    catalog
+      .getByRole('listitem')
+      .filter({ hasText: original })
+      .getByText('Распознан', { exact: true }),
+  ).toBeVisible();
   const copy = 'E2E 46 копия из каталога.pdf';
-  await input.setInputFiles(file(copy));
-  const recognitionCopy = wasUploaded('/recognitions');
-  await match.getByRole('button', { name: 'Загрузить отдельно' }).click();
-  const separate = (await (await recognitionCopy).json()) as {
-    document: { id: string };
-  };
-  expect(separate.document.id).not.toBe(first.document.id);
-  await expect(catalog.getByText(copy)).toBeVisible();
-
-  await page.getByRole('link', { name: /Работы/ }).click();
-  await page.getByRole('button', { name: 'Новая работа' }).click();
-  const creation = page.getByRole('dialog', { name: 'Новая работа' });
-  await creation.getByLabel('Название работы').fill('E2E 46 переиспользование');
-  await creation.getByRole('button', { name: 'Создать и открыть' }).click();
+  const ocr = 'http://127.0.0.1:3031/__e2e/ocr';
+  const originalMatch = match.getByRole('radio', {
+    name: /^E2E 46 исходник\.pdf/u,
+  });
+  const copyMatch = match.getByRole('radio', {
+    name: /^E2E 46 копия из каталога\.pdf/u,
+  });
   const workInput = page.getByLabel('Файлы клиента');
-  await workInput.setInputFiles(file('E2E 46 не загружен.pdf'));
-  await page
-    .getByRole('button', { name: 'Только загрузить', exact: true })
-    .click();
-  await match
-    .getByRole('radio', { name: new RegExp(original.replace('.', '\\.')) })
-    .check();
+  let separate: { document: { id: string } };
+  await expect(await page.request.post(ocr + '/hold')).toBeOK();
+  try {
+    await input.setInputFiles(file(copy));
+    const recognitionCopy = wasUploaded('/recognitions');
+    await match.getByRole('button', { name: 'Загрузить отдельно' }).click();
+    separate = (await (await recognitionCopy).json()) as typeof separate;
+    expect(separate.document.id).not.toBe(first.document.id);
+    await expect(catalog.getByText(copy)).toBeVisible();
+
+    await page.getByRole('link', { name: /Работы/ }).click();
+    await page.getByRole('button', { name: 'Новая работа' }).click();
+    const creation = page.getByRole('dialog', { name: 'Новая работа' });
+    await creation
+      .getByLabel('Название работы')
+      .fill('E2E 46 переиспользование');
+    await creation.getByRole('button', { name: 'Создать и открыть' }).click();
+    await workInput.setInputFiles(file('E2E 46 не загружен.pdf'));
+    await page
+      .getByRole('button', { name: 'Только загрузить', exact: true })
+      .click();
+    await expect(originalMatch).toBeChecked();
+    await expect(copyMatch).toBeDisabled();
+  } finally {
+    await expect(await page.request.post(ocr + '/release')).toBeOK();
+  }
+  await expect(copyMatch).toBeEnabled();
+  await expect(originalMatch).toBeChecked();
   const attached = page.waitForResponse(
     (response) =>
       response.url().endsWith('/attach') && response.status() === 200,

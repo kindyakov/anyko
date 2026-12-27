@@ -1,8 +1,12 @@
+import { LlmError } from '@anyko/llm';
+
 import type {
   ChatSourceFragment,
   ChatSourceReader,
 } from '../../modules/agents';
 import type { DocumentImage, SourceFragment } from '../../modules/documents';
+import type { WorkAttempt } from '../../modules/processing';
+import { callModel } from '../work-analysis/model-call';
 import type { WorkDependencies } from '../work-dependencies';
 
 type SourceRef = { id: string; filename: string; revision: number };
@@ -32,6 +36,9 @@ function projectFragment(fragment: SourceFragment): ChatSourceFragment {
     kind,
     origin,
     position: label,
+    ...(position.type === 'raster' && { raster: true }),
+    ...(position.type === 'pdf' && { page: position.page }),
+    ...(position.type === 'docx' && { block: position.block }),
     ...(text && { text }),
     ...(rows && { rows }),
     ...(partial && { partial }),
@@ -40,7 +47,7 @@ function projectFragment(fragment: SourceFragment): ChatSourceFragment {
   };
 }
 
-export function createChatSources(
+function createChatSources(
   deps: Pick<WorkDependencies, 'documents' | 'processing'>,
   workspaceId: string,
   workId: string,
@@ -154,4 +161,92 @@ export function createChatSources(
       return visual.description;
     },
   };
+}
+
+export function createWorkAgentSources(
+  deps: Pick<
+    WorkDependencies,
+    'agents' | 'documents' | 'logger' | 'newId' | 'processing'
+  >,
+  input: {
+    run: WorkAttempt['run'];
+    sessionId: string;
+    documents: readonly SourceRef[];
+    config: Awaited<
+      ReturnType<WorkDependencies['connections']['internal']['connection']>
+    >;
+    assertCurrent(): Promise<void>;
+  },
+) {
+  const { run, sessionId, documents, config } = input;
+  const assertCurrent = () => input.assertCurrent();
+  const { workspaceId, workId, id: runId } = run;
+  const history = deps.agents.internal.history.record({
+    workspaceId,
+    workId,
+    runId,
+    sessionId,
+  });
+  return createChatSources(
+    deps,
+    workspaceId,
+    workId,
+    documents,
+    async (input) => {
+      try {
+        await assertCurrent();
+        const {
+          documentId,
+          imagePath,
+          image,
+          question,
+          signal: visualSignal,
+        } = input;
+        const callId = deps.newId();
+        const visual = await callModel({
+          logger: deps.logger,
+          callId,
+          runId,
+          correlationId: run.correlationId,
+          stage: 'vision',
+          provider: config.connection.id,
+          model: config.visionModel,
+          execute: () =>
+            deps.agents.model.describe({
+              trace: {
+                correlationId: run.correlationId,
+                jobId: runId,
+                stage: 'ocr',
+                documentId,
+              },
+              observe: history.observe({
+                interactionId: callId,
+                stage: 'vision',
+                documentId,
+                imagePath,
+                provider: config.connection.id,
+                model: config.visionModel,
+              }),
+              assertCurrent,
+              connection: config.connection,
+              modelId: config.visionModel,
+              disableReasoning: config.visionDisableReasoning,
+              threadId: callId,
+              resource: `${workspaceId}:${workId}`,
+              bytes: image.bytes,
+              mediaType: image.contentType,
+              question,
+              signal: visualSignal,
+            }),
+        });
+        await assertCurrent();
+        return visual.description;
+      } catch (error) {
+        input.signal.throwIfAborted();
+        await assertCurrent();
+        if (!(error instanceof LlmError)) throw error;
+        return null;
+      }
+    },
+  );
 }

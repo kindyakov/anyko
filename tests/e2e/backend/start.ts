@@ -18,11 +18,34 @@ import { E2E_QUEUE_PREFIX, parseE2eConfig } from './config';
 const env = parseE2eConfig(process.env);
 const fixturePool = createDatabasePool(env.E2E_DATABASE_URL);
 const fixtureDb = createDatabase(fixturePool);
+function processingPause() {
+  let gate: ReturnType<typeof Promise.withResolvers<undefined>> | undefined;
+  let entered = false;
+  return {
+    hold: () => {
+      gate ??= Promise.withResolvers<undefined>();
+    },
+    release: () => {
+      gate?.resolve(undefined);
+      gate = undefined;
+      entered = false;
+    },
+    status: () => ({ entered }),
+    async wait() {
+      if (!gate) return;
+      entered = true;
+      await gate.promise;
+    },
+  };
+}
+
+const generationPause = processingPause();
+const ocrPause = processingPause();
 const files = new Map<string, Uint8Array>();
 const storage: SourceStorage = {
-  put(key, bytes) {
+  async put(key, bytes) {
+    if (key.startsWith('generated/')) await generationPause.wait();
     files.set(key, bytes.slice());
-    return Promise.resolve();
   },
   get(key) {
     const bytes = files.get(key);
@@ -38,17 +61,10 @@ const storage: SourceStorage = {
   },
 };
 const delay = () => Bun.sleep(env.E2E_PROCESSING_DELAY_MS);
-let ocrHeld = false;
-const ocrWaiters = new Set<() => void>();
-function releaseOcr() {
-  ocrHeld = false;
-  for (const release of ocrWaiters) release();
-  ocrWaiters.clear();
-}
 const parser: DocumentParser = {
   async parseDocument(bytes, _format, attemptId) {
     await delay();
-    if (ocrHeld) await new Promise<void>((resolve) => ocrWaiters.add(resolve));
+    await ocrPause.wait();
     const attempt = await fixtureDb.runAttempt.findUniqueOrThrow({
       where: { id: attemptId },
       include: { run: { select: { revision: true } } },
@@ -105,9 +121,18 @@ const parser: DocumentParser = {
   },
   async eraseAttempt() {},
 };
+let modelCalls = 0;
+const modelFetch = Object.assign(
+  (...args: Parameters<typeof chatModelFetch>) => {
+    modelCalls += 1;
+    return chatModelFetch(...args);
+  },
+  { preconnect: chatModelFetch.preconnect },
+);
 const agents: DocumentAgents = {
-  ...createDocumentAgents({ pool: fixturePool, fetch: chatModelFetch }),
+  ...createDocumentAgents({ pool: fixturePool, fetch: modelFetch }),
   async describe() {
+    modelCalls += 1;
     await delay();
     return {
       description: 'Тестовое изображение',
@@ -115,10 +140,12 @@ const agents: DocumentAgents = {
     };
   },
   async extract() {
+    modelCalls += 1;
     await delay();
     return { candidates: [], usage: { inputTokens: 0, outputTokens: 0 } };
   },
   async reconcile() {
+    modelCalls += 1;
     await delay();
     return {
       summary: 'Тестовый контекст',
@@ -172,7 +199,8 @@ let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
-  releaseOcr();
+  ocrPause.release();
+  generationPause.release();
   await app?.stop();
   await Promise.allSettled([worker.stop(), api.stop()]);
   await fixtureDb.$disconnect();
@@ -203,10 +231,12 @@ try {
     },
     ready: () => jobs.state() === 'ready',
   })
-    .post('/__e2e/ocr/hold', () => {
-      ocrHeld = true;
-    })
-    .post('/__e2e/ocr/release', releaseOcr)
+    .get('/__e2e/model-calls', () => ({ count: modelCalls }))
+    .post('/__e2e/ocr/hold', ocrPause.hold)
+    .post('/__e2e/ocr/release', ocrPause.release)
+    .post('/__e2e/generation/hold', generationPause.hold)
+    .post('/__e2e/generation/release', generationPause.release)
+    .get('/__e2e/generation/held', generationPause.status)
     .post(
       '/__e2e/events/disconnect/:workspaceId/:workId',
       async ({ params }) => {

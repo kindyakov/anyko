@@ -59,7 +59,13 @@ export function UploadMatchDialog({
   const reusable = (document: DocumentSummary) =>
     !attached || attached.has(document.id) || document.readyRevision != null;
   const [selection, setSelected] = useState<string>();
-  const selected = selection ?? current?.items.find(reusable)?.id;
+  const initialSelection = page.isPlaceholderData
+    ? undefined
+    : current?.items.find(reusable)?.id;
+  // Обновление каталога сохраняет выбор, уже показанный пользователю.
+  if (selection === undefined && initialSelection !== undefined)
+    setSelected(initialSelection);
+  const selected = selection ?? initialSelection;
   const choice = current?.items.find(
     (document) => document.id === selected && reusable(document),
   );
@@ -84,7 +90,7 @@ export function UploadMatchDialog({
               type="radio"
               name="catalog-match"
               className="accent-brand-hot size-4"
-              disabled={!reusable(document)}
+              disabled={page.isPlaceholderData || !reusable(document)}
               checked={selected === document.id}
               onChange={() => {
                 setSelected(document.id);

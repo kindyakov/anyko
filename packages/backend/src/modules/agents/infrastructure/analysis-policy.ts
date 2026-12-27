@@ -1,12 +1,11 @@
 import { z } from 'zod';
 
-import type { AgentPolicy } from '../../../profiles/agent-policy';
+import { type AgentPolicy, modelFields } from '../../../profiles/agent-policy';
 import { extractedCandidateSchema } from '../../../profiles/candidate';
 import type { FieldDefinition } from '../../../profiles/fields';
 
 import {
   modelCandidateSchema,
-  modelFields,
   modelFieldValueInstructions,
   modelQuoteInstructions,
 } from './model-field-value';

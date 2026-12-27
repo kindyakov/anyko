@@ -13,6 +13,7 @@ import { editValues } from './application/edit-values';
 import { readAnalysisFacts } from './application/read-analysis-facts';
 import { readFacts } from './application/read-facts';
 import { resolveQuestion } from './application/resolve-question';
+import { detachDraftSource } from './domain/detach-source';
 import { filterObligationEvidence } from './domain/obligation-draft';
 import { restoreDraft } from './domain/restore-draft';
 import { packageFacts, refreshFactEvidence } from './domain/values';
@@ -29,8 +30,17 @@ export interface FactsDeps {
 export function createFactsModule(deps: FactsDeps): FactsModule {
   const bind = (store: FactsStore): FactsPorts => ({
     revisions: {
-      read: (ref, fields, policy, page, pageSize) =>
-        readDraftHistory(store, ref, fields, policy, page, pageSize),
+      read: (ref, fields, policy, page, pageSize, versionFields) =>
+        readDraftHistory(
+          store,
+          ref,
+          fields,
+          policy,
+          page,
+          pageSize,
+          versionFields,
+        ),
+      hasHistory: (ref) => draftRevisionStore(store).hasHistory(ref),
       recorded: (ref, revision) =>
         draftRevisionStore(store).recorded(ref, revision),
       async accept(ref, revision) {
@@ -38,25 +48,68 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
         await draftRevisionStore(store).accept(ref, revision, facts);
       },
       resolveQuestion: resolveQuestion(store),
-      async restore(ref, origin, fields) {
-        const previous = await draftRevisionStore(store).find(
+      publishAgent: (ref, before, after, origin) =>
+        saveDraftRevision(store, ref, before, after, origin),
+      async transfer(ref, origin, after) {
+        const before = await store.get(ref.workspaceId, ref.workId);
+        await saveDraftRevision(store, ref, before, after, origin);
+      },
+      async restore(
+        { workspaceId, workId, packageVersion },
+        origin,
+        versionFields,
+      ) {
+        const ref = { workspaceId, workId };
+        const target = await draftRevisionStore(store).find(
           ref,
           origin.restoredFrom,
         );
-        if (!previous) return false;
-        const current = await store.get(ref.workspaceId, ref.workId);
+        if (!target) return null;
+        const current = await store.get(workspaceId, workId);
+        const change = {
+          ...origin,
+          packageVersion: target.packageVersion,
+          ...(target.packageVersion !== packageVersion && {
+            previousPackageVersion: packageVersion,
+          }),
+        };
         await saveDraftRevision(
           store,
           ref,
           current,
-          restoreDraft(current, previous, fields, origin),
-          origin,
+          restoreDraft(
+            current,
+            target.facts,
+            versionFields(target.packageVersion),
+            change,
+          ),
+          change,
         );
-        return true;
+        return target.packageVersion;
       },
     },
     internal: {
       erase: (workspaceId, workId) => store.erase(workspaceId, workId),
+      async detachDraftSource(
+        { workspaceId, workId, packageVersion },
+        documentId,
+        packageEvidence,
+      ) {
+        const detach = (facts: WorkFacts, version: string) => {
+          const { fields, policy } = packageEvidence(version);
+          return detachDraftSource(facts, documentId, fields, policy ?? {});
+        };
+        await store.revisions?.rewriteSource(
+          { workspaceId, workId },
+          documentId,
+          detach,
+        );
+        await store.save(
+          workspaceId,
+          workId,
+          detach(await store.get(workspaceId, workId), packageVersion),
+        );
+      },
       async purgeSourceHistory(workspaceId, workId, documentId) {
         await store.revisions?.purgeSource({ workspaceId, workId }, documentId);
       },
@@ -99,7 +152,7 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
           facts.obligations = filterObligationEvidence(
             facts.obligations,
             allows,
-            { includeQuotes: true },
+            { includeQuotes: true, includeHistorySources: true },
           );
         await store.save(workspaceId, workId, facts);
         return packageFacts(facts, fields);

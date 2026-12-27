@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   isTemplateFilling,
   prepareTemplate,
@@ -14,6 +16,7 @@ import { bflAgentPolicy } from '../profiles/bfl/agent-policy';
 import { bflFactPolicy } from '../profiles/bfl/fact-policy';
 import {
   bflPackageDescriptions,
+  bflPilotUpgrade,
   defaultBflPackage,
 } from '../profiles/bfl/package-descriptions';
 import { pilotBflVersion } from '../profiles/bfl/packages/bfl-bankruptcy/versions/v16';
@@ -29,6 +32,8 @@ import type {
 } from '../workflows/work-package';
 
 import { bflTemplateBytes } from './template-assets';
+
+const bflUpgrade = bflPilotUpgrade(isDeepStrictEqual);
 
 export interface ProcessingProfile {
   id: string;
@@ -163,7 +168,12 @@ export function createProcessingProfiles(
     packages.set(pack.version, {
       profile: profileRef,
       description: pack,
+      publication: description,
+      ...(pack.version === pilotBflVersion && {
+        upgrade: bflUpgrade,
+      }),
       requiresFillingPreview: pack.version === pilotBflVersion,
+      authoring: description.authoring,
       factPolicy: profile.factPolicy,
       ...(pack.version === pilotBflVersion &&
         orderedRequirements.length > 0 && {

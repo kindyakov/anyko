@@ -33,6 +33,7 @@ export function createWorkStore(
     revision: number;
     inputRevision: number;
     confirmedRevision: number | null;
+    defaultDocumentDate: string | null;
     createdAt: Date;
     updatedAt: Date;
   }) =>
@@ -257,6 +258,7 @@ export function createWorkStore(
         },
         data: {
           revision: { increment: 1 },
+          ...(input.packageVersion && { packageVersion: input.packageVersion }),
           ...(input.inputChanged ? { inputRevision: { increment: 1 } } : {}),
           confirmedRevision: input.confirmed
             ? input.expectedRevision + 1
@@ -275,6 +277,12 @@ export function createWorkStore(
           AND revision = ${revision} AND "deletedAt" IS NULL
         FOR UPDATE`;
       if (work.length !== 1) throw new WorkError('REVISION_CONFLICT');
+    },
+    async preserveDefaultDocumentDate(workspaceId, id, date) {
+      await db.work.updateMany({
+        where: { workspaceId, id, defaultDocumentDate: null, deletedAt: null },
+        data: { defaultDocumentDate: date },
+      });
     },
     async event(workspaceId, workId, kind) {
       await db.workEvent.create({

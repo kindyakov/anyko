@@ -2,7 +2,7 @@
 import { Tabs } from '@base-ui/react/tabs';
 import { RotateCw } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { type WorkView } from '@anyko/contracts/works';
 import { Button, Notice, Skeleton, useWideLayout } from '@anyko/ui';
@@ -15,6 +15,7 @@ import {
   type ViewedDocument,
 } from '@/features/document-recognition';
 import {
+  PackageUpgradeDialog,
   ReleasePreview,
   reviewSummary,
   UnsavedFactsBar,
@@ -119,8 +120,11 @@ function WorkBody({
   const workspaceId = useWorkspaceId();
   const [step, setStep] = useState<StepKey>();
   const [viewing, setViewing] = useState<ViewedDocument>();
+  const sourceReturnFocus = useRef<HTMLElement | null>(null);
+  const lastDraftField = useRef<HTMLElement | null>(null);
   const [agentOpen, setAgentOpen] = useState(false);
   const [releasePreview, setReleasePreview] = useState(false);
+  const [comparingPackages, setComparingPackages] = useState(false);
   const [agentTab, setAgentTab] = useState<AgentTab>('chat');
   const checklist = useWorkChecklist(workspaceId, view);
   const [checklistOpen, setChecklistOpen] = useState(false);
@@ -165,15 +169,16 @@ function WorkBody({
       void previewRelease();
     else startRelease();
   };
-  async function deleteDocument(document: Document) {
-    facts.discard();
-    await commands.remove(document.id);
+  async function deleteDocument(document: Document, revision: number) {
+    await commands.remove(document.id, revision);
   }
   const openDocument = (
     document: Document,
     page?: number,
     selection?: SourceSelection,
+    returnFocus?: HTMLElement,
   ) => {
+    sourceReturnFocus.current = returnFocus ?? null;
     setViewing({
       id: document.id,
       filename: document.filename,
@@ -187,6 +192,10 @@ function WorkBody({
     });
   };
   const current = step ?? stepOf(stage);
+  useLayoutEffect(() => {
+    if (current === 'review' && lastDraftField.current?.isConnected)
+      lastDraftField.current.focus();
+  }, [current]);
   const openedSource = view.documents.find(({ id }) => id === viewing?.id);
   const openedRevision = openedSource?.processingRevision;
   const docked = wide && agentOpen;
@@ -211,6 +220,13 @@ function WorkBody({
             onAgent={() => {
               setAgentOpen((open) => !open);
             }}
+            onComparePackages={
+              view.packageUpgrades?.length && !view.cleanupPending
+                ? () => {
+                    setComparingPackages(true);
+                  }
+                : undefined
+            }
             onChecklist={
               checklist?.checklist.length && (!wide || docked)
                 ? () => {
@@ -251,8 +267,8 @@ function WorkBody({
                 role="status"
                 title="Обновляем источники работы"
               >
-                Очищаем сведения и готовые документы этой работы. Исходный файл
-                сохраняется в каталоге.
+                Проверяем основания сведений и закрываем прежние выпуски.
+                Исходный файл сохраняется в каталоге.
               </Notice>
             )}
           </div>
@@ -321,7 +337,15 @@ function WorkBody({
                   onAnalyze={analyze}
                 />
               </Tabs.Panel>
-              <Tabs.Panel value="review" className="animate-rise outline-none">
+              <Tabs.Panel
+                value="review"
+                keepMounted
+                className="animate-rise outline-none"
+                onFocusCapture={({ target }) => {
+                  if (target.matches('input, textarea, [role="combobox"]'))
+                    lastDraftField.current = target;
+                }}
+              >
                 <WorkReview
                   view={view}
                   facts={facts}
@@ -351,6 +375,15 @@ function WorkBody({
               </Tabs.Panel>
             </div>
           </Tabs.Root>
+          {comparingPackages && Boolean(view.packageUpgrades?.length) && (
+            <PackageUpgradeDialog
+              view={view}
+              hasEdits={facts.hasEdits}
+              onClose={() => {
+                setComparingPackages(false);
+              }}
+            />
+          )}
           <ReleasePreview
             view={view}
             open={releasePreview}
@@ -385,6 +418,7 @@ function WorkBody({
       {commands.uploadMatchDialog}
       <UnsavedFactsBar facts={facts} busy={commands.editingBlocked} />
       <DocumentViewer
+        finalFocus={sourceReturnFocus}
         document={
           viewing && openedSource
             ? {

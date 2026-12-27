@@ -8,18 +8,16 @@ import { createModelGateway, LlmError, llmError } from '@anyko/llm';
 import type { AnalysisStepInput, DocumentAgents, WorkFacts } from '..';
 import { isAppError } from '../../../platform/errors';
 import { literalSourceQuote } from '../../../platform/source-quote';
-import type { FactSourceText } from '../../../profiles/agent-policy';
 import {
-  type AnalysisDiscrepancy,
+  type FactSourceText,
+  modelFields,
+} from '../../../profiles/agent-policy';
+import {
   analysisDiscrepancySchema,
   analysisMissingFieldSchema,
+  validateDiscrepancyProposal,
 } from '../../../profiles/analysis-discrepancy';
 import { candidateSchema } from '../../../profiles/candidate';
-import {
-  type FieldDefinition,
-  packageValuesSchema,
-} from '../../../profiles/fields';
-import { canonicalScalar, typedEvidence } from '../../../profiles/value-types';
 
 import {
   analysisProposalsSchema,
@@ -40,41 +38,10 @@ import { createMaterialReadProof } from './material-read-proof';
 import {
   decodeModelFieldValue,
   encodeModelFieldValue,
-  modelFields,
 } from './model-field-value';
 import { createWorkReadTools } from './work-read-tools';
 
 type Candidate = WorkFacts['candidates'][number];
-
-function validateDiscrepancyProposal(
-  proposed: unknown,
-  field: FieldDefinition | undefined,
-  evidence: AnalysisDiscrepancy['evidence'],
-): Pick<AnalysisDiscrepancy, 'proposed' | 'proposalRejection'> {
-  if (proposed === undefined) return {};
-  if (!field) return { proposalRejection: 'multiple_fields' };
-  if (
-    typeof proposed !== 'string' ||
-    !proposed.trim() ||
-    !packageValuesSchema([field], { strictFields: true }).safeParse({
-      [field.key]: proposed,
-    }).success ||
-    canonicalScalar(field, proposed) === undefined
-  ) {
-    return { proposalRejection: 'invalid_value' };
-  }
-
-  const check = typedEvidence(field);
-  const words = proposed.trim().split(/\s+/u).map(RegExp.escape).join('\\s+');
-  const wholeValue = new RegExp(
-    '(?<![\\p{L}\\p{M}\\p{N}‐‑-])' + words + '(?![\\p{L}\\p{M}\\p{N}‐‑-])',
-    'u',
-  );
-  const supported = evidence.some(({ quote }) =>
-    check ? check(proposed, quote) : wholeValue.test(quote),
-  );
-  return supported ? { proposed } : { proposalRejection: 'not_in_evidence' };
-}
 
 function evidenceBinder(input: AnalysisStepInput) {
   const documents = new Map(

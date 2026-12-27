@@ -3,7 +3,8 @@ import { Field } from '@base-ui/react/field';
 import { ArrowUp, Check } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { Button, Notice } from '@anyko/ui';
+import type { WorkView } from '@anyko/contracts/works';
+import { Button, Notice, Select } from '@anyko/ui';
 import { InputGroup, InputGroupTextarea } from '@anyko/ui/chat';
 import { FormRoot, useAppForm, useFormSelector } from '@anyko/ui/form';
 
@@ -11,9 +12,11 @@ import { describeApiError, sharedCodeTexts } from '@/lib/api/errors';
 import { createIdempotencyKey } from '@/lib/api/idempotency';
 
 import { useSendChatMessage } from '../api/chat';
+import { obligationTargets } from '../model/edit-targets';
 
 export function ChatComposer({
   initialText,
+  view,
   workspaceId,
   workId,
   canSend,
@@ -22,6 +25,7 @@ export function ChatComposer({
 }: {
   /** Текст подсказки, выбранной в пустом чате; новый текст передаётся с новым `key`. */
   initialText?: string | undefined;
+  view: WorkView;
   workspaceId: string;
   workId: string;
   canSend: boolean;
@@ -32,6 +36,21 @@ export function ChatComposer({
   const input = useRef<HTMLTextAreaElement>(null);
   const [allowEdit, setAllowEdit] = useState(false);
   const allowEditId = useId();
+  const allowProtectedId = useId();
+  const [targetValue, setTargetValue] = useState('');
+  const [grant, setGrant] = useState<string>();
+  const editTargets = obligationTargets(view);
+  const selected = editTargets.find(({ value }) => value === targetValue);
+  const targetUnavailable =
+    canEdit && allowEdit && targetValue !== '' && !selected;
+  const canSubmit = canSend && !targetUnavailable;
+  const scopeFor = (text: string) =>
+    JSON.stringify([
+      view.work.packageVersion,
+      view.work.revision,
+      targetValue,
+      text,
+    ]);
   // Выбранную подсказку можно сразу дополнить и отправить.
   useEffect(() => {
     if (initialText !== undefined) input.current?.focus();
@@ -39,32 +58,59 @@ export function ChatComposer({
   const attempt = useRef<{
     text: string;
     mode: 'question' | 'edit';
+    scope: string;
     key: ReturnType<typeof createIdempotencyKey>;
   }>(null);
   const form = useAppForm({
     defaultValues: { message: initialText ?? '' },
     async onSubmit({ value, formApi }) {
       const userText = value.message.trim();
-      if (!canSend || send.isPending || !userText) return;
+      if (!canSubmit || send.isPending || !userText) return;
       const mode = canEdit && allowEdit ? 'edit' : 'question';
-      if (attempt.current?.text !== userText || attempt.current.mode !== mode) {
-        attempt.current = { text: userText, mode, key: createIdempotencyKey() };
+      const editTarget =
+        mode === 'edit' && selected
+          ? {
+              revision: view.work.revision,
+              field: selected.field,
+              rowId: selected.rowId,
+              allowProtected: grant === scopeFor(userText),
+            }
+          : undefined;
+      const scope = JSON.stringify(editTarget);
+      if (
+        attempt.current?.text !== userText ||
+        attempt.current.mode !== mode ||
+        attempt.current.scope !== scope
+      ) {
+        attempt.current = {
+          text: userText,
+          mode,
+          scope,
+          key: createIdempotencyKey(),
+        };
       }
       try {
-        await send.mutateAsync({ userText, mode, key: attempt.current.key });
+        await send.mutateAsync({
+          userText,
+          mode,
+          ...(editTarget && { editTarget }),
+          key: attempt.current.key,
+        });
       } catch {
         return;
       }
       attempt.current = null;
       formApi.reset();
       setAllowEdit(false);
+      setTargetValue('');
+      setGrant(undefined);
     },
   });
   const submitting = useFormSelector(form.store, (state) => state.isSubmitting);
-  const ready = useFormSelector(
-    form.store,
-    (state) => state.values.message.trim() !== '',
+  const message = useFormSelector(form.store, (state) =>
+    state.values.message.trim(),
   );
+  const ready = message !== '';
   const error = send.error;
   return (
     <footer className="shrink-0 border-t border-white/[0.07] px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -75,6 +121,8 @@ export function ChatComposer({
               codes: {
                 FORBIDDEN: sharedCodeTexts.FORBIDDEN,
                 WORK_BUSY: 'Агент ещё выполняет текущий запуск.',
+                REVISION_CONFLICT:
+                  'Черновик изменился. Проверьте договор и разрешение на правку.',
                 LLM_NOT_CONFIGURED: 'Подключите модель в настройках.',
               },
             })}
@@ -96,6 +144,7 @@ export function ChatComposer({
                   maxLength={6000}
                   onBlur={field.handleBlur}
                   onChange={(event) => {
+                    setGrant(undefined);
                     field.handleChange(event.target.value);
                   }}
                   onKeyDown={(event) => {
@@ -106,7 +155,7 @@ export function ChatComposer({
                     )
                       return;
                     event.preventDefault();
-                    if (canSend && ready && !submitting)
+                    if (canSubmit && ready && !submitting)
                       event.currentTarget.closest('form')?.requestSubmit();
                   }}
                 />
@@ -118,7 +167,7 @@ export function ChatComposer({
             size="icon"
             className="rounded-full"
             loading={submitting}
-            disabled={!canSend || !ready}
+            disabled={!canSubmit || !ready}
             aria-label="Отправить"
           >
             <ArrowUp size={20} aria-hidden />
@@ -133,7 +182,13 @@ export function ChatComposer({
           <Checkbox.Root
             id={allowEditId}
             checked={allowEdit}
-            onCheckedChange={setAllowEdit}
+            onCheckedChange={(checked) => {
+              setAllowEdit(checked);
+              if (!checked) {
+                setTargetValue('');
+                setGrant(undefined);
+              }
+            }}
             disabled={submitting}
             className="border-line focus-visible:outline-brand-hot grid size-4 shrink-0 place-items-center rounded border focus-visible:outline-2"
           >
@@ -144,17 +199,63 @@ export function ChatComposer({
           Разрешить правки в этом поручении
         </label>
       )}
+      {canEdit &&
+        allowEdit &&
+        (editTargets.length > 0 || targetUnavailable) && (
+          <div className="mt-2 space-y-2">
+            <Select
+              key={targetUnavailable ? targetValue : undefined}
+              label="Договор для правки"
+              items={[
+                { value: '', label: 'Без выбора договора' },
+                ...editTargets,
+                ...(targetUnavailable
+                  ? [{ value: targetValue, label: 'Договор недоступен' }]
+                  : []),
+              ]}
+              value={targetValue}
+              disabled={submitting}
+              onValueChange={(value) => {
+                setTargetValue(value);
+                setGrant(undefined);
+              }}
+            />
+            {selected && (
+              <label
+                htmlFor={allowProtectedId}
+                className="text-muted inline-flex items-center gap-2 text-xs"
+              >
+                <Checkbox.Root
+                  id={allowProtectedId}
+                  checked={grant === scopeFor(message)}
+                  onCheckedChange={(checked) => {
+                    setGrant(checked ? scopeFor(message) : undefined);
+                  }}
+                  disabled={submitting || !ready}
+                  className="border-line focus-visible:outline-brand-hot grid size-4 shrink-0 place-items-center rounded border focus-visible:outline-2"
+                >
+                  <Checkbox.Indicator>
+                    <Check size={12} aria-hidden />
+                  </Checkbox.Indicator>
+                </Checkbox.Root>
+                Разрешить изменить защищённые решения по этому договору
+              </label>
+            )}
+          </div>
+        )}
       <p
         role="status"
         className="mt-1.5 min-h-4 px-1 text-[11px] text-zinc-500"
       >
         {submitting
           ? 'Отправляем сообщение…'
-          : (unavailableText ?? (
-              <span className="hidden sm:inline">
-                Enter — отправить · Shift + Enter — новая строка
-              </span>
-            ))}
+          : targetUnavailable
+            ? 'Выбранный договор больше недоступен. Выберите договор заново или отмените выбор.'
+            : (unavailableText ?? (
+                <span className="hidden sm:inline">
+                  Enter — отправить · Shift + Enter — новая строка
+                </span>
+              ))}
       </p>
     </footer>
   );

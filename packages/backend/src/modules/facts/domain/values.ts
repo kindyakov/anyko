@@ -464,7 +464,7 @@ function automaticValue(
 }
 export type FactEvidence = Candidate['evidence'][number];
 
-function supportedParts(
+export function supportedFactParts(
   policy: FactPolicy,
   definition: FieldDefinition,
   saved: FieldValue,
@@ -563,14 +563,14 @@ export function refreshFactEvidence(
     if (value == null || !definition) continue;
     const reviewed =
       current.manual.includes(field) || current.confirmed.includes(field);
-    const before = supportedParts(
+    const before = supportedFactParts(
       policy,
       definition,
       value,
       current.candidates,
       reviewed,
     );
-    const after = supportedParts(
+    const after = supportedFactParts(
       policy,
       definition,
       value,

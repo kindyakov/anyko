@@ -3,7 +3,7 @@ import type { WorksModule } from '../../modules/works';
 import type { DocumentId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 
-import { requireWorkDocument } from './require-work-document';
+import { readWorkDocument } from './require-work-document';
 
 // Изображение страницы исходного документа работы.
 export const getImage =
@@ -14,13 +14,12 @@ export const getImage =
     documentId: DocumentId,
     index: number,
     revision?: number,
-  ) => {
-    const ref = await requireWorkDocument(
+  ) =>
+    readWorkDocument(
       deps.works.queries,
       scope,
       workId,
       documentId,
       revision,
+      (ref) => deps.documents.internal.queries.image({ ...ref, index }),
     );
-    return deps.documents.internal.queries.image({ ...ref, index });
-  };

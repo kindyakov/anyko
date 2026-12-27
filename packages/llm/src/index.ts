@@ -2,7 +2,8 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { z } from 'zod';
 
 import { createLocalModelTrace, type ModelTraceContext } from './local-trace';
-import { gateProviderToolCalls } from './model-response';
+import { gateProviderToolCalls, type ModelToolBatch } from './model-response';
+export type { ModelToolBatch } from './model-response';
 import {
   observeProviderFetch,
   type ProviderCallObserver,
@@ -177,11 +178,13 @@ export function createModelGateway(
         trace,
         outputSchema,
         assertCurrent,
+        beforeTools,
       }: {
         observe?: ProviderCallObserver | undefined;
         trace?: ReturnType<typeof createLocalModelTrace> | undefined;
         outputSchema?: z.ZodType;
         assertCurrent?: (() => Promise<void>) | undefined;
+        beforeTools?: ModelToolBatch | undefined;
       } = {},
     ) {
       const parsedConnection = connectionSchema.safeParse(connection);
@@ -227,7 +230,9 @@ export function createModelGateway(
           },
         }),
       }).chatModel(parsedModel.data.id);
-      return parsedModel.data.tools ? gateProviderToolCalls(model) : model;
+      return parsedModel.data.tools
+        ? gateProviderToolCalls(model, beforeTools)
+        : model;
     },
   };
 }

@@ -243,6 +243,7 @@ test('BFL retirement retries generated file deletion and keeps retained packages
 
     const tombstone = await db.work.findUniqueOrThrow({
       where: { id: workId },
+      select: { deletedAt: true },
     });
     expect(tombstone.deletedAt).toBeInstanceOf(Date);
     expect(

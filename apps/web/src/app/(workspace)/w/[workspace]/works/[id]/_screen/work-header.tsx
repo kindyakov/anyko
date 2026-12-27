@@ -2,6 +2,7 @@
 import {
   ChevronRight,
   ClipboardList,
+  GitCompareArrows,
   PencilLine,
   Sparkles,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ export function WorkHeader({
   agentBusy,
   onAgent,
   onChecklist,
+  onComparePackages,
 }: {
   workspaceId: string;
   view: WorkView;
@@ -35,6 +37,7 @@ export function WorkHeader({
   onAgent: () => void;
   /** Есть, когда колонки чек-листа не видно: узкий экран или открыт агент. */
   onChecklist: (() => void) | undefined;
+  onComparePackages?: (() => void) | undefined;
 }) {
   const canEdit = useCan('works.edit');
   const [renaming, setRenaming] = useState(false);
@@ -101,17 +104,30 @@ export function WorkHeader({
               Агент
             </Button>
           )}
-          {canEdit && (
+          {(canEdit || onComparePackages) && (
             <ActionMenu
               label="Действия с работой"
               items={[
-                {
-                  label: 'Переименовать',
-                  icon: <PencilLine size={15} />,
-                  onSelect: () => {
-                    setRenaming(true);
-                  },
-                },
+                ...(onComparePackages
+                  ? [
+                      {
+                        label: 'Сравнить версии пакета',
+                        icon: <GitCompareArrows size={15} />,
+                        onSelect: onComparePackages,
+                      },
+                    ]
+                  : []),
+                ...(canEdit
+                  ? [
+                      {
+                        label: 'Переименовать',
+                        icon: <PencilLine size={15} />,
+                        onSelect: () => {
+                          setRenaming(true);
+                        },
+                      },
+                    ]
+                  : []),
               ]}
             />
           )}

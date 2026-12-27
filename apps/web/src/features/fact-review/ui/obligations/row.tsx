@@ -1,5 +1,6 @@
 import { Field } from '@base-ui/react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
+import { useRef } from 'react';
 
 import type { DocumentPackage, FieldRow } from '@anyko/contracts/catalog';
 import type {
@@ -11,6 +12,7 @@ import type {
 import { Button, Disclosure, Select } from '@anyko/ui';
 
 import type { FactsForm } from '../facts-form';
+import type { OpenSource } from '../review/source-fragments';
 import { TextSlot } from '../work-fields';
 
 import { ObligationEvidence } from './evidence';
@@ -39,11 +41,13 @@ export function ObligationRow({
   row,
   field,
   decision,
+  savedAmount,
   index,
   length,
   disabled,
   creditors,
   errors,
+  onOpen,
   onChange,
   onMove,
   onRemove,
@@ -52,26 +56,36 @@ export function ObligationRow({
   row: ObligationEdit;
   field: Definition;
   decision: RowDecision | undefined;
+  savedAmount: string | null | undefined;
   index: number;
   length: number;
   disabled: boolean;
   creditors: Map<string, FieldRow>;
   errors: NonNullable<FactsForm['obligationErrors']>;
+  onOpen: OpenSource;
   onChange: (row: ObligationEdit) => void;
   onMove: (to: number) => void;
   onRemove: () => void;
 }) {
+  const amountInput = useRef<HTMLTextAreaElement>(null);
   const number = String(index + 1);
   const label = `${field.label}, строка ${number}`;
   const evidence =
     row.balanceEvidence === undefined
       ? (decision?.balanceEvidence ?? null)
       : row.balanceEvidence;
+  const amountEvidence =
+    row.balanceEvidence === undefined &&
+    row.cells.amount != null &&
+    row.cells.amount === savedAmount
+      ? decision?.cellEvidence?.amount
+      : undefined;
   const renderColumn = (column: Definition['columns'][number]) => (
     <Field.Root key={column.key} className="grid gap-1">
       <Field.Label className="text-muted text-xs">{column.label}</Field.Label>
       <TextSlot
         label={`${label}, ${column.label}`}
+        inputRef={column.key === 'amount' ? amountInput : undefined}
         value={row.cells[column.key] ?? null}
         disabled={disabled}
         multiline={column.key === 'basis'}
@@ -182,7 +196,11 @@ export function ObligationRow({
         view={view}
         label={label}
         value={evidence}
+        amountEvidence={amountEvidence}
         disabled={disabled}
+        onOpen={(document, page, selection) => {
+          onOpen(document, page, selection, amountInput.current ?? undefined);
+        }}
         onChange={(balanceEvidence) => {
           const changed =
             evidence &&

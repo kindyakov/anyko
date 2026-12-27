@@ -5,13 +5,13 @@ import { z } from 'zod';
 
 import { createModelGateway } from '@anyko/llm';
 
+import { modelFields } from '../../../profiles/agent-policy';
 import { bflAgentPolicy } from '../../../profiles/bfl/agent-policy';
 import { fieldDefinitions } from '../../../profiles/bfl/fields';
 
 import {
   decodeModelFieldValue,
   modelCandidateSchema,
-  modelFields,
 } from './model-field-value';
 
 test('explicit business absence fits the same strict output used by the parser', () => {

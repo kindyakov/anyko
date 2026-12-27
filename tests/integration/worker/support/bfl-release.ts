@@ -1,7 +1,11 @@
 import { expect, setSystemTime } from 'bun:test';
 
 import { workResponseSchema, type WorkView } from '@anyko/contracts/works';
-import { createDatabase, createDatabasePool } from '@anyko/database';
+import {
+  createDatabase,
+  createDatabasePool,
+  type Database,
+} from '@anyko/database';
 import { createLogger } from '@anyko/logger';
 import { startJobWorker } from '@anyko/worker/queues';
 
@@ -67,6 +71,7 @@ function workClient(
 interface StorageHooks {
   beforeWrite?: (key: string) => Promise<void>;
   beforeRead?: (key: string) => Uint8Array | undefined;
+  publish?: (db: Database) => Promise<unknown>;
 }
 
 export async function withPilotRelease(
@@ -89,7 +94,11 @@ export async function withPilotRelease(
 
 async function pilotWork(
   databaseUrl: string,
-  { beforeRead, beforeWrite }: StorageHooks,
+  {
+    beforeRead,
+    beforeWrite,
+    publish = publishRegisteredPackages,
+  }: StorageHooks,
 ) {
   const redisUrl = process.env.TEST_REDIS_URL;
   if (!redisUrl) throw new Error('TEST_REDIS_URL required');
@@ -156,7 +165,7 @@ async function pilotWork(
     await pool.end();
   }
   try {
-    await publishRegisteredPackages(db);
+    await publish(db);
     await api.ready();
     const workspaceId = crypto.randomUUID();
     const userId = crypto.randomUUID();
@@ -175,9 +184,9 @@ async function pilotWork(
       data: { userId, workspaceId, role: 'owner' },
     });
     const scope = memberScope(workspaceId, userId);
-    const createWork = async () => {
+    const createWork = async (packageVersion = 'bfl-bankruptcy-v16') => {
       const workId = await api.workHttp.intake.createWork(scope, {
-        packageVersion: 'bfl-bankruptcy-v16',
+        packageVersion,
         title: 'Проверка выпуска БФЛ',
       });
       const url = `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}`;

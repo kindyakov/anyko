@@ -39,7 +39,7 @@ const source = {
 const connectionRevoked =
   'Подключение модели отозвано. Владелец области может настроить новое в настройках подключения.';
 
-function renderWork() {
+function renderWork(extraRights: readonly string[] = []) {
   installEventSource();
   navigation.params = { workspace: workspaceId, id: workId };
   const client = createQueryClient();
@@ -48,7 +48,7 @@ function renderWork() {
     memberships: [
       {
         workspace: { id: workspaceId, name: 'Anyko' },
-        rights: ['recognitions.use', 'documents.upload'],
+        rights: ['recognitions.use', 'documents.upload', ...extraRights],
       },
     ],
   });
@@ -58,6 +58,95 @@ function renderWork() {
     </QueryClientProvider>,
   );
 }
+
+test('package comparison can be dismissed and an outdated comparison needs a second confirmation', async () => {
+  const targetVersion = 'bfl-bankruptcy-v16';
+  let view: WorkView = {
+    ...workView,
+    packageUpgrades: [{ version: targetVersion, title: 'Пилотный пакет' }],
+  };
+  const rendered = {
+    package: view.package,
+    values: view.facts.values,
+    context: { referenceDate: '2026-12-27', defaultDocumentDate: null },
+    needsReview: [],
+  };
+  let attempts = 0;
+  const requests = serveApi(({ method, url }) => {
+    if (
+      method === 'GET' &&
+      url.startsWith(`${workAddress}/package-comparison?`)
+    ) {
+      return json(200, {
+        fromVersion: workView.work.packageVersion,
+        toVersion: targetVersion,
+        revision: view.work.revision,
+        comparison: String(view.work.revision).repeat(64),
+        forms: [],
+        roles: [],
+        requirements: [],
+        result: [],
+        renderings: { before: rendered, after: rendered },
+      });
+    }
+    if (method === 'POST' && url === `${workAddress}/upgrade`) {
+      attempts++;
+      if (attempts === 1) {
+        view = { ...view, work: { ...view.work, revision: 2 } };
+        return json(409, {
+          error: { code: 'REVISION_CONFLICT', requestId: 'stale-comparison' },
+        });
+      }
+      view = {
+        ...view,
+        packageUpgrades: [],
+        work: { ...view.work, packageVersion: targetVersion, revision: 3 },
+        package: {
+          ...view.package,
+          version: targetVersion,
+          title: 'Пилотный пакет',
+        },
+      };
+      return json(200, { status: 'updated' });
+    }
+    return json(200, view);
+  });
+  const user = userEvent.setup();
+  renderWork(['works.edit']);
+  const open = async () => {
+    await user.click(
+      await screen.findByRole('button', { name: 'Действия с работой' }),
+    );
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Сравнить версии пакета' }),
+    );
+    await screen.findByRole('dialog', { name: 'Сравнение версий пакета' });
+  };
+  await open();
+  await screen.findByRole('button', { name: 'Перейти на выбранную версию' });
+  await user.click(screen.getByRole('button', { name: 'Отмена' }));
+  expect(requests.filter(({ method }) => method === 'POST')).toHaveLength(0);
+
+  await open();
+  await user.click(
+    await screen.findByRole('button', { name: 'Перейти на выбранную версию' }),
+  );
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'Сравнение устарело',
+  );
+  await user.click(screen.getByRole('button', { name: 'Сравнить заново' }));
+  expect(requests.filter(({ method }) => method === 'POST')).toHaveLength(1);
+  await user.click(
+    await screen.findByRole('button', { name: 'Перейти на выбранную версию' }),
+  );
+  expect(await screen.findByText('Пилотный пакет')).toBeTruthy();
+  expect(
+    requests.filter(({ method }) => method === 'POST').map(({ body }) => body),
+  ).toEqual([
+    { targetVersion, revision: 1, comparison: '1'.repeat(64) },
+    { targetVersion, revision: 2, comparison: '2'.repeat(64) },
+  ]);
+});
 
 const releaseForms = ['Заявление', 'Опись', 'Список кредиторов'];
 
@@ -750,6 +839,99 @@ test('upload confirmation is visible when returning to Files after a pending upl
   await user.click(screen.getByRole('tab', { name: /^1\s*Файлы/ }));
   expect(await screen.findByText('Принято 1 файл')).toBeTruthy();
 });
+
+test('recognition updates preserve the selected matching source and disable reuse if it becomes unavailable', async () => {
+  const copy = {
+    ...source,
+    id: '18d74db1-63f7-4991-a541-63fc9c020df3',
+    filename: 'copy.pdf',
+  };
+  let ready = false;
+  const requests = serveApi(({ method, url }) => {
+    const checksum = new URL(url, 'http://localhost').searchParams.get(
+      'checksum',
+    );
+    if (checksum)
+      return json(200, {
+        items: [
+          {
+            ...copy,
+            status: ready ? 'succeeded' : 'queued',
+            readyRevision: ready ? 1 : null,
+          },
+          { ...source, readyRevision: 1 },
+        ],
+        checksum,
+        page: 1,
+        pageSize: 12,
+        total: 2,
+        pendingDeletions: [],
+      });
+    if (method === 'POST' && url === `${workAddress}/attach`)
+      return json(200, { status: 'attached' });
+    return json(200, workView);
+  });
+  const user = userEvent.setup();
+  renderWork();
+  await user.upload(await screen.findByLabelText('Файлы клиента'), [
+    new File(['%PDF'], 'same-content.pdf', { type: 'application/pdf' }),
+  ]);
+  await user.click(
+    await screen.findByRole('button', { name: 'Только загрузить' }),
+  );
+
+  const match = within(
+    await screen.findByRole('dialog', { name: 'Такой файл уже есть' }),
+  );
+  const original = match.getByRole<HTMLInputElement>('radio', {
+    name: /^source\.pdf/u,
+  });
+  const newest = match.getByRole<HTMLInputElement>('radio', {
+    name: /^copy\.pdf/u,
+  });
+  const use = match.getByRole('button', { name: 'Использовать существующий' });
+  expect(original.checked).toBe(true);
+  expect(newest.disabled).toBe(true);
+
+  function publishRecognition(available: boolean) {
+    ready = available;
+    const events = installEventSource().find(
+      ({ url }) => url === `/api/v1/workspaces/${workspaceId}/events`,
+    );
+    if (!events) throw new Error('Поток событий каталога не открыт');
+    act(() => {
+      events.emit('changed', { kind: 'recognition', documentId: copy.id });
+    });
+  }
+  publishRecognition(true);
+  await waitFor(
+    () => {
+      expect(newest.disabled).toBe(false);
+    },
+    { timeout: 4500 },
+  );
+  expect(original.checked).toBe(true);
+
+  await user.click(newest);
+  expect(newest.checked).toBe(true);
+  publishRecognition(false);
+  await waitFor(
+    () => {
+      expect(newest.disabled).toBe(true);
+    },
+    { timeout: 4500 },
+  );
+  expect(use.hasAttribute('disabled')).toBe(true);
+  await user.click(use);
+  expect(requests.filter(({ method }) => method === 'POST')).toHaveLength(0);
+
+  await user.click(original);
+  await user.click(use);
+  await screen.findByText('Принято 1 файл');
+  expect(requests.filter(({ method }) => method === 'POST')).toMatchObject([
+    { url: `${workAddress}/attach`, body: { documentIds: [source.id] } },
+  ]);
+}, 11000);
 
 test('a matching queued source becomes reusable in the work after its OCR completes', async () => {
   let ready = false;

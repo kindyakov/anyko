@@ -1,3 +1,4 @@
+export { draftSourceFields } from './domain/draft-sources';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
@@ -19,7 +20,11 @@ import type {
 } from './revisions';
 import type { WorkFacts } from './schemas';
 
-export { usesDraftHistory, type DraftRevisionOrigin } from './revisions';
+export {
+  keepsDraftHistory,
+  usesDraftHistory,
+  type DraftRevisionOrigin,
+} from './revisions';
 
 export {
   candidatesForContext,
@@ -33,10 +38,14 @@ export {
   type FactEvidence,
 } from './domain/values';
 export { projectRunFacts } from './application/project-run-facts';
-export type { WorkFacts } from './schemas';
+export { factsSchema, type WorkFacts } from './schemas';
+export { applyAgentDraftOperation } from './domain/agent-draft-operation';
+export type { AgentEvidenceRef } from './agent-draft-input';
+export { transferDraft } from './domain/transfer-draft';
 export {
   filterObligationEvidence,
   obligationError,
+  withObligationRows,
 } from './domain/obligation-draft';
 export {
   balanceEvidenceKey,
@@ -121,14 +130,27 @@ export interface FactsPorts {
       policy: FactPolicy | undefined,
       page: number,
       pageSize: number,
+      versionFields: (version: string) => readonly FieldDefinition[],
     ): Promise<DraftHistory>;
+    hasHistory(ref: Omit<DraftHistoryRef, 'packageVersion'>): Promise<boolean>;
     accept(ref: DraftHistoryRef, revision: number): Promise<void>;
+    publishAgent(
+      ref: AnalysisFactsRef,
+      before: WorkFacts,
+      after: WorkFacts,
+      origin: DraftRevisionOrigin,
+    ): Promise<void>;
     recorded(ref: DraftHistoryRef, revision: number): Promise<boolean>;
+    transfer(
+      ref: DraftHistoryRef,
+      origin: DraftRevisionOrigin,
+      after: WorkFacts,
+    ): Promise<void>;
     restore(
       ref: DraftHistoryRef,
       origin: DraftRevisionOrigin & { restoredFrom: number },
-      fields: readonly FieldDefinition[],
-    ): Promise<boolean>;
+      versionFields: (version: string) => readonly FieldDefinition[],
+    ): Promise<string | null>;
     resolveQuestion(
       ref: DraftHistoryRef,
       origin: DraftRevisionOrigin,
@@ -138,6 +160,14 @@ export interface FactsPorts {
   };
   // Внутренний порт обслуживания для удаления производных данных.
   readonly internal: Pick<FactsStore, 'erase'> & {
+    detachDraftSource(
+      ref: DraftHistoryRef,
+      documentId: string,
+      packageEvidence: (version: string) => {
+        fields: readonly FieldDefinition[];
+        policy?: FactPolicy | undefined;
+      },
+    ): Promise<void>;
     purgeSourceHistory(
       workspaceId: string,
       workId: string,

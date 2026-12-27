@@ -35,9 +35,11 @@ import {
   getWorkAgentHistory,
   getWorkChecklist,
   getWorkDeletion,
+  getWorkDocumentDeletionImpact,
   getWorkDocumentImage,
   getWorkDocumentResult,
   getWorkDocumentSource,
+  getWorkPackageComparison,
   getWorkPostalCode,
   listDraftRevisions,
   listWorkAnalysisRuns,
@@ -48,6 +50,7 @@ import {
   restoreDraftRevision,
   streamWorkEvents,
   streamWorkspaceEvents,
+  upgradeWorkPackage,
   uploadWorkDocument,
   workChatTimeline,
   workRunSchema,
@@ -189,6 +192,7 @@ export function worksRoutes(
           workId,
           userText: body.userText,
           ...(body.mode && { mode: body.mode }),
+          ...(body.editTarget && { editTarget: body.editTarget }),
           correlationId,
           requestKey: headers['idempotency-key'],
         }),
@@ -293,10 +297,17 @@ export function worksRoutes(
     },
     { idempotency: 'transactional' },
   );
-  route(app, removeWorkDocument, async ({ scope, params }) => {
+  route(app, getWorkDocumentDeletionImpact, ({ scope, params }) =>
+    intake.removalImpact(scope, {
+      workId: brandWorkId(params.workId),
+      documentId: brandDocumentId(params.documentId),
+    }),
+  );
+  route(app, removeWorkDocument, async ({ scope, params, query }) => {
     await intake.removeDocument(scope, {
       workId: brandWorkId(params.workId),
       documentId: brandDocumentId(params.documentId),
+      revision: query.revision,
     });
     return { status: 'deleting' as const };
   });
@@ -343,6 +354,24 @@ export function worksRoutes(
     await review.confirmFacts(scope, { ...body, workId });
     return presentWork(await views.get(scope, workId));
   });
+  route(app, getWorkPackageComparison, ({ scope, params, query }) =>
+    review.comparePackage(scope, {
+      workId: brandWorkId(params.workId),
+      ...query,
+    }),
+  );
+  route(
+    app,
+    upgradeWorkPackage,
+    async ({ scope, params, body, correlationId }) => {
+      await review.upgradePackage(scope, {
+        workId: brandWorkId(params.workId),
+        ...body,
+        correlationId,
+      });
+      return { status: 'updated' as const };
+    },
+  );
   route(app, listDraftRevisions, ({ scope, params, query }) =>
     review.revisions(scope, { workId: brandWorkId(params.workId), ...query }),
   );

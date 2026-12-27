@@ -1,3 +1,4 @@
+import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
 import type { AgentPolicy } from '../../profiles/agent-policy';
 import type {
   AnalysisDiscrepancy,
@@ -42,12 +43,14 @@ import type { AgentToolEvent } from './application/history';
 import type {
   MaterialLocation,
   MaterialType,
+  ObservedMaterialFinding,
 } from './application/material-findings';
 import type { AgentSessionStore } from './application/session';
 export {
   parseMaterialFindings,
   type MaterialLocation,
   type MaterialType,
+  type ObservedMaterialFinding,
 } from './application/material-findings';
 
 interface AgentDocument {
@@ -238,6 +241,39 @@ export interface DocumentAgents {
       signal: AbortSignal;
       onDelta?: (delta: ChatDelta) => void;
       appliedFields: AgentFieldChange['field'][];
+      draftOperations?: {
+        mode: 'fill' | 'edit';
+        target?: AgentDraftTarget;
+        accept(
+          calls: readonly { toolCallId: string; input: string }[],
+        ): Promise<void>;
+        recovered?: readonly {
+          toolCallId: string;
+          input: unknown;
+          outcome: {
+            position: number;
+            status: 'applied' | 'rejected' | 'unchanged';
+            fields?: string[] | undefined;
+            field?: string | undefined;
+            errorCode?: string | undefined;
+            proposalRejection?: string | undefined;
+            createdRows?: Record<string, string> | undefined;
+          };
+        }[];
+        rows: Readonly<Record<string, readonly string[]>>;
+        unreadable?: readonly string[];
+        materialTypes?: readonly MaterialType[];
+        foundMaterial?(report: ObservedMaterialFinding): void;
+        outcome(toolCallId: string):
+          | {
+              status: 'applied' | 'rejected' | 'unchanged';
+              errorCode?: string | undefined;
+              field?: string | undefined;
+              proposalRejection?: string | undefined;
+              createdRows?: Record<string, string> | undefined;
+            }
+          | undefined;
+      };
       manualFields?: readonly FieldKey[];
       writeField(
         args: AgentFieldWrite,

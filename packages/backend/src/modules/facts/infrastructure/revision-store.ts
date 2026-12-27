@@ -28,7 +28,13 @@ export function createDraftRevisionStore(
       const rows = await db.workFactRevision.findMany({
         where: { ...ref, revision: { gt: afterRevision } },
         orderBy: { revision: 'asc' },
-        select: { revision: true, before: true, after: true },
+        select: {
+          revision: true,
+          before: true,
+          after: true,
+          packageVersion: true,
+          previousPackageVersion: true,
+        },
         take: 25,
       });
       const last = rows.at(-1);
@@ -43,6 +49,7 @@ export function createDraftRevisionStore(
         data: {
           ...ref,
           ...origin,
+          previousPackageVersion: origin.previousPackageVersion ?? null,
           restoredFrom: origin.restoredFrom ?? null,
           revision: origin.previousRevision + 1,
           before: factsSchema.parse(before),
@@ -77,6 +84,14 @@ export function createDraftRevisionStore(
         update: comparison,
       });
     },
+    async hasHistory(ref) {
+      return (
+        (await db.workFactRevision.findFirst({
+          where: ref,
+          select: { revision: true },
+        })) !== null
+      );
+    },
     async list(ref, page, pageSize) {
       const [rows, total] = await Promise.all([
         db.workFactRevision.findMany({
@@ -90,6 +105,7 @@ export function createDraftRevisionStore(
       return {
         items: rows.map((row) => ({
           ...row,
+          previousPackageVersion: row.previousPackageVersion ?? undefined,
           authorKind: row.authorKind === 'agent' ? 'agent' : 'lawyer',
           createdAt: row.createdAt.toISOString(),
           before: factsSchema.parse(row.before),
@@ -110,24 +126,36 @@ export function createDraftRevisionStore(
       const row = await db.workFactRevision.findFirst({
         where: { ...ref, OR: [{ revision }, { previousRevision: revision }] },
         orderBy: { revision: 'asc' },
-        select: { revision: true, before: true, after: true },
+        select: {
+          revision: true,
+          before: true,
+          after: true,
+          packageVersion: true,
+          previousPackageVersion: true,
+        },
       });
-      return row
-        ? factsSchema.parse(row.revision === revision ? row.after : row.before)
-        : null;
+      if (!row) return null;
+      const isAfter = row.revision === revision;
+      return {
+        facts: factsSchema.parse(isAfter ? row.after : row.before),
+        packageVersion: isAfter
+          ? row.packageVersion
+          : (row.previousPackageVersion ?? row.packageVersion),
+      };
     },
     async rewriteSource(ref, documentId, refresh) {
-      const rewrite = (payload: unknown) => {
+      const rewrite = (payload: unknown, packageVersion: string) => {
         const previous = factsSchema.parse(payload);
         if (!draftUsesSource(previous, documentId)) return undefined;
-        const next = refresh(previous);
+        const next = refresh(previous, packageVersion);
         return isDeepStrictEqual(previous, next) ? undefined : next;
       };
       const comparison = await db.workFactComparison.findUnique({
         where: draft(ref),
-        select: { payload: true },
+        select: { payload: true, packageVersion: true },
       });
-      const payload = comparison && rewrite(comparison.payload);
+      const payload =
+        comparison && rewrite(comparison.payload, comparison.packageVersion);
       if (payload)
         await db.workFactComparison.update({
           where: draft(ref),
@@ -135,8 +163,11 @@ export function createDraftRevisionStore(
         });
       for await (const rows of sourceRevisions(ref))
         for (const row of rows) {
-          const before = rewrite(row.before);
-          const after = rewrite(row.after);
+          const before = rewrite(
+            row.before,
+            row.previousPackageVersion ?? row.packageVersion,
+          );
+          const after = rewrite(row.after, row.packageVersion);
           if (before || after)
             await db.workFactRevision.updateMany({
               where: { ...ref, revision: row.revision },

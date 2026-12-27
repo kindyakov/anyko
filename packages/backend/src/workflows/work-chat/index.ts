@@ -1,7 +1,9 @@
 import type { ChatMode } from '../../modules/agents';
+import { usesDraftHistory } from '../../modules/facts';
 import { WorkError } from '../../modules/works';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
+import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
 import { changeWork } from '../change-work';
 import { workCommandPolicy } from '../work-command-guards';
 import type { WorkDependencies } from '../work-dependencies';
@@ -85,17 +87,24 @@ export function createWorkChat(
         userText: string;
         correlationId: string;
         mode?: ChatMode;
+        editTarget?: AgentDraftTarget;
         requestKey?: string | undefined;
       },
     ) {
       scope.require(workCommandPolicy.chat.right);
       const { workspaceId } = scope;
-      const { workId, userText, correlationId, mode = 'question' } = input;
+      const {
+        workId,
+        userText,
+        correlationId,
+        mode = 'question',
+        editTarget,
+      } = input;
       const command = input.requestKey
         ? await workRunRequest(
             deps.processing,
             { workspaceId, workId, kind: 'chat', key: input.requestKey },
-            { userText, mode },
+            { userText, mode, ...(editTarget && { editTarget }) },
           )
         : undefined;
       let runId: string | undefined;
@@ -112,6 +121,12 @@ export function createWorkChat(
           },
         },
         async ({ work }) => {
+          if (editTarget) {
+            if (mode !== 'edit' || !usesDraftHistory(work.packageVersion))
+              throw new WorkError('INVALID_WORK_INPUT');
+            if (editTarget.revision !== work.revision)
+              throw new WorkError('REVISION_CONFLICT');
+          }
           const settings = await deps.connections.internal.configuration(
             workspaceId,
             true,
@@ -151,6 +166,7 @@ export function createWorkChat(
               runId,
               userText,
               mode,
+              ...(editTarget && { editTarget }),
             });
             await command?.remember(processing, runId);
           };

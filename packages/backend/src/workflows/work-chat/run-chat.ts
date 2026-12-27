@@ -1,9 +1,11 @@
 import { LlmError } from '@anyko/llm';
 
 import type { WorkspaceActorScope } from '../../modules/access';
+import { usesDraftHistory } from '../../modules/facts';
 import type { WorkAttempt } from '../../modules/processing';
 import { WorkError } from '../../modules/works';
 import { isAppError } from '../../platform/errors';
+import { runWorkAgentDraft } from '../work-agent-draft';
 import { callModel } from '../work-analysis/model-call';
 import type { WorkDependencies } from '../work-dependencies';
 import { logWorkFailure } from '../work-execution/failure';
@@ -11,7 +13,7 @@ import { createRunState } from '../work-execution/run-state';
 import { workLockKey } from '../work-guards';
 
 import { createChatProgressWriter } from './progress';
-import { createChatSources } from './sources';
+import { createWorkAgentSources } from './sources';
 import { prepareChatWriter, requireChatActor } from './write-actions';
 
 export function createWorkChatRun(
@@ -33,19 +35,24 @@ export function createWorkChatRun(
       return work.revision;
     };
     const work = await current();
+    const pack = deps.resolvePackage(work.packageVersion);
     const {
       description: { fields },
       analysis: { policy },
-    } = deps.resolvePackage(work.packageVersion);
+    } = pack;
     const config = await readConnection();
     const session = await deps.agents.internal.get(workspaceId, workId);
     const chat = await deps.agents.internal.chat.get(ref);
     if (!session || !chat || session.id !== chat.sessionId)
       throw new WorkError('NOT_FOUND');
+    const draftEdit =
+      chat.mode === 'edit' && usesDraftHistory(work.packageVersion);
     const requireActor = requireChatActor(actorScope, workspaceId, chat.userId);
     await requireActor();
     const assertCurrent = async () => {
-      await assertRunCurrent();
+      const currentRevision = await assertRunCurrent();
+      if (draftEdit && currentRevision !== work.revision)
+        throw new WorkError('REVISION_CONFLICT');
       await requireActor();
     };
     const [facts, messages, links] = await Promise.all([
@@ -79,68 +86,47 @@ export function createWorkChatRun(
       ...ref,
       sessionId: session.id,
     });
-    const sources = createChatSources(
-      deps,
-      workspaceId,
-      workId,
+    const sources = createWorkAgentSources(deps, {
+      run,
+      sessionId: session.id,
       documents,
-      async (input) => {
-        try {
-          await assertCurrent();
-          const {
-            documentId,
-            imagePath,
-            image,
-            question,
-            signal: visualSignal,
-          } = input;
-          const callId = deps.newId();
-          const visual = await callModel({
-            logger: deps.logger,
-            callId,
-            runId,
-            correlationId: run.correlationId,
-            stage: 'vision',
-            provider: config.connection.id,
-            model: config.visionModel,
-            execute: () =>
-              deps.agents.model.describe({
-                trace: {
-                  correlationId: run.correlationId,
-                  jobId: runId,
-                  stage: 'ocr',
-                  documentId,
-                },
-                observe: history.observe({
-                  interactionId: callId,
-                  stage: 'vision',
-                  documentId,
-                  imagePath,
-                  provider: config.connection.id,
-                  model: config.visionModel,
-                }),
-                assertCurrent,
-                connection: config.connection,
-                modelId: config.visionModel,
-                disableReasoning: config.visionDisableReasoning,
-                threadId: callId,
-                resource: `${workspaceId}:${workId}`,
-                bytes: image.bytes,
-                mediaType: image.contentType,
-                question,
-                signal: visualSignal,
-              }),
-          });
-          await assertCurrent();
-          return visual.description;
-        } catch (error) {
-          input.signal.throwIfAborted();
-          await assertCurrent();
-          if (!(error instanceof LlmError)) throw error;
-          return null;
-        }
-      },
-    );
+      config,
+      assertCurrent,
+    });
+    if (draftEdit) {
+      if (chat.editTarget && chat.editTarget.revision !== work.revision)
+        throw new WorkError('REVISION_CONFLICT');
+      await runWorkAgentDraft(deps, {
+        attempt,
+        pack,
+        work,
+        facts: visibleFacts,
+        sessionId: session.id,
+        sessionRevision: session.revision,
+        actorId: chat.userId,
+        config,
+        signal,
+        assertCurrent,
+        authorize: requireActor,
+        ...(chat.editTarget && { editTarget: chat.editTarget }),
+        messages,
+        userText: chat.userText,
+        previousContext: session.context,
+        documents,
+        sourceReader: sources.reader,
+        listSourceImages: sources.listSourceImages,
+        readSource: sources.readSource,
+        afterPublication: (tx, { answer, reasoning, citations }, outcomes) =>
+          deps.agents.in(tx).internal.chat.answer(ref, {
+            answer: outcomes.some(({ status }) => status === 'rejected')
+              ? 'Часть поручения требует проверки. Причины указаны в результатах операций.'
+              : answer,
+            ...(reasoning && { reasoning }),
+            ...(citations?.length && { citations }),
+          }),
+      });
+      return;
+    }
     const interaction = { interactionId: deps.newId(), stage: 'chat' as const };
     const observe = history.observe({
       ...interaction,

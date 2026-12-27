@@ -7,6 +7,7 @@ import {
 import {
   createWorkChatMessage,
   listWorkChatMessages,
+  type WorkChatEditTarget,
 } from '@anyko/contracts/works';
 
 import { callApi } from '@/lib/api/call';
@@ -42,16 +43,18 @@ export function useSendChatMessage(workspaceId: string, workId: string) {
     mutationFn: ({
       userText,
       mode,
+      editTarget,
       key,
     }: {
       userText: string;
       mode: 'question' | 'edit';
+      editTarget?: WorkChatEditTarget;
       key: ReturnType<typeof createIdempotencyKey>;
     }) =>
       withIdempotencyKey(key, (idempotencyKey) =>
         callApi(createWorkChatMessage, {
           params: { workspaceId, workId },
-          body: { userText, mode },
+          body: { userText, mode, ...(editTarget && { editTarget }) },
           idempotencyKey,
         }),
       ),

@@ -115,6 +115,7 @@ model Work {
  revision Int @default(0)
  inputRevision Int @default(0)
  confirmedRevision Int?
+ defaultDocumentDate String?
  createdBy String
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt
@@ -233,6 +234,7 @@ model WorkFactRevision {
  draft WorkFacts @relation(fields:[workspaceId,workId],references:[workspaceId,workId],onDelete:Cascade)
  revision Int
  previousRevision Int
+ previousPackageVersion String?
  packageVersion String
  authorKind String
  actorId String
@@ -524,6 +526,7 @@ model WorkChatTurn {
  run Run @relation(fields:[workspaceId,runId],references:[workspaceId,id],onDelete:Cascade,map:"WorkChatTurn_run_fkey")
  userText String
  mode String @default("edit")
+ editTarget Json?
  answer String?
  citations Json?
  answerReasoning String?

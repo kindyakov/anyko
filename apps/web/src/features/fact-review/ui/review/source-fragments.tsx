@@ -11,6 +11,7 @@ export type OpenSource = (
   document: WorkView['documents'][number],
   page?: number,
   selection?: SourceSelection,
+  returnFocus?: HTMLElement,
 ) => void;
 
 export function SourceFragments({

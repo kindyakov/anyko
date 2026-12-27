@@ -16,7 +16,7 @@ export function createWorkExecution(
   deps: WorkDependencies,
   actorScope: WorkspaceActorScope,
 ) {
-  const analysis = createWorkAnalysis(deps);
+  const analysis = createWorkAnalysis(deps, actorScope);
   const chat = createWorkChatRun(deps, actorScope);
   const generation = createWorkGenerationRun(deps);
 

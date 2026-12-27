@@ -23,14 +23,14 @@ import {
 import { publishRegisteredPackages } from '../../../packages/backend/src/runtime/publish-packages';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
+import { checklistPilotAgent } from './support/checklist-pilot-agent';
 import { integrationConfig } from './support/composition';
 import { withWorkerTestDatabase } from './support/isolated-database';
 import { fixtureWorkApp } from './support/work-app';
 
 const usage = { inputTokens: 7, outputTokens: 9 };
-function checklistAgents(pilot: boolean) {
-  let reconciliationCalls = 0;
-  const agents: DocumentAgents = {
+function retainedChecklistAgents(): DocumentAgents {
+  return {
     ready: () => Promise.resolve(),
     stop: () => Promise.resolve(),
     eraseThread: () => Promise.resolve(),
@@ -38,15 +38,10 @@ function checklistAgents(pilot: boolean) {
     extract: () => Promise.resolve({ candidates: [], usage }),
     reconcile: (input) => {
       expect(input).not.toHaveProperty('checklistRequirements');
-      if (pilot) {
-        expect(input.materialTypes?.map(({ key }) => key)).toContain('snils');
-      } else {
-        expect(input).not.toHaveProperty('materialTypes');
-        expect(
-          input.documents.every((document) => !document.materialLocations),
-        ).toBe(true);
-      }
-      reconciliationCalls++;
+      expect(input).not.toHaveProperty('materialTypes');
+      expect(
+        input.documents.every((document) => !document.materialLocations),
+      ).toBe(true);
       const pdf = input.documents.find(
         ({ filename }) => filename === 'fixture.pdf',
       );
@@ -56,17 +51,7 @@ function checklistAgents(pilot: boolean) {
       if (!pdf || !photo) throw new Error('MISSING_FIXTURE_SOURCE');
       return Promise.resolve({
         summary: 'Проверены исходники',
-        candidates: pilot
-          ? [
-              {
-                field: 'lastName',
-                value: 'Тестова',
-                evidence: [
-                  { documentId: pdf.id, imagePath: null, quote: 'Тестова' },
-                ],
-              },
-            ]
-          : [],
+        candidates: [],
         materialFindings: [
           {
             requirementKey: 'snils',
@@ -96,7 +81,6 @@ function checklistAgents(pilot: boolean) {
       return { answer: 'Сведения сохранены.', usage };
     },
   };
-  return { agents, calls: () => reconciliationCalls };
 }
 
 type WorkView = Awaited<ReturnType<ApiBackend['workHttp']['views']['get']>>;
@@ -108,7 +92,6 @@ const terminal = (view: WorkView) =>
 type FindingFault = 'fail' | 'block';
 
 function checkIsolation(pilot: boolean, fault?: FindingFault) {
-  const { agents, calls } = checklistAgents(pilot);
   return withWorkerTestDatabase(
     process.env.TEST_DATABASE_URL,
     'checklist_isolation',
@@ -118,6 +101,8 @@ function checkIsolation(pilot: boolean, fault?: FindingFault) {
       const config = integrationConfig({ databaseUrl, redisUrl });
       const pool = createDatabasePool(databaseUrl);
       const db = createDatabase(pool);
+      const pilotAgent = pilot ? checklistPilotAgent(pool) : undefined;
+      const agents = pilotAgent?.agents ?? retainedChecklistAgents();
       const logger = createLogger(
         {
           service: 'worker',
@@ -158,40 +143,63 @@ function checkIsolation(pilot: boolean, fault?: FindingFault) {
           agents,
           storage,
           parser: {
-            parseDocument: () =>
-              Promise.resolve({
-                markdown:
-                  'Тестова, СНИЛС, справка о долге, упоминание паспорта.',
-                processorVersion: 'fixture',
-                fragmentCatalog: {
-                  version: 1,
-                  truncated: false,
-                  fragments: [
-                    {
-                      id: 'pdf.2.snils',
-                      position: { type: 'pdf', page: 2 },
-                      kind: 'text',
-                      origin: 'native',
-                      text: 'Тестова, СНИЛС',
+            parseDocument: (_, format) =>
+              Promise.resolve(
+                pilot && format === 'png'
+                  ? {
+                      markdown: 'Фотография СНИЛС',
+                      processorVersion: 'fixture',
+                      fragmentCatalog: {
+                        version: 1,
+                        truncated: false,
+                        fragments: [
+                          {
+                            id: 'photo.1',
+                            position: { type: 'raster', frame: 1 },
+                            kind: 'text',
+                            origin: 'ocr',
+                            text: 'Фотография СНИЛС',
+                          },
+                        ],
+                      },
+                      images: [],
+                    }
+                  : {
+                      markdown:
+                        'Тестова, СНИЛС, справка о долге, упоминание паспорта.',
+                      processorVersion: 'fixture',
+                      fragmentCatalog: {
+                        version: 1,
+                        truncated: false,
+                        fragments: [
+                          {
+                            id: 'pdf.2.snils',
+                            position: { type: 'pdf', page: 2 },
+                            kind: 'text',
+                            origin: 'native',
+                            text: 'Тестова, СНИЛС',
+                          },
+                          {
+                            id: 'pdf.6.debt',
+                            position: { type: 'pdf', page: 6 },
+                            kind: 'text',
+                            origin: 'native',
+                            text: 'справка о долге',
+                          },
+                        ],
+                      },
+                      images: [],
                     },
-                    {
-                      id: 'pdf.6.debt',
-                      position: { type: 'pdf', page: 6 },
-                      kind: 'text',
-                      origin: 'native',
-                      text: 'справка о долге',
-                    },
-                  ],
-                },
-                images: [],
-              }),
+              ),
             eraseAttempt: () => Promise.resolve(),
           },
         },
       });
       let worker: Awaited<ReturnType<typeof startJobWorker>> | undefined;
       try {
-        await publishRegisteredPackages(db);
+        const packages = await publishRegisteredPackages(db);
+        const version = pilot ? 'bfl-bankruptcy-v16' : 'bfl-bankruptcy-v12';
+        expect(packages.map(({ version }) => version)).toContain(version);
         await api.ready();
         await backend.ready();
         worker = await startJobWorker(backend.jobs, {
@@ -217,13 +225,15 @@ function checkIsolation(pilot: boolean, fault?: FindingFault) {
         const { chat, generation, intake, review, settings, views } =
           api.workHttp;
         await settings.save(scope, {
-          baseURL: 'http://127.0.0.1:1/v1',
+          baseURL: pilot
+            ? 'https://fixture.invalid/v1'
+            : 'http://127.0.0.1:1/v1',
           visionModel: 'fixture',
           extractionModel: 'fixture',
           apiKey: 'fixture',
         });
         const workId = await intake.createWork(scope, {
-          packageVersion: pilot ? 'bfl-bankruptcy-v16' : 'bfl-bankruptcy-v12',
+          packageVersion: version,
           title: 'Проверка изоляции чек-листа',
         });
         const analyze = () =>
@@ -300,7 +310,7 @@ function checkIsolation(pilot: boolean, fault?: FindingFault) {
           ).toBe('succeeded');
           if (pilot) {
             expect(analyzed.facts.values.lastName).toBe('Тестова');
-            expect(calls()).toBe(1);
+            expect(pilotAgent?.calls()).toBe(3);
           }
           if (fault) {
             // nextval is visible outside the trigger transaction, including on failure.
@@ -329,7 +339,7 @@ function checkIsolation(pilot: boolean, fault?: FindingFault) {
         )?.processingRevision;
         if (!ocrRevision) throw new Error('CHECKLIST_SOURCE_NOT_RECOGNISED');
         if (pilot) {
-          const beforeChecklist = calls();
+          const beforeChecklist = pilotAgent?.calls();
           await until(async () =>
             (await getIndicator()).some(
               ({ key, status }) => key === 'snils' && status === 'found',
@@ -351,18 +361,25 @@ function checkIsolation(pilot: boolean, fault?: FindingFault) {
           });
           expect(
             snils?.sources.find(({ documentId }) => documentId === photo.id),
-          ).toMatchObject({
+          ).toEqual({
+            documentId: photo.id,
+            status: 'found',
             quote: null,
             page: null,
+            revision: analyzed.documents.find(({ id }) => id === photo.id)
+              ?.processingRevision,
           });
-          expect(
-            findings.find(({ key }) => key === 'debt-certificate'),
-          ).toMatchObject({
-            status: 'found',
-            sources: [
-              expect.objectContaining({ documentId: source.id, page: 6 }),
-            ],
-          });
+          const debt = findings.find(({ key }) => key === 'debt-certificate');
+          expect(debt?.status).toBe('found');
+          expect(debt?.sources).toEqual([
+            {
+              documentId: source.id,
+              status: 'found',
+              quote: null,
+              page: 6,
+              revision: ocrRevision,
+            },
+          ]);
           expect(
             findings.find(({ key }) => key === 'passport')?.sources,
           ).toEqual([]);
@@ -370,13 +387,19 @@ function checkIsolation(pilot: boolean, fault?: FindingFault) {
             [],
           );
           expect(await getIndicator()).toEqual(findings);
-          expect(calls()).toBe(beforeChecklist);
+          expect(pilotAgent?.calls()).toBe(beforeChecklist);
           const remove = async (id: string) => {
+            const {
+              work: { revision },
+            } = await read();
             const response = await app.handle(
-              new Request(`${workUrl}/documents/${id}`, {
-                method: 'DELETE',
-                headers: { origin: api.workHttp.origin },
-              }),
+              new Request(
+                `${workUrl}/documents/${id}?revision=${String(revision)}`,
+                {
+                  method: 'DELETE',
+                  headers: { origin: api.workHttp.origin },
+                },
+              ),
             );
             expect(response.status).toBe(202);
             await until(
@@ -401,7 +424,7 @@ function checkIsolation(pilot: boolean, fault?: FindingFault) {
           expect(
             (await getIndicator()).find(({ key }) => key === 'snils')?.sources,
           ).toEqual([]);
-          const beforeRelink = calls();
+          const beforeRelink = pilotAgent?.calls();
           await intake.attachDocuments(scope, {
             workId,
             documentIds: [source.id],
@@ -417,7 +440,7 @@ function checkIsolation(pilot: boolean, fault?: FindingFault) {
             (await getIndicator()).find(({ key }) => key === 'debt-certificate')
               ?.sources,
           ).toEqual([]);
-          expect(calls()).toBe(beforeRelink);
+          expect(pilotAgent?.calls()).toBe(beforeRelink);
           return;
         }
         const findings = await getIndicator();
