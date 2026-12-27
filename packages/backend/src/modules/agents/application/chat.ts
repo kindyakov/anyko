@@ -80,6 +80,7 @@ interface ChatSourceCatalog {
 export interface ChatSourceReader {
   catalog(documentId: string): Promise<ChatSourceCatalog | null>;
   repeatOriginal?(
+    this: void,
     documentId: string,
     fragmentId: string,
     signal: AbortSignal,

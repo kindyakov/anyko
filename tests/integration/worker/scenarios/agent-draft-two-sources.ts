@@ -178,13 +178,14 @@ export async function verifySequentialDraftDetachment({
       ],
     },
   });
-  expect((await newestDebtChange())?.afterEvidence).toContainEqual(
-    expect.objectContaining({
-      documentId: balanceSource,
-      fragment: { id: balanceFragmentId, revision: 1 },
-      quote: longBalanceQuote.slice(0, 2000),
-    }),
+  const balanceProof = (await newestDebtChange())?.afterEvidence.find(
+    ({ documentId }) => documentId === balanceSource,
   );
+  expect(balanceProof).toMatchObject({
+    documentId: balanceSource,
+    fragment: { id: balanceFragmentId, revision: 1 },
+    quote: longBalanceQuote.slice(0, 2000),
+  });
   const primary = {
     documentId: balanceSource,
     fragmentId: amountFragmentId,
