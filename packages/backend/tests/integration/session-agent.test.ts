@@ -527,6 +527,8 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
   let returnMixedCandidates = false;
   let responseFormats: ((body: string) => string)[] = [];
   let calls = 0;
+  const summary = 'Сопоставлены сведения';
+  let responseSummary = summary;
   let source =
     'Имя: Анна. В другом фрагменте: Анна Мария. Место рождения: Тула.';
   let quote = 'Анна',
@@ -566,7 +568,7 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
                 role: 'assistant',
                 content: formatResponse(
                   JSON.stringify({
-                    summary: 'Сопоставлены сведения',
+                    summary: responseSummary,
                     candidates: [
                       {
                         origin,
@@ -621,6 +623,7 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
     threads.push(threadId);
     return agents.reconcile({
       policy: bflAgentPolicy,
+      materialTypes: [{ key: 'snils', label: 'СНИЛС' }],
       connection: {
         id: 'routerai',
         baseURL: 'https://routerai.ru/api/v1',
@@ -712,6 +715,20 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
       alternative,
     ]);
     expect(result.candidates[0]?.origin).toBe('document');
+    const beforeFindings = calls;
+    const finding = { requirementKey: 'snils', documentId };
+    responseSummary =
+      summary +
+      '\n<material-findings>\n' +
+      JSON.stringify([finding, { ...finding, page: -1 }]) +
+      '\n</material-findings>';
+    const withFindings = await invoke();
+    expect(withFindings).toEqual({ ...result, materialFindings: [finding] });
+    responseSummary =
+      summary + '\n<material-findings>\n{bad json\n</material-findings>';
+    expect(await invoke()).toEqual(result);
+    expect(calls - beforeFindings).toBe(2);
+    responseSummary = summary;
     for (const table of [
       '<table><tr><td>Имя</td><td>Анна</td></tr></table>',
       '| Поле | Значение |\n| --- | --- |\n| Имя | Анна |',

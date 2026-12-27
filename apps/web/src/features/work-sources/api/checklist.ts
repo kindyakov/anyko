@@ -9,9 +9,16 @@ export const workChecklistKey = (workspaceId: string, workId: string) =>
 
 export function useWorkChecklist(workspaceId: string, view: WorkView) {
   const workId = view.work.id;
+  const lastAnalysis = view.runs.find(
+    ({ kind, status }) =>
+      kind === 'analysis' && status !== 'queued' && status !== 'running',
+  );
   const query = useQuery({
     queryKey: [
       ...workChecklistKey(workspaceId, workId),
+      view.work.inputRevision,
+      view.session?.revision ?? null,
+      lastAnalysis?.id ?? null,
       view.documents.map(({ id, processingRevision }) => [
         id,
         processingRevision,

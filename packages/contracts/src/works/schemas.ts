@@ -188,6 +188,12 @@ const checklistItemSchema = z.object({
       status: checklistSourceStatusSchema,
       quote: z.string().nullable(),
       page: z.number().int().positive().nullable(),
+      fragmentId: z
+        .string()
+        .regex(/^[a-z][a-z0-9.]{0,63}$/u)
+        .optional(),
+      block: z.number().int().positive().optional(),
+      revision: z.number().int().positive().optional(),
     }),
   ),
 });
@@ -195,6 +201,7 @@ export type WorkChecklistItem = z.infer<typeof checklistItemSchema>;
 export const workChecklistResponseSchema = z.object({
   checklist: z.array(checklistItemSchema),
   canEditChecklist: z.boolean(),
+  indicatorOnly: z.literal(true).optional(),
 });
 export type WorkChecklistView = z.infer<typeof workChecklistResponseSchema>;
 export const editChecklistLinkSchema = z.strictObject({

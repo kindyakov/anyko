@@ -56,3 +56,44 @@ test('checklist shows shared requirements once and only current attached evidenc
     ],
   );
 });
+
+test('checklist keeps only findings from the attached revision and upload group', () => {
+  const passport = {
+    key: 'passport',
+    label: 'Паспорт',
+    documentKind: 'passport',
+    applicability: 'usual' as const,
+  };
+  const attached = [
+    { id: 'combined-file', ocrRevision: 3, uploadGroupId: '4', deleted: false },
+  ];
+  const current = {
+    requirementKey: 'passport',
+    documentId: 'combined-file',
+    ocrRevision: 3,
+    uploadGroupId: '4',
+    page: 7,
+  };
+  expect(
+    projectChecklist([passport], [], attached, [
+      current,
+      { ...current, ocrRevision: 2, page: 2 },
+      { ...current, uploadGroupId: '3', page: 3 },
+      current,
+    ]),
+  ).toEqual([
+    {
+      ...passport,
+      status: 'found',
+      sources: [
+        {
+          documentId: 'combined-file',
+          page: 7,
+          quote: null,
+          status: 'found',
+          revision: 3,
+        },
+      ],
+    },
+  ]);
+});

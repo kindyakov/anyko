@@ -216,6 +216,85 @@ test('the Files step links a source and separates conditional checklist requirem
   ).toBeTruthy();
 });
 
+test('the material indicator collapses and opens the selected page of a combined PDF', async () => {
+  const document = { ...source, processingRevision: 4 };
+  const makeFinding = (page: number) => ({
+    documentId: document.id,
+    status: 'found',
+    quote: null,
+    page,
+    revision: 4,
+  });
+  const requests = serveApi(({ url }) => {
+    if (url === workAddress)
+      return json(200, { ...workView, documents: [document] });
+    if (url === `${workAddress}/checklist-items`)
+      return json(200, {
+        indicatorOnly: true,
+        canEditChecklist: false,
+        checklist: [
+          {
+            key: 'snils',
+            label: 'СНИЛС',
+            documentKind: 'identity',
+            applicability: 'usual',
+            status: 'found',
+            sources: [makeFinding(2), makeFinding(6)],
+          },
+          {
+            key: 'passport',
+            label: 'Паспорт',
+            documentKind: 'identity',
+            applicability: 'usual',
+            status: 'missing',
+            sources: [],
+          },
+        ],
+      });
+    return json(404, { error: { code: 'NOT_FOUND', requestId: 'fixture' } });
+  });
+  renderWork();
+  const user = userEvent.setup();
+  const toggle = await screen.findByRole('button', { name: 'Чек-лист' });
+  await user.click(toggle);
+  const panel = await screen.findByRole('dialog', {
+    name: 'Чек-лист документов',
+  });
+  const list = within(panel).getByRole('list', { name: 'Виды материалов' });
+  expect(within(list).getByText('Пока не отмечено')).toBeTruthy();
+  await user.click(
+    within(list).getByRole('button', { name: /СНИЛС.*Найдено/ }),
+  );
+  expect(
+    within(list).getByRole('button', { name: 'source.pdf, стр. 2' }),
+  ).toBeTruthy();
+  await user.keyboard('{Escape}');
+  await waitFor(() => {
+    expect(
+      screen.queryByRole('dialog', { name: 'Чек-лист документов' }),
+    ).toBeNull();
+  });
+  await user.click(toggle);
+  const reopened = await screen.findByRole('dialog', {
+    name: 'Чек-лист документов',
+  });
+  await user.click(
+    within(reopened).getByRole('button', { name: /СНИЛС.*Найдено/ }),
+  );
+  await user.click(
+    within(reopened).getByRole('button', { name: 'source.pdf, стр. 6' }),
+  );
+  const preview = await screen.findByRole('dialog', {
+    name: document.filename,
+  });
+  expect(
+    within(preview)
+      .getByRole('link', { name: 'Оригинал в новой вкладке' })
+      .getAttribute('href'),
+  ).toEndWith('#page=6');
+  expect(requests.every(({ method }) => method === 'GET')).toBe(true);
+});
+
 test('work history can open a retained analysis run outside the recent work view', async () => {
   const run = {
     id: crypto.randomUUID(),

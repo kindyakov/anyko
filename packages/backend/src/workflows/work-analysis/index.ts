@@ -193,16 +193,29 @@ export function createWorkAnalysis(deps: WorkDependencies) {
             text: description,
           })),
         );
+        const attachment = (
+          await deps.works.internal.documents(run.workspaceId, run.workId)
+        ).find((document) => document.id === documentId);
         const prepared = {
           id: documentId,
-          filename:
-            (
-              await deps.works.internal.documents(run.workspaceId, run.workId)
-            ).find((d) => d.id === documentId)?.filename ?? documentId,
+          filename: attachment?.filename ?? documentId,
+          uploadGroupId: attachment?.uploadGroupId ?? null,
           digest: source.sourceDigest,
           ocrRevision: source.ocrRevision,
           text: source.text,
           ...(source.pdfOcr && { pdfOcr: source.pdfOcr }),
+          ...(pack.materialChecklist &&
+            source.fragmentCatalog && {
+              materialLocations: source.fragmentCatalog.fragments
+                .filter(({ kind }) => kind !== 'gap')
+                .map(({ id, position, text, rows, imagePath }) => ({
+                  id,
+                  ...(position.type === 'pdf' && { page: position.page }),
+                  ...(position.type === 'docx' && { block: position.block }),
+                  excerpt: (text ?? rows?.[0]?.[0]?.text)?.trim().slice(0, 100),
+                  imagePath,
+                })),
+            }),
           visuals: output.visuals,
         };
         if (pilotPlan) {
@@ -396,6 +409,9 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       settingsRevision: revision,
       analysisRevision,
       policy,
+      ...(pack.materialChecklist && {
+        materialTypes: pack.materialChecklist.types,
+      }),
       factPolicy: pack.factPolicy,
       readConnection,
       ...(pilotPlan && { pilotPlan }),

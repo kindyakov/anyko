@@ -16,6 +16,7 @@ import {
   bflPackageDescriptions,
   defaultBflPackage,
 } from '../profiles/bfl/package-descriptions';
+import { pilotBflVersion } from '../profiles/bfl/packages/bfl-bankruptcy/versions/v16';
 import type { FactPolicy } from '../profiles/fact-policy';
 import type {
   PackageDescription,
@@ -157,11 +158,22 @@ export function createProcessingProfiles(
           merged.set(key, { key, documentKind, label, applicability });
       }
     }
-    requirements.set(pack.version, [...merged.values()]);
+    const orderedRequirements = [...merged.values()];
+    requirements.set(pack.version, orderedRequirements);
     packages.set(pack.version, {
       profile: profileRef,
       description: pack,
       factPolicy: profile.factPolicy,
+      ...(profileRef.id === 'bfl-bankruptcy' &&
+        orderedRequirements.length > 0 && {
+          materialChecklist: {
+            types: orderedRequirements.map(({ key, label }) => ({
+              key,
+              label,
+            })),
+            indicatorOnly: pack.version === pilotBflVersion,
+          },
+        }),
       analysis: resolveAnalysis(description, stepwise, profile.agentPolicy),
       templateBytes(version) {
         if (!pack.documents.some((template) => template.version === version))

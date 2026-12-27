@@ -5,8 +5,8 @@ import {
   type AgentSessionContext,
   type DocumentAgents,
   type FieldDefinition,
+  type MaterialType,
 } from '../../modules/agents';
-import type { DocumentAnalysis } from '../../modules/documents';
 import {
   candidatesForContext,
   projectRunFacts,
@@ -29,16 +29,14 @@ import { guardWorkRevision, workLockKey } from '../work-guards';
 import { attachmentAnalysis } from './attachment-analysis';
 import { passportSourceIds } from './identity-sources';
 import { locateEvidence } from './locate-evidence';
+import { bindMaterialFindings, type FindingSource } from './material-findings';
 import { addUsage, callModel } from './model-call';
 import { runFilledFieldReview } from './review-filled-fields';
 import { digest } from './revision';
 import { runStepwiseAnalysis } from './stepwise-analysis';
 
-export interface ContinuationSource {
-  id: string;
-  ocrRevision: number;
+export interface ContinuationSource extends FindingSource {
   text: string;
-  pdfOcr?: DocumentAnalysis['pdfOcr'];
   visuals: { path: string; description: string }[];
   filename: string;
   digest: string;
@@ -57,6 +55,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
       WorkDependencies['connections']['internal']['connection']
     >;
     pilotPlan?: AnalysisPlan;
+    materialTypes?: readonly MaterialType[];
     fields: FieldDefinition[];
     packageFields: readonly FieldDefinition[];
     excludedFields?: ReadonlySet<FieldKey> | undefined;
@@ -220,12 +219,18 @@ export function createWorkContinuation(deps: WorkDependencies) {
           previousContext: snapshot.session.context,
           facts: snapshot.facts,
           candidates,
-          documents: input.sources.map(({ id, filename, digest, visuals }) => ({
-            id,
-            filename,
-            digest,
-            images: visuals.map((v) => v.path),
-          })),
+          ...(input.materialTypes?.length && {
+            materialTypes: input.materialTypes,
+          }),
+          documents: input.sources.map(
+            ({ id, filename, digest, visuals, materialLocations }) => ({
+              id,
+              filename,
+              digest,
+              images: visuals.map((v) => v.path),
+              ...(materialLocations && { materialLocations }),
+            }),
+          ),
           signal: input.signal,
           assertCurrent,
           readSource,
@@ -310,6 +315,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
               summary: pilot.summary,
               candidates: pilot.candidates,
               usage: pilot.usage,
+              materialFindings: pilot.materialFindings,
               pilot,
             };
           },
@@ -530,7 +536,16 @@ export function createWorkContinuation(deps: WorkDependencies) {
                     ? 'partial'
                     : 'succeeded',
             });
-            await works.event(run.workspaceId, run.workId, 'facts.changed');
+            await works.event(
+              run.workspaceId,
+              run.workId,
+              'facts.changed',
+              bindMaterialFindings(
+                validOutput?.materialFindings,
+                input.sources,
+                input.materialTypes ?? [],
+              ),
+            );
           }, signal);
           return true;
         },

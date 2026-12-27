@@ -60,6 +60,9 @@ export const readAnalysis = (deps: Pick<DocumentDeps, 'store' | 'storage'>) => {
       text: result.markdown,
       ...(result.pdfOcr && { pdfOcr: result.pdfOcr }),
       ...(result.tableImages && { tableImages: result.tableImages }),
+      ...(result.fragmentCatalog && {
+        fragmentCatalog: result.fragmentCatalog,
+      }),
       images,
       sourceDigest: await sourceDigest(result),
     };

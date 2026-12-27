@@ -14,6 +14,7 @@ import {
   analysisMissingFieldSchema,
 } from '../../../profiles/analysis-discrepancy';
 import { candidateSchema } from '../../../profiles/candidate';
+import { parseMaterialFindings } from '../application/material-findings';
 
 import {
   analysisProposalsSchema,
@@ -30,6 +31,10 @@ import {
   reviewCreditorCandidates,
 } from './creditor-lookup-tool';
 import type { findCreditor } from './creditor-registry';
+import {
+  materialFindingInstructions,
+  splitMaterialFindingReply,
+} from './material-findings-reply';
 import {
   decodeModelFieldValue,
   encodeModelFieldValue,
@@ -100,8 +105,16 @@ export function createAnalysisStepAgent(options: {
       const bindEvidence = evidenceBinder(input);
       const hasEvidence = async (candidate: Candidate) =>
         !!(await bindEvidence(candidate.evidence)).evidence;
+      const materialTypes = input.materialTypes ?? [];
+      const readDocuments = new Set<string>();
+      const materialFindings: ReturnType<typeof parseMaterialFindings> = [];
       const read = createWorkReadTools({
         ...input,
+        ...(materialTypes.length > 0 && {
+          onSourcePage: (documentId: string) => {
+            readDocuments.add(documentId);
+          },
+        }),
         pageCharacters: budget.pageCharacters,
         maxReads: review ? options.reviewMaxReads : options.maxReads,
         ...(review && {
@@ -354,7 +367,9 @@ export function createAnalysisStepAgent(options: {
               }
             : { proposeFacts, ...court.tools, ...creditor.tools }),
         },
-        instructions: stepwiseAnalysisInstructions,
+        instructions:
+          stepwiseAnalysisInstructions +
+          materialFindingInstructions(materialTypes),
       });
       let conversation: Parameters<Agent['stream']>[0] = JSON.stringify({
         sessionId: input.sessionId,
@@ -410,11 +425,22 @@ export function createAnalysisStepAgent(options: {
         if (result.error) throw result.error;
         if (result.finishReason === 'length')
           throw new LlmError('LLM_COMPLETION_LIMIT');
+        const reply = materialTypes.length
+          ? splitMaterialFindingReply(result.text)
+          : { summary: result.text };
+        if ('materialFindings' in reply) {
+          const observed = parseMaterialFindings(reply.materialFindings).filter(
+            ({ documentId }) => readDocuments.has(documentId),
+          );
+          materialFindings.push(
+            ...observed.slice(0, 100 - materialFindings.length),
+          );
+        }
         if (result.totalUsage.inputTokens !== undefined)
           inputTokens = (inputTokens ?? 0) + result.totalUsage.inputTokens;
         if (result.totalUsage.outputTokens !== undefined)
           outputTokens = (outputTokens ?? 0) + result.totalUsage.outputTokens;
-        const text = result.text.trim().slice(0, 2000);
+        const text = reply.summary.trim().slice(0, 2000);
         if (text) summary = text;
         if (!review) {
           if (result.finishReason === 'tool-calls')
@@ -483,6 +509,7 @@ export function createAnalysisStepAgent(options: {
       return {
         summary,
         usage: { inputTokens, outputTokens },
+        ...(materialFindings.length > 0 && { materialFindings }),
         ...(reviewLimit && { reviewLimit }),
       };
     } catch (error) {
