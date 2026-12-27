@@ -305,13 +305,16 @@ export function registerDraftHistoryScenarios(fixture: DraftHistoryFixture) {
     const { generation } = fixture.workHttp;
     const quote = 'Заявитель: Анна';
     const conflicting = 'В более раннем письме указана Мария';
+    const abbreviated = 'В другом письме заявитель назван Маша';
     const missing = 'В старой анкете записано отчество Ивановна';
     const input = { workId, workspaceId };
     await fixture.withModelFixtures(async (install) => {
       install({
         parse: () =>
           Promise.resolve(
-            draftMaterial([quote, conflicting, missing].join('\n\n')),
+            draftMaterial(
+              [quote, conflicting, abbreviated, missing].join('\n\n'),
+            ),
           ),
       });
       const source = await fixture.upload(input);
@@ -336,7 +339,7 @@ export function registerDraftHistoryScenarios(fixture: DraftHistoryFixture) {
             field: 'firstName',
             question: 'Проверить, использовано ли сокращённое имя.',
             proposed: 'Маша',
-            evidence: evidence(conflicting),
+            evidence: evidence(abbreviated),
           },
           {
             field: 'middleName',

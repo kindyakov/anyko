@@ -63,11 +63,11 @@ export async function runWorkAgentDraft(
   const { run } = attempt;
   const stage =
     run.kind === 'chat' ? ('chat' as const) : ('reconciliation' as const);
+  const manualFields = pack.analysis.policy.chatManualFields?.(
+    work.packageVersion,
+  );
   const fields = pack.analysis.fields.filter(
-    ({ key }) =>
-      !pack.analysis.policy
-        .chatManualFields?.(work.packageVersion)
-        .includes(key),
+    ({ key }) => !manualFields?.includes(key),
   );
   const obligations = withObligationRows(
     input.facts,
@@ -201,6 +201,7 @@ export async function runWorkAgentDraft(
               },
               currentFacts: async () => visible(await execution.currentFacts()),
               appliedFields: [],
+              ...(manualFields?.length && { manualFields }),
               writeField: () => Promise.resolve({ errorCode: 'FORBIDDEN' }),
             }),
         }));

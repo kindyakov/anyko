@@ -54,6 +54,7 @@ import {
   registerDebtClaim,
   unregisterDebtClaim,
 } from './support/debt-claim';
+import { draftModelReply } from './support/draft-provider';
 import { fixtureWorkApp } from './support/work-app';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -904,22 +905,13 @@ test('pilot chat cannot record a major transaction answer, but the lawyer can', 
   const userId = await createChatActor(workspaceId);
   const scope = memberScope(workspaceId, userId);
   const { chat, review } = apiBackend.workHttp;
-  chatHook = async (turn) => {
+  const reply = draftModelReply([
+    { field: 'majorTransactionsAnswer', value: 'no' },
+    { field: 'firstName', value: 'Синтетика' },
+  ]);
+  chatHook = (turn) => {
     expect(turn.manualFields).toEqual(['majorTransactionsAnswer']);
-    await turn.writeField(
-      { field: 'majorTransactionsAnswer', value: 'no' },
-      'synthetic-unsupported-answer',
-      turn.signal,
-    );
-    await turn.writeField(
-      { field: 'firstName', value: 'Синтетика' },
-      'synthetic-name',
-      turn.signal,
-    );
-    return {
-      answer: 'Проверены материалы.',
-      usage: { inputTokens: 7, outputTokens: 4 },
-    };
+    return reply(turn);
   };
   try {
     const { runId } = await chat.send(scope, {
