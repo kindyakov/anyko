@@ -39,6 +39,7 @@ export function PackageComparisonDetails({
   const retained = comparison.roles.filter(
     ({ transfer, hasDecision }) => transfer === 'keep' && hasDecision,
   );
+  const needsReview = new Set(comparison.renderings.after.needsReview);
   const added = comparison.roles.filter(({ transfer }) => transfer === 'new');
   return (
     <div className="space-y-4">
@@ -98,7 +99,12 @@ export function PackageComparisonDetails({
               <li key={key}>{roleLabel(after)} · новое поле</li>
             ))}
             {retained.map(({ key, after }) => (
-              <li key={key}>{roleLabel(after)} · сохранится</li>
+              <li key={key}>
+                {roleLabel(after)}
+                {needsReview.has(key)
+                  ? ' · сохранится, нужна сверка'
+                  : ' · сохранится'}
+              </li>
             ))}
           </ul>
         </Disclosure>
