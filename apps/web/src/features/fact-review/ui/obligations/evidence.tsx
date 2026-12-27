@@ -42,6 +42,7 @@ export function evidenceLabel(
 export function ObligationEvidence({
   view,
   value,
+  amountEvidence,
   disabled,
   label,
   onOpen,
@@ -49,6 +50,7 @@ export function ObligationEvidence({
 }: {
   view: WorkView;
   value: BalanceEvidence | null;
+  amountEvidence: readonly BalanceEvidence[] | undefined;
   disabled: boolean;
   label: string;
   onOpen: OpenSource;
@@ -57,8 +59,11 @@ export function ObligationEvidence({
   const [picked, setPicked] = useState<string>();
   const documentId = picked ?? value?.documentId ?? '';
   const workspaceId = useWorkspaceId();
-  const evidenceDocument = view.documents.find(
-    ({ id }) => id === value?.documentId,
+  const proofs = new Map(
+    (value ? [value] : (amountEvidence ?? [])).map((proof) => [
+      `${proof.documentId}:${String(proof.revision)}:${proof.fragmentId}`,
+      proof,
+    ]),
   );
   const sources = view.documents.filter(({ readyRevision }) => readyRevision);
   const document = sources.find(({ id }) => id === documentId);
@@ -131,28 +136,34 @@ export function ObligationEvidence({
           )}
         </div>
       )}
-      {value && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:col-span-2">
-          <p className="text-muted text-xs">
-            Основание расчёта · {evidenceLabel(view, value)}
-          </p>
-          {evidenceDocument && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="text-rose-200"
-              onClick={() => {
-                onOpen(evidenceDocument, undefined, {
-                  revision: value.revision,
-                  fragmentId: value.fragmentId,
-                });
-              }}
-            >
-              Открыть основание расчёта
-            </Button>
-          )}
-        </div>
-      )}
+      {[...proofs].map(([key, proof]) => {
+        const source = view.documents.find(({ id }) => id === proof.documentId);
+        return (
+          <div
+            key={key}
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:col-span-2"
+          >
+            <p className="text-muted text-xs">
+              Основание расчёта · {evidenceLabel(view, proof)}
+            </p>
+            {source && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="text-rose-200"
+                onClick={() => {
+                  onOpen(source, undefined, {
+                    revision: proof.revision,
+                    fragmentId: proof.fragmentId,
+                  });
+                }}
+              >
+                Открыть основание расчёта
+              </Button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

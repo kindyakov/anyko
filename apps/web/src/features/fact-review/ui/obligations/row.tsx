@@ -41,6 +41,7 @@ export function ObligationRow({
   row,
   field,
   decision,
+  savedAmount,
   index,
   length,
   disabled,
@@ -55,6 +56,7 @@ export function ObligationRow({
   row: ObligationEdit;
   field: Definition;
   decision: RowDecision | undefined;
+  savedAmount: string | null | undefined;
   index: number;
   length: number;
   disabled: boolean;
@@ -72,6 +74,12 @@ export function ObligationRow({
     row.balanceEvidence === undefined
       ? (decision?.balanceEvidence ?? null)
       : row.balanceEvidence;
+  const amountEvidence =
+    row.balanceEvidence === undefined &&
+    row.cells.amount != null &&
+    row.cells.amount === savedAmount
+      ? decision?.cellEvidence?.amount
+      : undefined;
   const renderColumn = (column: Definition['columns'][number]) => (
     <Field.Root key={column.key} className="grid gap-1">
       <Field.Label className="text-muted text-xs">{column.label}</Field.Label>
@@ -188,6 +196,7 @@ export function ObligationRow({
         view={view}
         label={label}
         value={evidence}
+        amountEvidence={amountEvidence}
         disabled={disabled}
         onOpen={(document, page, selection) => {
           onOpen(document, page, selection, amountInput.current ?? undefined);
