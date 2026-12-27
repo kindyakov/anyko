@@ -71,6 +71,8 @@ export const readRevisions =
       await requireDraftActor(deps, scope, 'works.read');
       return {
         ...summary,
+        page,
+        pageSize,
         items: items.map(({ actorId, authorKind, ...item }) => ({
           ...item,
           author: {

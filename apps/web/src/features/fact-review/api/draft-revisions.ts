@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   confirmWork,
-  getDraftRevisions,
+  draftRevisionPageSize,
+  listDraftRevisions,
   resolveDraftQuestion,
   restoreDraftRevision,
   type WorkView,
@@ -15,7 +16,6 @@ import { useWorkspaceId } from '@/lib/api/workspace';
 
 const prefix = (workspaceId: string, workId: string) =>
   ['draft-revisions', workspaceId, workId] as const;
-export const draftHistoryPageSize = 10;
 
 export function useDraftHistory(view: WorkView, page: number) {
   const workspaceId = useWorkspaceId();
@@ -23,9 +23,9 @@ export function useDraftHistory(view: WorkView, page: number) {
   return useQuery({
     queryKey: [...prefix(workspaceId, workId), view.cursor, page],
     queryFn: ({ signal }) =>
-      callApi(getDraftRevisions, {
+      callApi(listDraftRevisions, {
         params: { workspaceId, workId },
-        query: { page, pageSize: draftHistoryPageSize },
+        query: { page, pageSize: draftRevisionPageSize },
         signal,
       }),
     gcTime: 0,
@@ -49,7 +49,7 @@ export function useDraftAction({ id: workId, revision }: WorkView['work']) {
         await callApi(confirmWork, { params, body });
       } else if (action.kind === 'restore') {
         await callApi(restoreDraftRevision, {
-          params: { ...params, targetRevision: action.targetRevision },
+          params: { ...params, draftRevisionId: action.targetRevision },
           body,
         });
       } else {
@@ -68,7 +68,10 @@ export function useDraftAction({ id: workId, revision }: WorkView['work']) {
   });
 }
 
-export function draftActionError(error: unknown) {
+export function draftActionError(
+  error: unknown,
+  mode: 'action' | 'history' = 'action',
+) {
   return describeApiError(error, {
     codes: {
       FORBIDDEN: sharedCodeTexts.FORBIDDEN,
@@ -78,7 +81,9 @@ export function draftActionError(error: unknown) {
       CLEANUP_PENDING: 'История откроется после завершения очистки исходников.',
       WORK_BUSY: 'Дождитесь завершения обработки работы.',
       INVALID_WORK_INPUT:
-        'Это решение нельзя применить к полю. Проверьте значение вручную.',
+        mode === 'history'
+          ? 'Не удалось открыть выбранную страницу истории.'
+          : 'Это решение нельзя применить к полю. Проверьте значение вручную.',
     },
   });
 }

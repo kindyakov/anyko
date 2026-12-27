@@ -124,9 +124,13 @@ export function registerDraftHistoryScenarios(fixture: DraftHistoryFixture) {
     });
     const second = await read();
 
-    const historyResponse = await app.handle(new Request(endpoint));
+    const historyUrl = `${endpoint}?page=1&pageSize=10`;
+    const historyResponse = await app.handle(new Request(historyUrl));
     expect(historyResponse.status).toBe(200);
     expect(await historyResponse.json()).toMatchObject({
+      page: 1,
+      pageSize: 10,
+      total: 2,
       items: [
         { revision: second.work.revision, author: { id: secondLawyer } },
         { revision: first.work.revision, author: { id: firstLawyer } },
