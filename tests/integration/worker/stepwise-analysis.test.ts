@@ -179,6 +179,9 @@ test.each([
                 ),
               }),
               documents: z.array(z.object({ id: z.uuid() })),
+              completedSteps: z.array(
+                z.object({ key: z.string(), summary: z.string() }),
+              ),
               review: z
                 .object({ fields: z.array(z.object({ key: z.string() })) })
                 .optional(),
@@ -199,6 +202,12 @@ test.each([
           if (key === limitedStep) exhaustedStepCalls++;
           const start = steps.at(-1) !== key;
           if (start) steps.push(key);
+          if (start && key === 'registration' && !limitedStep) {
+            expect(input.completedSteps).toContainEqual({
+              key: 'identity',
+              summary: 'Шаг завершён.',
+            });
+          }
           const system = body.messages.find(({ role }) => role === 'system');
           systemMessages.add(String(system?.content));
           const tools = body.tools?.map(({ function: fn }) => fn.name) ?? [];
@@ -561,7 +570,7 @@ test.each([
                       content:
                         (key === 'identity' && !limitedStep) ||
                         (key === 'consistency' && completionLimit)
-                          ? 'Шаг завершён.\n<material-findings>\n' +
+                          ? 'Шаг завершён.\r\n<material-findings>' +
                             JSON.stringify([
                               { requirementKey: 'snils', documentId },
                               {
@@ -570,7 +579,7 @@ test.each([
                                 page: -1,
                               },
                             ]) +
-                            '\n</material-findings>'
+                            '</material-findings>'
                           : 'Шаг завершён.',
                     },
                 finish_reason: toolCall

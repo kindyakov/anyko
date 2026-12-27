@@ -36,10 +36,12 @@ export function MaterialIndicator({
         return (
           <li key={item.key}>
             {sources.length === 0 ? (
-              <div className="text-muted flex items-center gap-2 px-1 py-2 text-sm">
-                <Circle size={15} aria-hidden className="shrink-0" />
-                <span className="text-ink min-w-0 flex-1">{item.label}</span>
-                <span className="text-xs">Пока не отмечено</span>
+              <div className="text-muted flex items-start gap-2 px-1 py-2 text-sm">
+                <Circle size={15} aria-hidden className="mt-0.5 shrink-0" />
+                <div className="grid min-w-0 flex-1 gap-0.5 wrap-anywhere">
+                  <span className="text-ink">{item.label}</span>
+                  <span className="text-xs">Пока не отмечено</span>
+                </div>
               </div>
             ) : (
               <Collapsible.Root>
@@ -49,7 +51,9 @@ export function MaterialIndicator({
                     aria-hidden
                     className="shrink-0 text-emerald-300"
                   />
-                  <span className="min-w-0 flex-1">{item.label}</span>
+                  <span className="min-w-0 flex-1 wrap-anywhere">
+                    {item.label}
+                  </span>
                   <span className="sr-only">Найдено</span>
                   <ChevronDown
                     size={13}
