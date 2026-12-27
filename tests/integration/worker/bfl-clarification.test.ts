@@ -45,9 +45,11 @@ test('a clarification replaces the pending answer for its order without changing
           status: 'queued',
         });
         expect((await clarify(orderA, clarification, key)).status).toBe(202);
-        expect((await api.workHttp.views.get(scope, workId)).agentRuns).toEqual(
-          [{ id: orderA, status: 'queued' }],
-        );
+        expect(
+          (await api.workHttp.views.get(scope, workId)).agentRuns?.map(
+            ({ id, status }) => ({ id, status }),
+          ),
+        ).toEqual([{ id: orderA, status: 'queued' }]);
       } finally {
         phase = 'revised';
         releaseA.resolve(undefined);
@@ -77,9 +79,11 @@ test('a clarification replaces the pending answer for its order without changing
         expect(await late.json()).toMatchObject({
           error: { code: 'REVISION_CONFLICT' },
         });
-        expect((await api.workHttp.views.get(scope, workId)).agentRuns).toEqual(
-          [{ id: orderB, status: 'running' }],
-        );
+        expect(
+          (await api.workHttp.views.get(scope, workId)).agentRuns?.map(
+            ({ id, status }) => ({ id, status }),
+          ),
+        ).toEqual([{ id: orderB, status: 'running' }]);
       } finally {
         releaseB.resolve(undefined);
       }
@@ -199,9 +203,12 @@ test('a saved address preserves 600 pages of coverage and gives the same order t
           revision: during.work.revision,
           values: { registrationAddress: revisedAddress },
         });
-        expect((await views.get(scope, workId)).agentRuns).toMatchObject([
-          { id: runId, status: 'queued' },
-        ]);
+        expect(
+          (await views.get(scope, workId)).agentRuns?.map(({ id, status }) => ({
+            id,
+            status,
+          })),
+        ).toEqual([{ id: runId, status: 'queued' }]);
       } finally {
         revised = true;
         release.resolve(undefined);
