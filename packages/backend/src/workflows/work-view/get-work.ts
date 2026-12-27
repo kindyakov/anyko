@@ -165,7 +165,20 @@ export const getWork =
         ),
         agentRuns: cleanupPending
           ? []
-          : await deps.processing.internal.agentRuns(scope.workspaceId, workId),
+          : (
+              await deps.processing.internal.agentRuns(
+                scope.workspaceId,
+                workId,
+              )
+            ).map((run) => ({
+              ...run,
+              ...(usesDraftHistory(pack.version) &&
+                scope.has('works.edit') &&
+                run.kind === 'analysis' &&
+                (run.status === 'queued' || run.status === 'running') && {
+                  canClarify: true as const,
+                }),
+            })),
         runs: cleanupPending
           ? []
           : await deps.processing.queries.runs(scope, workId),

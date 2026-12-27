@@ -6,6 +6,7 @@ import { type Clock, systemClock } from '../../../platform/clock';
 import { uuidV7 } from '../../../platform/ids';
 import { transactionHandle, type Tx } from '../../../platform/transactions';
 import {
+  type AgentControl,
   agentControlSchema,
   type AgentRunRef,
   type ClaimedWorkRun,
@@ -71,6 +72,31 @@ export function createWorkProcessingStore(
     });
     if (change.count !== 1) throw new Error('STALE_WORK_ATTEMPT');
   };
+  const requeue = (
+    ref: AgentRunRef,
+    agentControl: AgentControl,
+    statuses: string[],
+  ) =>
+    atomic(async (tx) => {
+      const result = await tx.run.updateMany({
+        where: { ...agentRunWhere(ref), status: { in: statuses } },
+        data: {
+          status: 'queued',
+          attemptToken: null,
+          leaseUntil: null,
+          agentControl,
+          errorCode: null,
+        },
+      });
+      if (result.count !== 1) return false;
+      await tx.runOutbox.update({
+        where: {
+          workspaceId_runId: { workspaceId: ref.workspaceId, runId: ref.runId },
+        },
+        data: { deliveredAt: null, leaseToken: null, leaseUntil: null },
+      });
+      return true;
+    });
   return {
     async commandReceipt(key) {
       const row = await db.workRunCommand.findUnique({
@@ -146,6 +172,26 @@ export function createWorkProcessingStore(
         };
       });
     },
+    async agentClarifications(workspaceId, workId, runIds) {
+      if (!runIds.length) return new Map();
+      const rows = await db.run.findMany({
+        where: {
+          workspaceId,
+          workId,
+          kind: 'work.analysis',
+          id: { in: runIds },
+        },
+        select: { id: true, agentControl: true },
+      });
+      return new Map(
+        rows.flatMap(({ id, agentControl }) => {
+          const messages = agentControl
+            ? agentControlSchema.parse(agentControl).review?.messages
+            : undefined;
+          return messages?.length ? [[id, messages] as const] : [];
+        }),
+      );
+    },
     async stopAgentRun(ref, agentControl) {
       const result = await db.run.updateMany({
         where: { ...agentRunWhere(ref), status: { in: ['queued', 'running'] } },
@@ -158,28 +204,10 @@ export function createWorkProcessingStore(
       });
       return result.count === 1;
     },
-    async resumeAgentRun(ref, agentControl) {
-      return atomic(async (tx) => {
-        const result = await tx.run.updateMany({
-          where: {
-            ...agentRunWhere(ref),
-            status: { in: ['stopped', 'waiting'] },
-          },
-          data: { status: 'queued', agentControl, errorCode: null },
-        });
-        if (result.count !== 1) return false;
-        await tx.runOutbox.update({
-          where: {
-            workspaceId_runId: {
-              workspaceId: ref.workspaceId,
-              runId: ref.runId,
-            },
-          },
-          data: { deliveredAt: null, leaseToken: null, leaseUntil: null },
-        });
-        return true;
-      });
-    },
+    resumeAgentRun: (ref, agentControl) =>
+      requeue(ref, agentControl, ['stopped', 'waiting']),
+    reviewAgentRun: (ref, agentControl) =>
+      requeue(ref, agentControl, ['queued', 'running']),
     async waitingAnalyses() {
       const rows = await db.run.findMany({
         where: {

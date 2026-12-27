@@ -141,6 +141,10 @@ export interface FactsPorts {
       origin: DraftRevisionOrigin,
     ): Promise<void>;
     recorded(ref: DraftHistoryRef, revision: number): Promise<boolean>;
+    valuesAt(
+      ref: DraftHistoryRef,
+      revision: number,
+    ): Promise<FieldValues | undefined>;
     transfer(
       ref: DraftHistoryRef,
       origin: DraftRevisionOrigin,

@@ -30,6 +30,7 @@ export const workChatTimeline = pageResponseSchema(
     createdAt: z.iso.datetime(),
     userText: z.string().nullable(),
     answer: z.string().nullable(),
+    clarifications: z.array(z.string()).optional(),
     reasoning: z.string().optional(),
     mode: chatMode.optional(),
     citations: z.array(chatCitation).optional(),
@@ -55,7 +56,10 @@ export const workChatMessage = z
     userText: z.string().trim().min(1).max(6000),
     mode: chatMode.optional(),
     editTarget: workChatEditTarget.optional(),
+    runId: z.uuid().optional(),
   })
-  .refine(({ mode, editTarget }) => !editTarget || mode === 'edit');
+  .refine(({ mode, editTarget, runId }) =>
+    runId ? !mode && !editTarget : !editTarget || mode === 'edit',
+  );
 
 export type WorkChatTimeline = z.infer<typeof workChatTimeline>;

@@ -223,6 +223,7 @@ export function worksRoutes(
         body: await chat.send(scope, {
           workId,
           userText: body.userText,
+          ...(body.runId && { runId: body.runId }),
           ...(body.mode && { mode: body.mode }),
           ...(body.editTarget && { editTarget: body.editTarget }),
           correlationId,

@@ -249,6 +249,15 @@ export interface DocumentAgents {
         sourceCoverage?: DraftSourceCoverage;
         target?: AgentDraftTarget;
         continuation?: { question: string; remaining: string; answer: string };
+        review?: {
+          messages: readonly string[];
+          changes: readonly {
+            field: string;
+            before: unknown;
+            after: unknown;
+          }[];
+          previousProposals?: readonly { field: string; value: unknown }[];
+        };
         accept(
           calls: readonly { toolCallId: string; input: string }[],
         ): Promise<void>;

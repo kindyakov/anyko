@@ -141,3 +141,48 @@ test.each([15, 16] as const)(
       expect(exchanges[0]?.body).toEqual({ userText: text, mode: 'edit' });
   },
 );
+
+test('keeps unsent clarification addressed to its order when another order starts', async () => {
+  const exchanges = serveApi(() =>
+    json(202, { status: 'queued', runId: secondDebtId }),
+  );
+  const client = createQueryClient();
+  const composer = (runId: string) => (
+    <QueryClientProvider client={client}>
+      <ChatComposer
+        view={draft(16, 1, true)}
+        workspaceId={workspaceId}
+        workId={workId}
+        canSend={false}
+        canEdit
+        clarificationRunId={runId}
+        unavailableText={undefined}
+      />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(composer(workId));
+  const user = userEvent.setup();
+  const input = screen.getByRole('textbox', { name: 'Сообщение агенту' });
+  await user.type(input, 'Уточни адрес.');
+  const send = screen.getByRole('button', { name: 'Отправить' });
+  expect(send.matches(':disabled,[aria-disabled="true"]')).toBe(false);
+
+  rerender(composer(secondDebtId));
+  expect(send.matches(':disabled,[aria-disabled="true"]')).toBe(true);
+  expect(input).toHaveProperty('value', 'Уточни адрес.');
+  expect(exchanges).toHaveLength(0);
+
+  await user.click(
+    screen.getByRole('button', { name: 'Уточнить текущее поручение' }),
+  );
+  await user.click(send);
+  await waitFor(() => {
+    expect(exchanges).toMatchObject([
+      {
+        method: 'POST',
+        url: workAddress + '/messages',
+        body: { runId: secondDebtId, userText: 'Уточни адрес.' },
+      },
+    ]);
+  });
+});

@@ -15,7 +15,7 @@ import {
   createIdempotencyKey,
   withIdempotencyKey,
 } from '@/lib/api/idempotency';
-import { liveQuery } from '@/lib/api/live-query';
+import { invalidateLiveQueries, liveQuery } from '@/lib/api/live-query';
 
 const chatKey = (workspaceId: string, workId: string) =>
   ['work-chat', workspaceId, workId] as const;
@@ -43,22 +43,36 @@ export function useSendChatMessage(workspaceId: string, workId: string) {
     mutationFn: ({
       userText,
       mode,
+      runId,
       editTarget,
       key,
     }: {
       userText: string;
-      mode: 'question' | 'edit';
+      mode?: 'question' | 'edit';
+      runId?: string;
       editTarget?: WorkChatEditTarget;
       key: ReturnType<typeof createIdempotencyKey>;
     }) =>
       withIdempotencyKey(key, (idempotencyKey) =>
         callApi(createWorkChatMessage, {
           params: { workspaceId, workId },
-          body: { userText, mode, ...(editTarget && { editTarget }) },
+          body: {
+            userText,
+            ...(mode && { mode }),
+            ...(runId && { runId }),
+            ...(editTarget && { editTarget }),
+          },
           idempotencyKey,
         }),
       ),
-    onSettled: () =>
-      client.invalidateQueries({ queryKey: chatKey(workspaceId, workId) }),
+    onSettled: (_data, _error, input) =>
+      input.runId
+        ? invalidateLiveQueries(
+            client,
+            workspaceId,
+            ['work-detail', 'chat', 'history', 'runs'],
+            workId,
+          )
+        : client.invalidateQueries({ queryKey: chatKey(workspaceId, workId) }),
   });
 }

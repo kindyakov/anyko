@@ -43,6 +43,15 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
       hasHistory: (ref) => draftRevisionStore(store).hasHistory(ref),
       recorded: (ref, revision) =>
         draftRevisionStore(store).recorded(ref, revision),
+      async valuesAt({ workspaceId, workId, packageVersion }, revision) {
+        const snapshot = await draftRevisionStore(store).find(
+          { workspaceId, workId },
+          revision,
+        );
+        return snapshot?.packageVersion === packageVersion
+          ? snapshot.facts.values
+          : undefined;
+      },
       async accept(ref, revision) {
         const facts = await store.get(ref.workspaceId, ref.workId);
         await draftRevisionStore(store).accept(ref, revision, facts);

@@ -167,6 +167,7 @@ const workAgentRunSchema = z.object({
   kind: z.enum(['analysis', 'chat']),
   status: z.enum(['queued', 'running', 'waiting', 'stopped']),
   waitingForSources: z.boolean(),
+  canClarify: z.literal(true).optional(),
   wait: z.object({ question: z.string(), remaining: z.string() }).optional(),
 });
 

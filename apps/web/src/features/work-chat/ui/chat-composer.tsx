@@ -21,6 +21,7 @@ export function ChatComposer({
   workId,
   canSend,
   canEdit,
+  clarificationRunId,
   unavailableText,
 }: {
   /** Текст подсказки, выбранной в пустом чате; новый текст передаётся с новым `key`. */
@@ -30,10 +31,17 @@ export function ChatComposer({
   workId: string;
   canSend: boolean;
   canEdit: boolean;
+  clarificationRunId?: string | undefined;
   unavailableText: string | undefined;
 }) {
   const send = useSendChatMessage(workspaceId, workId);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [address, setAddress] = useState<string | null | undefined>(
+    initialText ? (clarificationRunId ?? null) : undefined,
+  );
+  const targetRunId =
+    address === undefined ? clarificationRunId : (address ?? undefined);
+  const targetChanged = targetRunId !== clarificationRunId;
   const [allowEdit, setAllowEdit] = useState(false);
   const allowEditId = useId();
   const allowProtectedId = useId();
@@ -42,8 +50,9 @@ export function ChatComposer({
   const editTargets = obligationTargets(view);
   const selected = editTargets.find(({ value }) => value === targetValue);
   const targetUnavailable =
-    canEdit && allowEdit && targetValue !== '' && !selected;
-  const canSubmit = canSend && !targetUnavailable;
+    !targetRunId && canEdit && allowEdit && targetValue !== '' && !selected;
+  const canSubmit =
+    !targetChanged && !targetUnavailable && (targetRunId ? canEdit : canSend);
   const scopeFor = (text: string) =>
     JSON.stringify([
       view.work.packageVersion,
@@ -57,7 +66,7 @@ export function ChatComposer({
   }, [initialText]);
   const attempt = useRef<{
     text: string;
-    mode: 'question' | 'edit';
+    mode: 'question' | 'edit' | undefined;
     scope: string;
     key: ReturnType<typeof createIdempotencyKey>;
   }>(null);
@@ -66,7 +75,11 @@ export function ChatComposer({
     async onSubmit({ value, formApi }) {
       const userText = value.message.trim();
       if (!canSubmit || send.isPending || !userText) return;
-      const mode = canEdit && allowEdit ? 'edit' : 'question';
+      const mode = targetRunId
+        ? undefined
+        : canEdit && allowEdit
+          ? 'edit'
+          : 'question';
       const editTarget =
         mode === 'edit' && selected
           ? {
@@ -76,7 +89,7 @@ export function ChatComposer({
               allowProtected: grant === scopeFor(userText),
             }
           : undefined;
-      const scope = JSON.stringify(editTarget);
+      const scope = JSON.stringify([targetRunId, editTarget]);
       if (
         attempt.current?.text !== userText ||
         attempt.current.mode !== mode ||
@@ -92,7 +105,8 @@ export function ChatComposer({
       try {
         await send.mutateAsync({
           userText,
-          mode,
+          ...(mode && { mode }),
+          ...(targetRunId && { runId: targetRunId }),
           ...(editTarget && { editTarget }),
           key: attempt.current.key,
         });
@@ -101,6 +115,7 @@ export function ChatComposer({
       }
       attempt.current = null;
       formApi.reset();
+      setAddress(undefined);
       setAllowEdit(false);
       setTargetValue('');
       setGrant(undefined);
@@ -121,8 +136,9 @@ export function ChatComposer({
               codes: {
                 FORBIDDEN: sharedCodeTexts.FORBIDDEN,
                 WORK_BUSY: 'Агент ещё выполняет текущий запуск.',
-                REVISION_CONFLICT:
-                  'Черновик изменился. Проверьте договор и разрешение на правку.',
+                REVISION_CONFLICT: targetRunId
+                  ? 'Поручение изменилось. Проверьте, куда отправить уточнение.'
+                  : 'Черновик изменился. Проверьте договор и разрешение на правку.',
                 LLM_NOT_CONFIGURED: 'Подключите модель в настройках.',
               },
             })}
@@ -140,12 +156,20 @@ export function ChatComposer({
                   ref={input}
                   value={field.state.value}
                   readOnly={submitting}
-                  placeholder="Напишите агенту…"
+                  placeholder={
+                    clarificationRunId
+                      ? 'Уточните текущее поручение…'
+                      : 'Напишите агенту…'
+                  }
                   maxLength={6000}
                   onBlur={field.handleBlur}
                   onChange={(event) => {
                     setGrant(undefined);
-                    field.handleChange(event.target.value);
+                    const next = event.target.value;
+                    if (!next.trim()) setAddress(undefined);
+                    else if (address === undefined)
+                      setAddress(clarificationRunId ?? null);
+                    field.handleChange(next);
                   }}
                   onKeyDown={(event) => {
                     if (
@@ -174,7 +198,7 @@ export function ChatComposer({
           </Button>
         </InputGroup>
       </FormRoot>
-      {canEdit && (
+      {!clarificationRunId && !targetChanged && canEdit && (
         <label
           htmlFor={allowEditId}
           className="text-muted mt-2 inline-flex items-center gap-2 text-xs"
@@ -199,7 +223,9 @@ export function ChatComposer({
           Разрешить правки в этом поручении
         </label>
       )}
-      {canEdit &&
+      {!clarificationRunId &&
+        !targetChanged &&
+        canEdit &&
         allowEdit &&
         (editTargets.length > 0 || targetUnavailable) && (
           <div className="mt-2 space-y-2">
@@ -243,6 +269,24 @@ export function ChatComposer({
             )}
           </div>
         )}
+      {targetChanged && (clarificationRunId ? canEdit : canSend) && (
+        <Button
+          className="mt-2"
+          variant="ghost"
+          size="xs"
+          disabled={submitting}
+          onClick={() => {
+            setAddress(clarificationRunId ?? null);
+            setAllowEdit(false);
+            setTargetValue('');
+            setGrant(undefined);
+          }}
+        >
+          {clarificationRunId
+            ? 'Уточнить текущее поручение'
+            : 'Отправить новым сообщением'}
+        </Button>
+      )}
       <p
         role="status"
         className="mt-1.5 min-h-4 px-1 text-[11px] text-zinc-500"
@@ -251,11 +295,15 @@ export function ChatComposer({
           ? 'Отправляем сообщение…'
           : targetUnavailable
             ? 'Выбранный договор больше недоступен. Выберите договор заново или отмените выбор.'
-            : (unavailableText ?? (
-                <span className="hidden sm:inline">
-                  Enter — отправить · Shift + Enter — новая строка
-                </span>
-              ))}
+            : targetChanged
+              ? 'Поручение изменилось. Текст остался в поле.'
+              : clarificationRunId
+                ? 'Сообщение уточнит текущее поручение.'
+                : (unavailableText ?? (
+                    <span className="hidden sm:inline">
+                      Enter — отправить · Shift + Enter — новая строка
+                    </span>
+                  ))}
       </p>
     </footer>
   );

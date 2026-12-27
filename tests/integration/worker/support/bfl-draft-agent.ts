@@ -69,7 +69,9 @@ export function withBflDraftAgent(
   script?: {
     context: number;
     prompt?: number;
-    calls(body: z.infer<typeof requestBody>): FixtureToolCall[];
+    calls(
+      body: z.infer<typeof requestBody>,
+    ): FixtureToolCall[] | Promise<FixtureToolCall[]>;
   },
 ) {
   return () =>
@@ -113,7 +115,7 @@ export function withBflDraftAgent(
                   .map(({ content }) => JSON.stringify(content));
               }
               const planned = script
-                ? script.calls(body)
+                ? await script.calls(body)
                 : received
                   ? []
                   : proposed.map((args) => ({ name, args }));

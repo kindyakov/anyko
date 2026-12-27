@@ -435,6 +435,7 @@ export function createBackend(
       newToken: uuidV7,
       logger,
     });
+    const actorScope = createWorkspaceActorScope(db);
     const workflows = {
       clock: systemClock,
       resolvePackage: profiles.resolve,
@@ -464,11 +465,8 @@ export function createBackend(
         subscribeEvents: databaseEvents.subscribe,
         works,
         views: createWorkView(workflows),
-        chat: createWorkChat(work),
-        lifecycle: createWorkAgentLifecycle(
-          work,
-          createWorkspaceActorScope(db),
-        ),
+        chat: createWorkChat(work, actorScope),
+        lifecycle: createWorkAgentLifecycle(work, actorScope),
         intake: createWorkIntake({
           ...workflows,
           lockDocumentRevisions,
@@ -477,7 +475,7 @@ export function createBackend(
         deletion: workDeletion,
         review: createWorkReview({
           ...workflows,
-          actorScope: createWorkspaceActorScope(db),
+          actorScope,
           actorNames: createWorkspaceActorNames(db),
           postalCodeLookup: createPostalCodeLookup(
             validated.postalCode,

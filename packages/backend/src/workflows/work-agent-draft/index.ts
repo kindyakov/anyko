@@ -97,6 +97,7 @@ export async function runWorkAgentDraft(
   }
   const stored = await readDraftOperationsCheckpoint(attempt);
   const resume = run.agentControl?.resume;
+  const review = run.agentControl?.review;
   const basis = {
     sessionId: input.sessionId,
     sessionRevision: input.sessionRevision,
@@ -107,19 +108,50 @@ export async function runWorkAgentDraft(
   };
   if (resume && resume.revision !== work.revision)
     throw new WorkError('REVISION_CONFLICT');
+  const reviewChanged = Boolean(
+    review && stored?.reviewVersion !== review.version,
+  );
   const checkpointCurrent =
     stored &&
+    !reviewChanged &&
     stored.baseRevision === work.revision &&
     stored.packageVersion === work.packageVersion &&
     isDeepStrictEqual(stored.basis, basis);
   if (
     stored &&
     !checkpointCurrent &&
-    (!resume || stored.packageVersion !== work.packageVersion)
+    ((!resume && !reviewChanged) ||
+      stored.packageVersion !== work.packageVersion)
   )
     throw new WorkError('REVISION_CONFLICT');
   const saved = checkpointCurrent ? stored : null;
   const waiting = run.agentControl?.wait;
+  const beforeReview =
+    review?.previousRevision === undefined
+      ? undefined
+      : await deps.facts.revisions.valuesAt(
+          {
+            workspaceId: run.workspaceId,
+            workId: run.workId,
+            packageVersion: work.packageVersion,
+          },
+          review.previousRevision,
+        );
+  const reviewChanges = beforeReview
+    ? pack.description.fields.flatMap(({ key }) => {
+        const before = beforeReview[key] ?? null;
+        const after = input.facts.values[key] ?? null;
+        return isDeepStrictEqual(before, after)
+          ? []
+          : [{ field: key, before, after }];
+      })
+    : [];
+  const previousProposals =
+    reviewChanged && stored && isDeepStrictEqual(stored.basis, basis)
+      ? [...new Set(stored.outcomes.flatMap(({ fields }) => fields ?? []))].map(
+          (field) => ({ field, value: stored.work.values[field] ?? null }),
+        )
+      : [];
   const interactionId = saved?.interactionId ?? deps.newId();
   const evidence = trackDraftEvidence(
     input.sourceReader,
@@ -176,6 +208,7 @@ export async function runWorkAgentDraft(
     saved ?? {
       version: 1,
       baseRevision: work.revision,
+      ...(review && { reviewVersion: review.version }),
       packageVersion: work.packageVersion,
       basis,
       interactionId,
@@ -230,6 +263,13 @@ export async function runWorkAgentDraft(
           draftOperations: {
             mode: run.kind === 'chat' ? 'edit' : 'fill',
             ...(sourceCoverage && { sourceCoverage }),
+            ...(review && {
+              review: {
+                messages: review.messages,
+                changes: reviewChanges,
+                ...(previousProposals.length && { previousProposals }),
+              },
+            }),
             ...(input.editTarget && { target: input.editTarget }),
             ...(pack.materialChecklist && {
               materialTypes: pack.materialChecklist.types,

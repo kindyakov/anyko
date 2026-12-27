@@ -11,6 +11,8 @@ import { requireIdleWork } from '../work-command-guards';
 import type { WorkDependencies } from '../work-dependencies';
 import { requireCleanSources, requireWork, workLockKey } from '../work-guards';
 
+import { editDuringAnalysis } from './edit-during-analysis';
+
 export interface DraftReviewAccess {
   actorScope: WorkspaceActorScope;
   actorNames(
@@ -120,34 +122,47 @@ export const restoreRevision =
       ({ work }) => {
         if (targetRevision >= revision)
           throw new WorkError('INVALID_WORK_INPUT');
-        return async (tx) => {
-          await requireDraftActor(deps, scope, 'works.edit', tx);
-          const restored = await deps.facts.in(tx).revisions.restore(
-            {
-              workspaceId: scope.workspaceId,
-              workId,
-              packageVersion: work.packageVersion,
+        return (tx) =>
+          editDuringAnalysis(
+            deps,
+            tx,
+            scope,
+            { workId, revision },
+            work,
+            async () => {
+              await requireDraftActor(deps, scope, 'works.edit', tx);
+              const restored = await deps.facts.in(tx).revisions.restore(
+                {
+                  workspaceId: scope.workspaceId,
+                  workId,
+                  packageVersion: work.packageVersion,
+                },
+                {
+                  packageVersion: work.packageVersion,
+                  previousRevision: revision,
+                  restoredFrom: targetRevision,
+                  actorId: scope.userId,
+                  authorKind: 'lawyer',
+                },
+                (version) => deps.resolvePackage(version).description.fields,
+              );
+              if (!restored) throw new WorkError('NOT_FOUND');
+              const switched = restored !== work.packageVersion;
+              if (switched)
+                requireIdleWork(
+                  await deps.processing.in(tx).queries.isActive(scope, workId),
+                );
+              await deps.works
+                .in(tx)
+                .internal.touch(scope.workspaceId, workId, {
+                  expectedRevision: revision,
+                  ...(switched && {
+                    packageVersion: restored,
+                    inputChanged: true,
+                  }),
+                });
             },
-            {
-              packageVersion: work.packageVersion,
-              previousRevision: revision,
-              restoredFrom: targetRevision,
-              actorId: scope.userId,
-              authorKind: 'lawyer',
-            },
-            (version) => deps.resolvePackage(version).description.fields,
           );
-          if (!restored) throw new WorkError('NOT_FOUND');
-          const switched = restored !== work.packageVersion;
-          if (switched)
-            requireIdleWork(
-              await deps.processing.in(tx).queries.isActive(scope, workId),
-            );
-          await deps.works.in(tx).internal.touch(scope.workspaceId, workId, {
-            expectedRevision: revision,
-            ...(switched && { packageVersion: restored, inputChanged: true }),
-          });
-        };
       },
     );
   };

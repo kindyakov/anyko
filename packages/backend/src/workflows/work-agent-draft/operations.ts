@@ -210,7 +210,13 @@ export function createDraftExecution(
         });
         await write.finish({
           status: 'waiting',
-          agentControl: { packageVersion: work.packageVersion, wait },
+          agentControl: {
+            packageVersion: work.packageVersion,
+            ...(run.agentControl?.review && {
+              review: run.agentControl.review,
+            }),
+            wait,
+          },
         });
         await deps.works
           .in(tx)

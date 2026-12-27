@@ -45,6 +45,7 @@ const checkpoint = z
   .strictObject({
     version: z.literal(1),
     baseRevision: z.number().int().nonnegative(),
+    reviewVersion: z.number().int().positive().optional(),
     packageVersion: z.string(),
     basis: draftBasisSchema.optional(),
     work: factsSchema,

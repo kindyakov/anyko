@@ -261,7 +261,7 @@ export const listWorkChatMessages = endpoint({
 });
 
 export const createWorkChatMessage = endpoint({
-  summary: 'Ставит сообщение для агента работы в очередь обработки',
+  summary: 'Ставит сообщение в очередь или уточняет указанное поручение агента',
   method: 'POST',
   path: '/workspaces/:workspaceId/works/:workId/messages',
   params: workParams,
