@@ -85,3 +85,27 @@ export function FieldForm({
     </Disclosure>
   );
 }
+
+export function LegacyPaperFields({
+  fields,
+  values,
+  disabled,
+  onChange,
+}: {
+  fields: DocumentPackage['fields'];
+  values: FieldValues;
+  disabled: boolean;
+  onChange: (key: FieldKey, value: FieldValue) => void;
+}) {
+  return fields.map((field) => (
+    <FieldEditor
+      key={field.key}
+      field={field}
+      value={values[field.key] ?? null}
+      disabled={disabled}
+      onChange={(next) => {
+        onChange(field.key, next);
+      }}
+    />
+  ));
+}

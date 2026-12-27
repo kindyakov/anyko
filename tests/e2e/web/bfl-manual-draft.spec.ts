@@ -74,6 +74,32 @@ async function readWork(page: Page, endpoint: string) {
   return workResponseSchema.parse(await response.json());
 }
 
+async function checkSavedPreview(page: Page, endpoint: string) {
+  const view = await readWork(page, endpoint);
+  const date = view.fillingContext?.defaultDocumentDate;
+  if (!date) throw new Error('В предпросмотре отсутствует дата заполнения');
+
+  await page.getByRole('tab', { name: /Документы/u }).click();
+  await page.getByRole('button', { name: 'Предпросмотр комплекта' }).click();
+  const preview = page.getByRole('dialog', { name: 'Предпросмотр комплекта' });
+  await expect(
+    preview.getByText(`Сохранённая редакция ${String(view.work.revision)}`),
+  ).toBeVisible();
+  for (const [name, places] of [
+    ['Заявление о признании гражданина банкротом', 2],
+    ['Опись имущества гражданина', 1],
+    ['Список кредиторов и должников гражданина', 1],
+  ] as const) {
+    await preview.getByRole('tab', { name, exact: true }).click();
+    const paper = preview.getByRole('article', { name });
+    await expect(paper.getByText(address).first()).toBeVisible();
+    await expect(paper.getByText(date)).toHaveCount(places);
+  }
+  await expect(
+    preview.getByRole('button', { name: 'Сформировать документы' }),
+  ).toBeEnabled();
+}
+
 test('saves one registration address and keeps unknown, yes, no and zero distinct in a pilot draft', async ({
   page,
 }) => {
@@ -145,6 +171,7 @@ test('saves one registration address and keeps unknown, yes, no and zero distinc
   expect(
     (await readWork(page, endpoint)).facts.values.majorTransactionsAnswer,
   ).toBeNull();
+  await checkSavedPreview(page, endpoint);
 });
 
 test('rejects unknown fields and off-catalog choices atomically', async ({

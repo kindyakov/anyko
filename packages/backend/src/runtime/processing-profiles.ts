@@ -163,6 +163,7 @@ export function createProcessingProfiles(
     packages.set(pack.version, {
       profile: profileRef,
       description: pack,
+      requiresFillingPreview: pack.version === pilotBflVersion,
       factPolicy: profile.factPolicy,
       ...(profileRef.id === 'bfl-bankruptcy' &&
         orderedRequirements.length > 0 && {
@@ -180,7 +181,7 @@ export function createProcessingProfiles(
           throw new Error('UNREGISTERED_PACKAGE_TEMPLATE');
         return profile.templateBytes(version);
       },
-      templateData(values, template, referenceDate) {
+      templateData(values, template, context) {
         const { scalars, repeating } = prepareTemplate(
           {
             ...template,
@@ -188,7 +189,7 @@ export function createProcessingProfiles(
             attachments: pack.attachments ?? [],
           },
           values,
-          { referenceDate },
+          typeof context === 'string' ? { referenceDate: context } : context,
         );
         return { ...scalars, ...repeating };
       },

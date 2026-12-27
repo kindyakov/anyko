@@ -86,6 +86,20 @@ export const factsSchema = z
     candidates: z.array(candidateSchema).max(500),
     discrepancyFields: z.array(fieldKeySchema),
     obligations: obligationStateSchema.optional(),
+    questions: z
+      .array(
+        z.strictObject({
+          id: z.uuid(),
+          field: fieldKeySchema,
+          runId: z.uuid(),
+          explanation: z.string().min(1).max(2000),
+          evidence: z.array(evidenceSchema).min(1).max(12),
+          previous: fieldValueSchema,
+          previousEvidence: z.array(evidenceSchema),
+          proposed: fieldValueSchema.optional(),
+        }),
+      )
+      .optional(),
   })
   .strict();
 export type WorkFacts = z.infer<typeof factsSchema>;
@@ -212,6 +226,12 @@ export const workResponseSchema = z.object({
   work: workSummarySchema,
   session: agentSessionSchema.nullable().optional(),
   package: documentPackageSchema,
+  fillingContext: z
+    .object({
+      referenceDate: z.iso.date(),
+      defaultDocumentDate: z.string().nullable(),
+    })
+    .optional(),
   documents: z.array(documentSchema),
   facts: factsSchema,
   runs: z.array(workRunSchema),

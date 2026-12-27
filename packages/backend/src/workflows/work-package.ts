@@ -1,3 +1,5 @@
+import type { TemplateContext } from '@anyko/document-values/template-filling';
+
 import type { MaterialType } from '../modules/agents';
 import type { DocumentPackage } from '../modules/templates';
 import type { FactPolicy } from '../profiles/fact-policy';
@@ -8,6 +10,7 @@ import type { WorkAnalysisDefinition } from './work-analysis/definition';
 export interface WorkPackage {
   profile: { id: string; revision: string };
   description: DocumentPackage;
+  requiresFillingPreview: boolean;
   analysis: WorkAnalysisDefinition;
   factPolicy?: FactPolicy | undefined;
   materialChecklist?: {
@@ -18,7 +21,7 @@ export interface WorkPackage {
   templateData(
     values: FieldValues,
     template: DocumentPackage['documents'][number],
-    referenceDate: string,
+    context: TemplateContext | string,
   ): FieldValues;
 }
 

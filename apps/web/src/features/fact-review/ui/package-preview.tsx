@@ -15,7 +15,10 @@ import {
   type FieldValue,
   type FieldValues,
 } from '@anyko/contracts/catalog';
-import { prepareTemplate } from '@anyko/document-values/template-filling';
+import {
+  prepareTemplate,
+  type TemplateContext,
+} from '@anyko/document-values/template-filling';
 import { Button } from '@anyko/ui';
 
 import { mentions } from '@/features/fact-review/model/preview';
@@ -42,6 +45,8 @@ interface Props {
   values: FieldValues;
   needsReview?: readonly FieldKey[] | undefined;
   disabled: boolean;
+  readOnly?: boolean;
+  context?: Omit<TemplateContext, 'needsReview'>;
   onChange: (key: FieldKey, value: FieldValue) => void;
   onBack?: () => void;
   customEditor?: (field: DocumentPackage['fields'][number]) => ReactNode;
@@ -56,6 +61,8 @@ export function PackagePreview(props: Props) {
     values,
     needsReview,
     disabled,
+    readOnly,
+    context,
     onChange,
     onBack,
     focus,
@@ -155,7 +162,10 @@ export function PackagePreview(props: Props) {
   const prepared = prepareTemplate(
     { ...document, fields: pack.fields, attachments: pack.attachments },
     values,
-    { referenceDate: new Date().toISOString().slice(0, 10), needsReview },
+    {
+      ...(context ?? { referenceDate: new Date().toISOString().slice(0, 10) }),
+      needsReview,
+    },
   );
   const { omittedAttachments } = prepared;
   const paperValues: FieldValues = { ...values, ...prepared.sro };
@@ -249,14 +259,18 @@ export function PackagePreview(props: Props) {
           </p>
         )}
         <div className="text-muted mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-          <span className="flex items-center gap-2">
-            <span className="h-3 w-6 rounded-[2px] border-b border-dotted border-zinc-400 bg-sky-100" />
-            Заполнено — можно исправить
-          </span>
-          <span className="flex items-center gap-2">
-            <span className="h-3 w-6 rounded-[2px] border-b border-dashed border-[#db143c] bg-rose-100" />
-            Пусто — нажмите и впишите
-          </span>
+          {!readOnly && (
+            <>
+              <span className="flex items-center gap-2">
+                <span className="h-3 w-6 rounded-[2px] border-b border-dotted border-zinc-400 bg-sky-100" />
+                Заполнено — можно исправить
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="h-3 w-6 rounded-[2px] border-b border-dashed border-[#db143c] bg-rose-100" />
+                Пусто — нажмите и впишите
+              </span>
+            </>
+          )}
           <span>Переносы страниц в DOCX могут отличаться.</span>
         </div>
         <div
@@ -269,21 +283,24 @@ export function PackagePreview(props: Props) {
               document={document}
               values={paperValues}
               prepared={prepared}
+              readOnly={!!readOnly}
               disabled={disabled}
               onChange={onChange}
             />
           </div>
         </div>
-        <FieldForm
-          pack={pack}
-          paperValues={paperValues}
-          disabled={disabled}
-          customEditor={customEditor}
-          form={form}
-          formOpen={formOpen}
-          setFormOpen={setFormOpen}
-          onChange={onChange}
-        />
+        {!readOnly && (
+          <FieldForm
+            pack={pack}
+            paperValues={paperValues}
+            disabled={disabled}
+            customEditor={customEditor}
+            form={form}
+            formOpen={formOpen}
+            setFormOpen={setFormOpen}
+            onChange={onChange}
+          />
+        )}
       </Tabs.Panel>
     </Tabs.Root>
   );

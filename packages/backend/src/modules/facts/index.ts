@@ -11,7 +11,19 @@ import type {
 import type { RunProposals } from './application/project-run-facts';
 import type { FactEvidence } from './domain/values';
 import type { ObligationEdits } from './obligation-schema';
+import type {
+  DraftHistory,
+  DraftHistoryRef,
+  DraftRevisionOrigin,
+  DraftRevisionStore,
+} from './revisions';
 import type { WorkFacts } from './schemas';
+
+export {
+  usesDraftHistory,
+  type DraftHistoryRef,
+  type DraftRevisionOrigin,
+} from './revisions';
 
 export {
   candidatesForContext,
@@ -37,6 +49,7 @@ export {
 } from './obligation-schema';
 
 export interface FactsStore {
+  revisions?: DraftRevisionStore;
   get(workspaceId: string, workId: string): Promise<WorkFacts>;
   save(workspaceId: string, workId: string, facts: WorkFacts): Promise<void>;
   erase(workspaceId: string, workId: string): Promise<void>;
@@ -47,7 +60,10 @@ export interface AnalysisFactsRef {
   workId: string;
 }
 
-export type AcceptRunCandidatesInput = AnalysisFactsRef & RunProposals;
+export type AcceptRunCandidatesInput = AnalysisFactsRef &
+  RunProposals & {
+    revisionOrigin?: DraftRevisionOrigin;
+  };
 
 export interface AcceptedRunCandidates {
   contextAccepted: boolean;
@@ -64,6 +80,7 @@ export interface EditValuesInput {
   workId: WorkId;
   values: Partial<FieldValues>;
   fields: readonly FieldDefinition[];
+  revisionOrigin?: DraftRevisionOrigin;
   obligations?: {
     edits: ObligationEdits;
     revision: number;
@@ -101,8 +118,35 @@ interface FactsQueries {
 export interface FactsPorts {
   readonly commands: FactsCommands;
   readonly queries: FactsQueries;
+  readonly revisions: {
+    read(
+      ref: DraftHistoryRef,
+      fields: readonly FieldDefinition[],
+      policy: FactPolicy | undefined,
+      page: number,
+      pageSize: number,
+    ): Promise<DraftHistory>;
+    accept(ref: DraftHistoryRef, revision: number): Promise<void>;
+    recorded(ref: DraftHistoryRef, revision: number): Promise<boolean>;
+    restore(
+      ref: DraftHistoryRef,
+      origin: DraftRevisionOrigin & { restoredFrom: number },
+      fields: readonly FieldDefinition[],
+    ): Promise<boolean>;
+    resolveQuestion(
+      ref: DraftHistoryRef,
+      origin: DraftRevisionOrigin,
+      input: { questionId: string; action: 'keep' | 'apply' },
+      fields: readonly FieldDefinition[],
+    ): Promise<boolean>;
+  };
   // Внутренний порт обслуживания для удаления производных данных.
   readonly internal: Pick<FactsStore, 'erase'> & {
+    purgeSourceHistory(
+      workspaceId: string,
+      workId: string,
+      documentId: string,
+    ): Promise<void>;
     removeSubmittedAttachment(
       workspaceId: string,
       workId: string,
@@ -124,6 +168,7 @@ export interface FactsPorts {
     refreshEvidence(
       workspaceId: string,
       workId: string,
+      documentId: string,
       refresh: (evidence: FactEvidence) => FactEvidence | null,
       fields: readonly FieldDefinition[],
       factPolicy?: FactPolicy,

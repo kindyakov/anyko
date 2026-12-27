@@ -31,6 +31,7 @@ import {
   editWorkDocumentRecognition,
   editWorkTitle,
   generateWork,
+  getDraftRevisions,
   getWork,
   getWorkAgentHistory,
   getWorkChecklist,
@@ -43,6 +44,8 @@ import {
   listWorkChatMessages,
   listWorks,
   removeWorkDocument,
+  resolveDraftQuestion,
+  restoreDraftRevision,
   streamWorkEvents,
   streamWorkspaceEvents,
   uploadWorkDocument,
@@ -339,6 +342,25 @@ export function worksRoutes(
     const workId = brandWorkId(params.workId);
     await review.confirmFacts(scope, { ...body, workId });
     return presentWork(await views.get(scope, workId));
+  });
+  route(app, getDraftRevisions, ({ scope, params, query }) =>
+    review.revisions(scope, { workId: brandWorkId(params.workId), ...query }),
+  );
+  route(app, restoreDraftRevision, async ({ scope, params, body }) => {
+    await review.restoreRevision(scope, {
+      workId: brandWorkId(params.workId),
+      targetRevision: params.targetRevision,
+      revision: body.revision,
+    });
+    return { status: 'updated' as const };
+  });
+  route(app, resolveDraftQuestion, async ({ scope, params, body }) => {
+    await review.resolveQuestion(scope, {
+      workId: brandWorkId(params.workId),
+      questionId: params.questionId,
+      ...body,
+    });
+    return { status: 'updated' as const };
   });
   route(app, generateWork, async ({ scope, params, body, correlationId }) => {
     await generation.startGeneration(scope, {

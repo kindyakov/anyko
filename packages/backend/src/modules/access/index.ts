@@ -4,6 +4,7 @@ export {
   provisionProductionAccess,
 } from './infrastructure/auth';
 export {
+  createWorkspaceActorNames,
   createWorkspaceActorScope,
   type WorkspaceActorScope,
 } from './infrastructure/workspace-actor-scope';

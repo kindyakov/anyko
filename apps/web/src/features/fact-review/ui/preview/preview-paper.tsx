@@ -12,9 +12,10 @@ import type {
 import type { prepareTemplate } from '@anyko/document-values/template-filling';
 import { missingTemplateValue } from '@anyko/document-values/template-value';
 
-import { FieldEditor, TextSlot } from '../work-fields';
+import { TextSlot } from '../work-fields';
 
 import { CollectionNote } from './collection-note';
+import { LegacyPaperFields } from './field-form';
 import { paperMargins, paragraphStyle } from './paper-format';
 import { PreviewTable } from './preview-table';
 import { ScalarSlot } from './scalar-slot';
@@ -25,6 +26,7 @@ export function PreviewPaper({
   document,
   values,
   prepared,
+  readOnly,
   disabled,
   onChange,
 }: {
@@ -32,6 +34,7 @@ export function PreviewPaper({
   document: DocumentPackage['documents'][number];
   values: FieldValues;
   prepared: ReturnType<typeof prepareTemplate>;
+  readOnly: boolean;
   disabled: boolean;
   onChange: (key: FieldKey, value: FieldValue) => void;
 }) {
@@ -91,6 +94,7 @@ export function PreviewPaper({
           const rowIndex = (rowNumber ?? 1) - 1;
           const display = Object.hasOwn(row, key) ? row[key] : undefined;
           if (
+            readOnly ||
             computed.has(rowField) ||
             (Array.isArray(source) && !source.length && document.filling)
           )
@@ -130,6 +134,7 @@ export function PreviewPaper({
             slot
           );
         }
+        if (readOnly) return (scalar(key) ?? missingTemplateValue) + suffix;
         return (
           <ScalarSlot
             key={index}
@@ -237,8 +242,7 @@ export function PreviewPaper({
           </td>
         </tr>
       );
-    const entries = rows.length ? rows : [{}];
-    return entries.map((entry, number) => (
+    return (rows.length === 0 ? [{}] : rows).map((entry, number) => (
       <tr
         key={`${String(index)}-${String(number)}`}
         data-field={repeat && number === 0 ? repeat : undefined}
@@ -274,30 +278,27 @@ export function PreviewPaper({
           Архивный технический бланк
         </p>
       )}
-      {document.blocks.length
-        ? document.blocks.map((block, index) =>
-            block.kind === 'paragraph' ? (
-              paragraph(block.paragraph, String(index))
-            ) : (
-              <PreviewTable
-                key={index}
-                block={block}
-                hasMargins={!!margins}
-                renderRow={tableRow}
-              />
-            ),
-          )
-        : pack.fields.map((field) => (
-            <FieldEditor
-              key={field.key}
-              field={field}
-              value={values[field.key] ?? null}
-              disabled={disabled}
-              onChange={(next) => {
-                onChange(field.key, next);
-              }}
+      {document.blocks.length ? (
+        document.blocks.map((block, index) =>
+          block.kind === 'paragraph' ? (
+            paragraph(block.paragraph, String(index))
+          ) : (
+            <PreviewTable
+              key={index}
+              block={block}
+              hasMargins={!!margins}
+              renderRow={tableRow}
             />
-          ))}
+          ),
+        )
+      ) : (
+        <LegacyPaperFields
+          fields={pack.fields}
+          values={values}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      )}
     </article>
   );
 }

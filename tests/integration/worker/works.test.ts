@@ -6708,10 +6708,32 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
     (await read()).facts.obligations?.debts?.rows[1]?.balanceEvidence,
   ).toEqual(attached);
 
+  await review.confirmFacts(scope, {
+    workId: input.workId,
+    revision: after.work.revision,
+  });
+  expect((await read()).facts.obligations?.debts?.history).toEqual(
+    savedRows?.history,
+  );
   const catalog = apiBackend.documentHttp.documents;
   const impact = await catalog.queries.deletionImpact(scope, documentId);
   await catalog.commands.remove(scope, documentId, impact.token);
   const updated = await read();
+  const revisions = await review.revisions(scope, {
+    workId: input.workId,
+    page: 1,
+    pageSize: 10,
+  });
+  expect(revisions).toMatchObject({ baselineRevision: null, items: [] });
+  expect(updated.facts.values.registrationAddress).toBe('Тула');
+  await rejects(
+    review.restoreRevision(scope, {
+      workId: input.workId,
+      revision: updated.work.revision,
+      targetRevision: after.work.revision,
+    }),
+    'NOT_FOUND',
+  );
   expect(updated.facts.values.debts).toMatchObject([
     corrected.cells,
     first.cells,
@@ -6739,4 +6761,277 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
     'Полная задолженность',
   );
   expect(JSON.stringify(savedFacts.payload)).not.toContain(documentId);
+});
+
+test('pilot draft history attributes edits and moves the comparison without confirming fields', async () => {
+  const { workId, workspaceId } = await create('bfl-bankruptcy-v16');
+  const lawyer = await createChatActor(workspaceId);
+  const scope = memberScope(workspaceId, lawyer);
+  const { review, views } = apiBackend.workHttp;
+  const initial = await views.get(scope, workId);
+  await review.editValues(scope, {
+    workId,
+    revision: initial.work.revision,
+    values: { firstName: 'Алина' },
+  });
+  const first = await views.get(scope, workId);
+  await review.confirmFacts(scope, { workId, revision: first.work.revision });
+  const accepted = await views.get(scope, workId);
+  expect(accepted.work.revision).toBe(first.work.revision);
+  expect(accepted.facts.confirmed).toEqual([]);
+  expect(accepted.facts.values.middleName).toBeNull();
+  await review.editValues(scope, {
+    workId,
+    revision: accepted.work.revision,
+    values: { firstName: 'Анна' },
+  });
+
+  await rejects(
+    review.confirmFacts(scope, { workId, revision: first.work.revision }),
+    'REVISION_CONFLICT',
+  );
+  const history = await review.revisions(scope, {
+    workId,
+    page: 1,
+    pageSize: 10,
+  });
+  expect(history.baselineRevision).toBe(first.work.revision);
+  expect(history.changes).toMatchObject([
+    { field: 'firstName', before: 'Алина', after: 'Анна' },
+  ]);
+  expect(history.items[0]).toMatchObject({
+    author: { kind: 'lawyer', id: lawyer, name: 'Fixture lawyer' },
+    changes: [{ field: 'firstName', before: 'Алина', after: 'Анна' }],
+  });
+  const current = await views.get(scope, workId);
+  expect(current.facts.values.firstName).toBe('Анна');
+  expect(current.facts.confirmed).toEqual([]);
+});
+
+test('pilot draft restore creates a new revision and rechecks access and the current revision', async () => {
+  const { workId, workspaceId } = await create('bfl-bankruptcy-v16');
+  const firstLawyer = await createChatActor(workspaceId);
+  const secondLawyer = await createChatActor(workspaceId);
+  const { origin, views, review, deletion } = apiBackend.workHttp;
+  const firstScope = memberScope(workspaceId, firstLawyer);
+  const secondScope = memberScope(workspaceId, secondLawyer);
+  const app = fixtureWorkApp(apiBackend, logger, workspaceId, secondLawyer);
+  const endpoint = `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}/draft-revisions`;
+  const postRestore = (target: number, revision: number) =>
+    app.handle(
+      new Request(`${endpoint}/${String(target)}/restore`, {
+        method: 'POST',
+        headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ revision }),
+      }),
+    );
+  const read = () => views.get(firstScope, workId);
+  const initial = await read();
+  await review.editValues(firstScope, {
+    workId,
+    revision: initial.work.revision,
+    values: { firstName: 'Алина' },
+  });
+  const first = await read();
+  await review.editValues(secondScope, {
+    workId,
+    revision: first.work.revision,
+    values: { firstName: 'Анна' },
+  });
+  const second = await read();
+
+  const historyResponse = await app.handle(new Request(endpoint));
+  expect(historyResponse.status).toBe(200);
+  expect(await historyResponse.json()).toMatchObject({
+    items: [
+      { revision: second.work.revision, author: { id: secondLawyer } },
+      { revision: first.work.revision, author: { id: firstLawyer } },
+    ],
+  });
+  expect(
+    (await postRestore(first.work.revision, first.work.revision)).status,
+  ).toBe(409);
+  expect(
+    (await postRestore(first.work.revision, second.work.revision)).status,
+  ).toBe(200);
+  const restored = await read();
+  expect(restored.work.revision).toBe(second.work.revision + 1);
+  expect(restored.facts.values.firstName).toBe('Алина');
+  expect(
+    (await review.revisions(firstScope, { workId, page: 1, pageSize: 10 }))
+      .items,
+  ).toMatchObject([
+    {
+      revision: restored.work.revision,
+      restoredFrom: first.work.revision,
+      changes: [{ field: 'firstName', before: 'Анна', after: 'Алина' }],
+    },
+    { revision: second.work.revision },
+    { revision: first.work.revision },
+  ]);
+
+  await db.membership.delete({
+    where: { workspaceId_userId: { workspaceId, userId: secondLawyer } },
+  });
+  expect((await app.handle(new Request(endpoint))).status).toBe(403);
+  expect(
+    (await postRestore(first.work.revision, restored.work.revision)).status,
+  ).toBe(403);
+  await deletion.request(firstScope, workId, crypto.randomUUID());
+  await rejects(
+    review.revisions(firstScope, { workId, page: 1, pageSize: 10 }),
+    'NOT_FOUND',
+  );
+  await rejects(
+    review.restoreRevision(firstScope, {
+      workId,
+      revision: restored.work.revision,
+      targetRevision: first.work.revision,
+    }),
+    'NOT_FOUND',
+  );
+});
+
+test('pilot draft keeps model questions out of the saved forms until a lawyer decides', async () => {
+  const { workId, workspaceId } = await create('bfl-bankruptcy-v16');
+  const lawyer = await createChatActor(workspaceId);
+  const scope = memberScope(workspaceId, lawyer);
+  const { review, views } = apiBackend.workHttp;
+  const read = () => views.get(scope, workId);
+  const { generation } = apiBackend.workHttp;
+  const quote = 'Заявитель: Анна';
+  const conflicting = 'В более раннем письме указана Мария';
+  const missing = 'В старой анкете записано отчество Ивановна';
+  parseFixture = () =>
+    Promise.resolve({
+      markdown: `${quote}\n\n${conflicting}\n\n${missing}`,
+      processorVersion: 'fixture',
+      images: [],
+    });
+  const input = { workId, workspaceId };
+  try {
+    const source = await upload(input);
+    await until(input, (state) =>
+      state.documents.some(
+        ({ id, status }) => id === source.id && status === 'succeeded',
+      ),
+    );
+    const evidence = (quote: string) => [
+      { documentId: source.id, imagePath: null, quote },
+    ];
+    extractFixture = () =>
+      Promise.resolve({
+        candidates: [
+          { field: 'firstName', value: 'Анна', evidence: evidence(quote) },
+        ],
+        usage: { inputTokens: 1, outputTokens: 1 },
+      });
+    reconcileHook = () =>
+      Promise.resolve({
+        summary: 'Разные указания на имя и неполные обстоятельства.',
+        candidates: [
+          {
+            field: 'firstName',
+            value: 'Мария',
+            origin: 'inference',
+            explanation: 'Сверить имя с заявителем.',
+            evidence: evidence(conflicting),
+          },
+          {
+            field: 'firstName',
+            value: 'Маша',
+            origin: 'inference',
+            explanation: 'Проверить, использовано ли сокращённое имя.',
+            evidence: evidence(conflicting),
+          },
+          {
+            field: 'middleName',
+            value: 'Ивановна',
+            origin: 'inference',
+            explanation: 'Уточнить отчество у юриста.',
+            evidence: evidence(missing),
+          },
+        ],
+        usage: { inputTokens: 1, outputTokens: 1 },
+      });
+    await analyze(input);
+    const draft = await until(input, terminal);
+    expect(draft.runs[0]?.status).toBe('succeeded');
+    expect(draft.facts.values.firstName).toBe('Анна');
+    expect(draft.facts.values.middleName).toBeNull();
+    expect(draft.facts.questions).toMatchObject([
+      {
+        field: 'firstName',
+        runId: draft.runs[0]?.id,
+        proposed: 'Мария',
+        evidence: [{ quote: conflicting }],
+      },
+      { field: 'firstName', proposed: 'Маша' },
+      {
+        field: 'middleName',
+        proposed: 'Ивановна',
+        evidence: [{ quote: missing }],
+      },
+    ]);
+
+    await generation.startGeneration(scope, {
+      workId,
+      revision: draft.work.revision,
+      referenceDate: draft.fillingContext?.referenceDate,
+      correlationId: crypto.randomUUID(),
+    });
+    const output = await until(input, (state) =>
+      state.generations.some(({ status }) => status === 'succeeded'),
+    );
+    const release = output.generations.find(
+      ({ status }) => status === 'succeeded',
+    );
+    const statement = release?.files.find(({ templateVersion }) =>
+      templateVersion.startsWith('bfl-statement-'),
+    );
+    if (!release || !statement) throw new Error('Expected the pilot statement');
+    const { bytes } = await generation.downloadResult(scope, {
+      workId,
+      generationId: brandGenerationId(release.id),
+      fileId: brandFileId(statement.id),
+    });
+    const xml = strFromU8(
+      unzipSync(bytes)['word/document.xml'] ?? new Uint8Array(),
+    );
+    expect(xml).toContain('Анна');
+    expect(xml).not.toContain('Мария');
+    expect(xml).not.toContain('Маша');
+    expect(xml).not.toContain('Ивановна');
+
+    await review.confirmFacts(scope, { workId, revision: draft.work.revision });
+    expect((await read()).facts.questions).toEqual(draft.facts.questions);
+    const updated = await read();
+    const [name, otherName] = updated.facts.questions ?? [];
+    expect(name?.field).toBe('firstName');
+    expect(otherName?.field).toBe('firstName');
+    if (!name || !otherName)
+      throw new Error('Expected two questions about the name');
+    await review.resolveQuestion(scope, {
+      workId,
+      revision: updated.work.revision,
+      questionId: name.id,
+      action: 'keep',
+    });
+    const decided = await read();
+    expect(decided.facts.values.firstName).toBe('Анна');
+    expect(decided.facts.questions).toMatchObject([
+      { id: otherName.id, field: 'firstName' },
+      { field: 'middleName' },
+    ]);
+    expect(
+      (await review.revisions(scope, { workId, page: 1, pageSize: 10 })).items,
+    ).toMatchObject([
+      { author: { kind: 'lawyer', id: lawyer } },
+      { author: { kind: 'agent', name: 'Anyko' } },
+    ]);
+  } finally {
+    parseFixture = undefined;
+    extractFixture = undefined;
+    reconcileHook = undefined;
+  }
 });

@@ -1,12 +1,5 @@
 'use client';
-import {
-  BadgeCheck,
-  Download,
-  FileSearch,
-  FileType2,
-  PackageCheck,
-  ShieldCheck,
-} from 'lucide-react';
+import { BadgeCheck, Download, FileType2, PackageCheck } from 'lucide-react';
 
 import { downloadGeneratedFile, type WorkView } from '@anyko/contracts/works';
 import {
@@ -24,6 +17,8 @@ import { EventHorizon } from '@anyko/ui/brand';
 
 import { endpointUrl } from '@/lib/api/call';
 import { useWorkspaceId } from '@/lib/api/workspace';
+
+import { ConfirmFactsCard } from './confirm-facts-card';
 
 type Generation = WorkView['generations'][number];
 const generationTones: Record<Generation['status'], [string, Tone]> = {
@@ -119,6 +114,7 @@ export function WorkResults({
   onGenerate: () => void;
   onReview: () => void;
 }) {
+  const pilot = view.facts.questions !== undefined;
   const needsReview = !!view.facts.needsReview?.length;
   const confirmed =
     !needsReview && view.work.confirmedRevision === view.work.revision;
@@ -150,57 +146,26 @@ export function WorkResults({
           сохранённые значения по обновлённым источникам.
         </Notice>
       )}
-      <ol className="grid gap-4 lg:grid-cols-2">
-        <li
-          className={`relative overflow-hidden rounded-3xl border p-6 ${confirmed ? 'glass border-emerald-400/25 bg-emerald-400/[0.04]' : 'glass border-white/[0.08]'}`}
-        >
-          <span className="font-heading text-brand-hot text-xs font-bold">
-            01
-          </span>
-          <div className="mt-2 flex items-start justify-between gap-3">
-            <h2 className="font-heading text-xl font-bold">
-              Подтвердите сведения
-            </h2>
-            {confirmed && <StatusPill tone="success">Подтверждено</StatusPill>}
-          </div>
-          <p className="text-muted mt-2 text-sm leading-6">
-            Подтверждение фиксирует текущую версию сведений: документы будут
-            сформированы как итоговые, а не черновые.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            {confirmed ? (
-              <Button variant="secondary" onClick={onReview}>
-                Вернуться к сведениям
-              </Button>
-            ) : (
-              <>
-                <Button
-                  loading={busy && !generating}
-                  disabled={confirmDisabled || hasDraft}
-                  onClick={onConfirm}
-                >
-                  <ShieldCheck size={17} />
-                  Подтвердить сведения
-                </Button>
-                <Button variant="secondary" onClick={onReview}>
-                  <FileSearch size={16} aria-hidden />
-                  Проверить ещё раз
-                </Button>
-              </>
-            )}
-          </div>
-        </li>
+      <ol className={pilot ? 'grid gap-4' : 'grid gap-4 lg:grid-cols-2'}>
+        {!pilot && (
+          <ConfirmFactsCard
+            confirmed={confirmed}
+            busy={busy && !generating}
+            disabled={confirmDisabled || hasDraft}
+            onReview={onReview}
+            onConfirm={onConfirm}
+          />
+        )}
         <li className="glass relative overflow-hidden rounded-3xl border border-white/[0.08] p-6">
-          <span className="font-heading text-brand-hot text-xs font-bold">
-            02
-          </span>
           <h2 className="font-heading mt-2 text-xl font-bold">
             Сформируйте комплект
           </h2>
           <p className="text-muted mt-2 text-sm leading-6">
-            {confirmed
-              ? 'Anyko заполнит шаблоны подтверждёнными сведениями и соберёт DOCX.'
-              : 'Можно сформировать черновик, чтобы посмотреть документы до подтверждения.'}
+            {view.fillingContext
+              ? 'Проверьте заявление, опись и список кредиторов перед выпуском DOCX.'
+              : confirmed
+                ? 'Anyko заполнит шаблоны подтверждёнными сведениями и соберёт DOCX.'
+                : 'Можно сформировать черновик, чтобы посмотреть документы до подтверждения.'}
           </p>
           <div className="mt-5">
             <Button
@@ -210,7 +175,11 @@ export function WorkResults({
               onClick={onGenerate}
             >
               <PackageCheck size={17} />
-              {confirmed ? 'Сформировать комплект' : 'Сформировать черновик'}
+              {view.fillingContext
+                ? 'Предпросмотр комплекта'
+                : confirmed
+                  ? 'Сформировать комплект'
+                  : 'Сформировать черновик'}
             </Button>
           </div>
         </li>
