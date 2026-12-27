@@ -728,7 +728,8 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
       ...finding,
       page: index + 1,
     }));
-    responseSummary = `${summary}\r\n<material-findings>${JSON.stringify(pageFindings)}</material-findings>`;
+    const pageFindingsNote = `\r\n<material-findings>${JSON.stringify(pageFindings)}</material-findings>`;
+    responseSummary = summary + pageFindingsNote;
     expect(await invoke()).toEqual({
       ...result,
       materialFindings: pageFindings,
@@ -737,11 +738,13 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
       '\n<material-findings>\n{bad json\n</material-findings>',
       `\r\n<material-findings>${JSON.stringify(pageFindings)}`,
       `\n<material-findings>${JSON.stringify([finding])}${' '.repeat(12_001)}</material-findings>`,
+      pageFindingsNote.repeat(2),
+      pageFindingsNote + '.',
     ]) {
       responseSummary = summary + note;
       expect(await invoke()).toEqual(result);
     }
-    expect(calls - beforeFindings).toBe(5);
+    expect(calls - beforeFindings).toBe(7);
     for (const prose of [
       'В тексте упомянут <material-findings> как пример тега.',
       'Пример разметки:\n<material-findings>[]</material-findings>\nКонец примера.',

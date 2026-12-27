@@ -19,13 +19,32 @@ export function splitMaterialFindingReply(text: string) {
 
   const start = openingIndex + openingLine.length;
   const end = reply.lastIndexOf(closing);
-  if (end >= start && end + closing.length !== reply.length)
-    return { summary: text };
+  const trailing = end >= start ? reply.slice(end + closing.length) : '';
+  if (trailing && trailing !== '.') return { summary: text };
 
+  // Adjacent blocks form one malformed suffix. Preserve examples followed by prose.
+  let suffixIndex = openingIndex;
+  let prefix = reply.slice(0, suffixIndex).trimEnd();
+  while (prefix.endsWith(closing)) {
+    const previousIndex = prefix.lastIndexOf(openingLine);
+    if (
+      previousIndex < 0 ||
+      prefix.indexOf(closing, previousIndex) !== prefix.length - closing.length
+    )
+      break;
+    suffixIndex = previousIndex;
+    prefix = prefix.slice(0, previousIndex).trimEnd();
+  }
   const summaryEnd =
-    reply[openingIndex - 1] === '\r' ? openingIndex - 1 : openingIndex;
+    reply[suffixIndex - 1] === '\r' ? suffixIndex - 1 : suffixIndex;
   const summary = reply.slice(0, summaryEnd);
-  if (end < start || end - start > 12_000) return { summary };
+  if (
+    suffixIndex !== openingIndex ||
+    trailing ||
+    end < start ||
+    end - start > 12_000
+  )
+    return { summary };
   try {
     return {
       summary,
