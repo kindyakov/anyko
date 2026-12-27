@@ -28,7 +28,7 @@ const requestBody = z.object({
     .optional(),
 });
 
-test.each(['chat', 'analysis', 'address'] as const)(
+test.each(['chat', 'analysis', 'address', 'overwritten', 'excluded'] as const)(
   'a v16 %s turn publishes valid independent changes as one revision',
   (mode) =>
     withWorkerTestDatabase(
@@ -290,7 +290,11 @@ test.each(['chat', 'analysis', 'address'] as const)(
               'SCAN_REPEAT_REQUIRED',
             ];
           }
-          if (mode === 'address') {
+          if (
+            mode === 'address' ||
+            mode === 'overwritten' ||
+            mode === 'excluded'
+          ) {
             if (!sourceId) throw new Error('DRAFT_SOURCE_MISSING');
             await verifyAddressedDraftDetachment({
               api,
@@ -298,6 +302,7 @@ test.each(['chat', 'analysis', 'address'] as const)(
               scope,
               workId,
               sourceId,
+              followUp: mode === 'address' ? undefined : mode,
               finished,
               configure(operations, outcomes) {
                 proposed = operations;

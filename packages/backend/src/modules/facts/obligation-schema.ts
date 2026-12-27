@@ -30,17 +30,18 @@ export const obligationEditsSchema = z.strictObject({
   debts: editCollection.optional(),
   businessDebts: editCollection.optional(),
 });
+const cellEvidence = z.record(
+  z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/u),
+  z.array(obligationCellEvidence).min(1).max(12),
+);
+export type ObligationCellSources = z.infer<typeof cellEvidence>;
+
 const rowDecision = z.strictObject({
   id: obligationId,
   manual: z.array(z.string()),
   balanceQuote: z.string().max(4000).optional(),
   balanceEvidence: balanceEvidence.nullable(),
-  cellEvidence: z
-    .record(
-      z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/u),
-      z.array(obligationCellEvidence).min(1).max(12),
-    )
-    .optional(),
+  cellEvidence: cellEvidence.optional(),
 });
 const change = z.strictObject({
   id: obligationId,
@@ -52,6 +53,7 @@ const change = z.strictObject({
   afterPosition: z.number().int().nonnegative().nullable(),
   beforeEvidence: balanceEvidence.nullable(),
   afterEvidence: balanceEvidence.nullable(),
+  sourceDocumentIds: z.array(z.uuid()).optional(),
   exclusionReason: exclusionReason.optional(),
 });
 const collection = z.strictObject({

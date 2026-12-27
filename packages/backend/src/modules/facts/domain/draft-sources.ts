@@ -2,6 +2,8 @@ import { obligationFields } from '@anyko/document-values/obligations';
 
 import type { WorkFacts } from '../schemas';
 
+import { changeUsesSource } from './obligation-evidence';
+
 export function draftSourceFields(facts: WorkFacts, documentId: string) {
   const hasSource = ({ documentId: id }: { documentId: string }) =>
     id === documentId;
@@ -29,11 +31,7 @@ export function draftSourceFields(facts: WorkFacts, documentId: string) {
             entries.some((entry) => entry.documentId === documentId),
           ),
       ) ||
-      collection?.history.some(
-        ({ beforeEvidence, afterEvidence }) =>
-          beforeEvidence?.documentId === documentId ||
-          afterEvidence?.documentId === documentId,
-      )
+      collection?.history.some((change) => changeUsesSource(change, documentId))
     )
       fields.add(field);
   }

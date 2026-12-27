@@ -8,6 +8,7 @@ import {
   trackedObligationFields,
   withObligationRows,
 } from './obligation-draft';
+import { cellSourceDocumentIds } from './obligation-evidence';
 
 type Collection = NonNullable<ObligationState[ObligationField]>;
 
@@ -25,7 +26,12 @@ function indexedRows(
             ? [
                 [
                   row.id,
-                  { cells, position, evidence: row.balanceEvidence },
+                  {
+                    cells,
+                    position,
+                    evidence: row.balanceEvidence,
+                    cellEvidence: row.cellEvidence,
+                  },
                 ] as const,
               ]
             : [];
@@ -59,6 +65,10 @@ export function restoreDraft(
         JSON.stringify(prior?.evidence) === JSON.stringify(next?.evidence)
       )
         continue;
+      const sourceDocumentIds = cellSourceDocumentIds(
+        prior?.cellEvidence,
+        next?.cellEvidence,
+      );
       history.push({
         id,
         revision: previousRevision + 1,
@@ -69,6 +79,7 @@ export function restoreDraft(
         afterPosition: next?.position ?? null,
         beforeEvidence: prior?.evidence ?? null,
         afterEvidence: next?.evidence ?? null,
+        ...(sourceDocumentIds.length && { sourceDocumentIds }),
       });
     }
     obligations[field] = { rows: restored?.rows ?? [], history };

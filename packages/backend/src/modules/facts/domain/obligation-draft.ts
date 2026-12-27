@@ -11,12 +11,15 @@ import type {
 import {
   type BalanceEvidence,
   balanceEvidenceKey,
+  type ObligationCellSources,
   type ObligationEdit,
   type ObligationEdits,
   type ObligationField,
   type ObligationState,
 } from '../obligation-schema';
 import type { WorkFacts } from '../schemas';
+
+import { cellSourceDocumentIds } from './obligation-evidence';
 
 export function trackedObligationFields(fields: readonly FieldDefinition[]) {
   return obligationFields.filter((key) =>
@@ -79,7 +82,7 @@ export function withObligationRows(
 export function filterObligationEvidence(
   state: ObligationState,
   allows: (documentId: string) => boolean,
-  { includeQuotes = false } = {},
+  { includeQuotes = false, includeHistorySources = false } = {},
 ): ObligationState {
   const available = (evidence: BalanceEvidence | null) =>
     evidence && allows(evidence.documentId) ? evidence : null;
@@ -114,11 +117,19 @@ export function filterObligationEvidence(
           };
         },
       ),
-      history: collection.history.map((change) => ({
-        ...change,
-        beforeEvidence: available(change.beforeEvidence),
-        afterEvidence: available(change.afterEvidence),
-      })),
+      history: collection.history.flatMap(({ sourceDocumentIds, ...change }) =>
+        sourceDocumentIds?.some((id) => !allows(id))
+          ? []
+          : [
+              {
+                ...change,
+                beforeEvidence: available(change.beforeEvidence),
+                afterEvidence: available(change.afterEvidence),
+                ...(includeHistorySources &&
+                  sourceDocumentIds && { sourceDocumentIds }),
+              },
+            ],
+      ),
     };
   }
   return result;
@@ -171,6 +182,10 @@ type EditContext = {
   revision: number;
   quotes: ReadonlyMap<string, string>;
   authorKind?: 'agent' | 'lawyer';
+  cellEvidence?(
+    field: ObligationField,
+    id: string,
+  ): ObligationCellSources | undefined;
 };
 
 function editCollection(
@@ -231,6 +246,15 @@ function editCollection(
     const sourceChanged =
       JSON.stringify(balanceEvidence) !== JSON.stringify(beforeEvidence);
     const after = exclusionReason ? null : cells;
+    const cellEvidence = after
+      ? (context.cellEvidence?.(key, id) ??
+        Object.fromEntries(
+          Object.entries(existing?.row.cellEvidence ?? {}).filter(
+            ([column]) =>
+              (before?.[column] ?? null) === (after[column] ?? null),
+          ),
+        ))
+      : undefined;
     const oldIndex = existing?.index ?? null;
     const newIndex = after ? rows.length : null;
     if (
@@ -239,6 +263,10 @@ function editCollection(
       oldIndex !== newIndex ||
       exclusionReason
     ) {
+      const sourceDocumentIds = cellSourceDocumentIds(
+        existing?.row.cellEvidence,
+        cellEvidence,
+      );
       history.push({
         actorId: context.actorId,
         revision: context.revision,
@@ -247,6 +275,7 @@ function editCollection(
         after,
         beforeEvidence,
         afterEvidence: balanceEvidence,
+        ...(sourceDocumentIds.length && { sourceDocumentIds }),
         beforePosition: oldIndex,
         afterPosition: newIndex,
         ...(exclusionReason && { exclusionReason }),
@@ -269,17 +298,12 @@ function editCollection(
       balanceEvidence &&
       (context.quotes.get(balanceEvidenceKey(balanceEvidence)) ??
         (!sourceChanged ? existing?.row.balanceQuote : undefined));
-    const cellEvidence = Object.fromEntries(
-      Object.entries(existing?.row.cellEvidence ?? {}).filter(
-        ([column]) => (before?.[column] ?? null) === (after[column] ?? null),
-      ),
-    );
     rows.push({
       id,
       manual: [...manual],
       balanceEvidence,
       ...(balanceQuote && { balanceQuote }),
-      ...(Object.keys(cellEvidence).length && { cellEvidence }),
+      ...(cellEvidence && Object.keys(cellEvidence).length && { cellEvidence }),
     });
     values.push(after);
   }

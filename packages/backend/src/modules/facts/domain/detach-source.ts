@@ -10,16 +10,8 @@ import type { ObligationField } from '../obligation-schema';
 import type { WorkFacts } from '../schemas';
 
 import { remainingObligationCellEvidence } from './agent-draft-obligations';
+import { balanceColumns, changeUsesSource } from './obligation-evidence';
 import { sameFactValue, supportedFactParts } from './values';
-
-const balanceColumns = [
-  'amount',
-  'amountDate',
-  'arrears',
-  'penalties',
-  'interest',
-  'proof',
-];
 
 function remainingBalances(
   collection: NonNullable<
@@ -191,7 +183,12 @@ export function detachDraftSource(
     if (!sameFactValue(values[field] ?? null, value ?? null))
       changed.add(field);
     if (value !== undefined) values[field] = value;
-    obligations[field] = remaining;
+    obligations[field] = {
+      ...remaining,
+      history: remaining.history.filter(
+        (change) => !changeUsesSource(change, documentId),
+      ),
+    };
   }
 
   const attachments = values.submittedAttachments;

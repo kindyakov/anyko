@@ -8,6 +8,7 @@ import type {
 import type { WorkFacts } from '../schemas';
 
 import { editObligations } from './obligation-draft';
+import { balanceColumns } from './obligation-evidence';
 
 type Evidence = WorkFacts['candidates'][number]['evidence'][number];
 
@@ -20,15 +21,6 @@ function copyRows(facts: WorkFacts, field: ObligationField): ObligationEdit[] {
     })) ?? []
   );
 }
-
-const balanceColumns = [
-  'amount',
-  'amountDate',
-  'arrears',
-  'penalties',
-  'interest',
-  'proof',
-];
 
 export function draftAgentObligations(
   base: WorkFacts,
@@ -102,30 +94,16 @@ export function draftAgentObligations(
     },
     finish(work: WorkFacts) {
       if (!Object.keys(edits).length) return work;
-      const next = editObligations(work, edits, input.readableFields, {
+      return editObligations(work, edits, input.readableFields, {
         authorKind: 'agent',
         actorId: input.actorId,
         revision: input.revision,
         quotes: new Map(),
+        cellEvidence(field, id) {
+          const sources = rowSources.get(field + '/' + id);
+          return sources && Object.fromEntries(sources);
+        },
       });
-      const obligations = { ...next.obligations };
-      for (const field of ['debts', 'businessDebts'] as const) {
-        const collection = obligations[field];
-        if (!collection || edits[field] === undefined) continue;
-        obligations[field] = {
-          ...collection,
-          rows: collection.rows.map(({ cellEvidence, ...row }) => {
-            const sources = rowSources.get(field + '/' + row.id);
-            const proofs = sources ? Object.fromEntries(sources) : cellEvidence;
-            return {
-              ...row,
-              ...(proofs &&
-                Object.keys(proofs).length && { cellEvidence: proofs }),
-            };
-          }),
-        };
-      }
-      return { ...next, obligations };
     },
     createdRows() {
       return newRows.size ? Object.fromEntries(newRows) : undefined;
@@ -140,9 +118,8 @@ export function remainingObligationCellEvidence(
   value: WorkFacts['values'][string] | undefined,
   documentId: string,
 ) {
-  if (!Array.isArray(value)) return { collection, value };
   const affected = new Set<string>();
-  const cells = [...value];
+  const cells = Array.isArray(value) ? [...value] : undefined;
   const rows = collection.rows.map(
     ({ cellEvidence: previous, ...row }, index) => {
       if (!previous) return row;
@@ -153,7 +130,7 @@ export function remainingObligationCellEvidence(
         )
       )
         return { ...row, cellEvidence: previous };
-      const next = { ...cells[index] };
+      const next = { ...cells?.[index] };
       const manual = new Set(row.manual);
       const cellEvidence = Object.fromEntries(
         entries.flatMap(([column, sources]) => {
@@ -167,7 +144,7 @@ export function remainingObligationCellEvidence(
           return [];
         }),
       );
-      cells[index] = next;
+      if (cells) cells[index] = next;
       return {
         ...row,
         manual: [...manual],
@@ -176,7 +153,7 @@ export function remainingObligationCellEvidence(
     },
   );
   return {
-    value: cells,
+    value: cells ?? value,
     collection: {
       rows,
       history: collection.history.filter(({ id }) => !affected.has(id)),

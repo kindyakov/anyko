@@ -20,6 +20,7 @@ export async function verifyAddressedDraftDetachment(input: {
   scope: WorkspaceScope;
   workId: WorkId;
   sourceId: string;
+  followUp?: 'overwritten' | 'excluded' | undefined;
   configure(
     operations: { changes: Record<string, unknown>[] }[],
     outcomes: string[],
@@ -126,15 +127,43 @@ export async function verifyAddressedDraftDetachment(input: {
   expect(
     (await revisions()).items.filter(({ author }) => author.kind === 'agent'),
   ).toHaveLength(1);
+  const revisedAmount = '850.00';
+  const afterLawyer = input.followUp
+    ? await api.workHttp.review
+        .editValues(scope, {
+          workId,
+          revision: after.work.revision,
+          values: {},
+          obligations: {
+            debts: [
+              { id: rowA, cells: first },
+              input.followUp === 'excluded'
+                ? {
+                    id: rowB,
+                    cells: { ...second, amount: '700.00' },
+                    exclusionReason: 'Договор исключён юристом.',
+                  }
+                : { id: rowB, cells: { ...second, amount: revisedAmount } },
+            ],
+          },
+        })
+        .then(read)
+    : after;
+  expect(JSON.stringify(afterLawyer.facts.obligations)).toContain('700.00');
+  const expectedRows =
+    input.followUp === 'excluded'
+      ? [first]
+      : [first, { ...second, amount: input.followUp ? revisedAmount : null }];
+
   const documentId = brandDocumentId(sourceId);
-  expect(
-    (await api.workHttp.intake.removalImpact(scope, { workId, documentId }))
-      .affectedFields,
-  ).toContain('Кредиторы: личные обязательства');
+  const impact = await api.workHttp.intake.removalImpact(scope, {
+    workId,
+    documentId,
+  });
   await api.workHttp.intake.removeDocument(scope, {
     workId,
     documentId,
-    revision: after.work.revision,
+    revision: afterLawyer.work.revision,
   });
   for (let retry = 0; retry < 150; retry++) {
     const state = await read();
@@ -142,14 +171,35 @@ export async function verifyAddressedDraftDetachment(input: {
       !state.cleanupPending &&
       !state.documents.some(({ id }) => id === sourceId)
     ) {
-      expect(state.facts.values.debts).toEqual([
-        first,
-        { ...second, amount: null },
-      ]);
+      expect(state.facts.values.debts).toEqual(expectedRows);
       for (const data of [state.facts, await revisions()]) {
         const response = JSON.stringify(data);
         expect(response).not.toContain(sourceId);
         expect(response).not.toContain('700.00');
+      }
+      expect(impact.affectedFields).toContain(
+        'Кредиторы: личные обязательства',
+      );
+      await api.workHttp.review.restoreRevision(scope, {
+        workId,
+        revision: state.work.revision,
+        targetRevision: after.work.revision,
+      });
+      const restored = await read();
+      expect(restored.facts.values.debts).toEqual([
+        first,
+        { ...second, amount: null },
+      ]);
+      expect(JSON.stringify(restored.facts)).not.toContain('700.00');
+      if (input.followUp) {
+        await api.workHttp.review.restoreRevision(scope, {
+          workId,
+          revision: restored.work.revision,
+          targetRevision: afterLawyer.work.revision,
+        });
+        const restoredLawyer = await read();
+        expect(restoredLawyer.facts.values.debts).toEqual(expectedRows);
+        expect(JSON.stringify(restoredLawyer.facts)).not.toContain('700.00');
       }
       return;
     }

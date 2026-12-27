@@ -152,7 +152,7 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
           facts.obligations = filterObligationEvidence(
             facts.obligations,
             allows,
-            { includeQuotes: true },
+            { includeQuotes: true, includeHistorySources: true },
           );
         await store.save(workspaceId, workId, facts);
         return packageFacts(facts, fields);
