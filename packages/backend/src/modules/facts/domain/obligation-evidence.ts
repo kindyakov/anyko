@@ -116,6 +116,12 @@ export function remainingObligationCellEvidence(
           if (remaining.length === sources.length) return [[column, remaining]];
           const independent = remaining.filter((proof) => proof.independent);
           if (independent.length) return [[column, independent]];
+          if (
+            row.balanceEvidence &&
+            row.balanceEvidence.documentId !== documentId &&
+            balanceColumns.includes(column)
+          )
+            return [];
           next[column] = null;
           manual.delete(column);
           affected.add(row.id);

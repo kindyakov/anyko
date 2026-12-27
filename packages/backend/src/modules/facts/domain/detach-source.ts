@@ -6,6 +6,7 @@ import type {
   FieldRow,
   FieldValue,
 } from '../../../profiles/fields';
+import { canonicalScalar } from '../../../profiles/value-types';
 import type { ObligationField } from '../obligation-schema';
 import type { WorkFacts } from '../schemas';
 
@@ -66,14 +67,15 @@ function remainingBalances(
     collection: {
       rows: collection.rows.map((row) => {
         if (row.balanceEvidence?.documentId !== documentId) return row;
-        const { balanceQuote, ...decision } = row;
-        return {
-          ...decision,
-          manual: decision.manual.filter(
+        const decision = {
+          ...row,
+          manual: row.manual.filter(
             (column) => !balanceColumns.includes(column),
           ),
           balanceEvidence: null,
         };
+        delete decision.balanceQuote;
+        return decision;
       }),
       history: collection.history.filter(({ id }) => !affected.has(id)),
     },
@@ -82,14 +84,14 @@ function remainingBalances(
 
 function supportedRows(
   rows: FieldRow[],
-  supported: ReadonlySet<string>,
+  supports: (index: number, column: string) => boolean,
   keepObligation: boolean,
 ) {
   return rows.flatMap((row, index) => {
     const cells = Object.fromEntries(
       Object.entries(row).map(([column, cell]) => [
         column,
-        supported.has(`${String(index)}:${column}`) ? cell : null,
+        supports(index, column) ? cell : null,
       ]),
     );
     if (!Object.values(cells).some((cell) => cell !== null)) return [];
@@ -135,17 +137,23 @@ export function detachDraftSource(
         obligationCollectionUsesSource(collection, documentId));
     const hasEvidence = question.evidence.some(removed);
     if (!collection) {
+      const field = question.field;
       if (hasPrevious || (hasEvidence && question.resolved))
-        affected.add(question.field);
+        affected.add(field);
+      const saved = current.values[field] ?? null;
+      const definition = definitions.get(field);
+      const matchesAppliedProposal =
+        hasEvidence &&
+        question.resolved &&
+        typeof question.proposed === 'string' &&
+        typeof saved === 'string' &&
+        (canonicalScalar(definition, question.proposed) ??
+          question.proposed) === (canonicalScalar(definition, saved) ?? saved);
       if (
-        (hasPrevious &&
-          sameFactValue(
-            current.values[question.field] ?? null,
-            question.previous,
-          )) ||
-        (hasEvidence && question.resolved)
+        (hasPrevious && sameFactValue(saved, question.previous)) ||
+        matchesAppliedProposal
       )
-        dependentDecisions.add(question.field);
+        dependentDecisions.add(field);
     }
     // Даже при доступном предложении пояснение может пересказывать прежнее основание.
     return !hasPrevious && !hasEvidence;
@@ -185,11 +193,36 @@ export function detachDraftSource(
       : new Set<string>();
     const tracked = obligationFields.find((key) => key === field);
     if (Array.isArray(saved) && saved.length) {
-      const remaining = supportedRows(saved, supported, tracked !== undefined);
+      const collection = tracked && obligations[tracked];
+      const withdrawn =
+        collection && definition
+          ? supportedFactParts(
+              policy,
+              definition,
+              saved,
+              withdrawnCandidates,
+              true,
+            )
+          : undefined;
+      const remaining = supportedRows(
+        saved,
+        (index, column) => {
+          const part = String(index) + ':' + column;
+          const row = collection && collection.rows[index];
+          return (
+            supported.has(part) ||
+            Boolean(
+              row?.cellEvidence?.[column]?.length ||
+              (row?.balanceEvidence && balanceColumns.includes(column)) ||
+              (row?.manual.includes(column) && !withdrawn?.has(part)),
+            )
+          );
+        },
+        tracked !== undefined,
+      );
       values[field] = remaining.length
         ? remaining.map(({ cells }) => cells)
         : null;
-      const collection = tracked && obligations[tracked];
       if (tracked && collection)
         obligations[tracked] = {
           rows: remaining.flatMap(({ index }) => collection.rows[index] ?? []),
