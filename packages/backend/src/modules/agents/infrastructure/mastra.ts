@@ -20,6 +20,7 @@ import { createChatAgent } from './chat';
 import { createWorkContextBudget } from './context-budget';
 import { findCreditor } from './creditor-registry';
 import { createFilledFieldReviewAgent } from './filled-field-review';
+import type { CalculationConfig } from './isolated-calculation';
 import { decodeModelFieldValue } from './model-field-value';
 import { generateModelJson } from './model-json';
 import { createReconciliationAgent } from './reconcile';
@@ -45,6 +46,7 @@ export function createDocumentAgents(options: {
   chatMaxModelCalls?: number | undefined;
   draftMaxModelCalls?: number | undefined;
   draftMaxReads?: number | undefined;
+  calculation?: CalculationConfig | undefined;
   reconcileMaxModelCalls?: number | undefined;
   reconcileMaxReads?: number | undefined;
   visionMaxOutputTokens?: number | undefined;
@@ -110,6 +112,7 @@ export function createDocumentAgents(options: {
       maxModelCalls: options.chatMaxModelCalls ?? 8,
       draftMaxModelCalls: options.draftMaxModelCalls ?? 48,
       draftMaxReads: options.draftMaxReads ?? 96,
+      calculation: options.calculation,
     }),
     reconcile: createReconciliationAgent({
       memory,

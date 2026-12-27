@@ -59,6 +59,16 @@ const schema = z
       .max(64)
       .optional(),
     ANYKO_DRAFT_MAX_READS: z.coerce.number().int().min(1).max(256).optional(),
+    ANYKO_CALCULATION_IMAGE: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/u)
+      .optional(),
+    ANYKO_CALCULATION_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1000)
+      .max(30000)
+      .default(5000),
     ANYKO_RECONCILE_MAX_MODEL_CALLS: z.coerce
       .number()
       .int()
@@ -167,6 +177,12 @@ export function parseBackendEnv(
       chatMaxModelCalls: value.ANYKO_CHAT_MAX_MODEL_CALLS,
       draftMaxModelCalls: value.ANYKO_DRAFT_MAX_MODEL_CALLS,
       draftMaxReads: value.ANYKO_DRAFT_MAX_READS,
+      ...(value.ANYKO_CALCULATION_IMAGE && {
+        calculation: {
+          image: value.ANYKO_CALCULATION_IMAGE,
+          timeoutMs: value.ANYKO_CALCULATION_TIMEOUT_MS,
+        },
+      }),
       reconcileMaxModelCalls: value.ANYKO_RECONCILE_MAX_MODEL_CALLS,
       reconcileMaxReads: value.ANYKO_RECONCILE_MAX_READS,
       visionMaxOutputTokens: value.ANYKO_VISION_MAX_OUTPUT_TOKENS,

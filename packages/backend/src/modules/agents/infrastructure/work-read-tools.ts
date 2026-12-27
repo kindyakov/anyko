@@ -101,9 +101,11 @@ function createWorkSourceTools(input: SourceInput) {
     tool: string,
     args: object,
     execute: () => Promise<T>,
+    historyOutput?: (result: T) => unknown,
   ) => {
     const payload = JSON.stringify({ tool, arguments: args });
     let result: T | typeof readLimitResponse | typeof repeatedReadResponse;
+    let output: unknown;
     try {
       signal.throwIfAborted();
       await input.assertCurrent();
@@ -129,11 +131,14 @@ function createWorkSourceTools(input: SourceInput) {
           : !readLimitReached());
       if (allowed) reads++;
       else denied = true;
-      result = allowed
-        ? await execute()
-        : repeats
-          ? repeatedReadResponse
-          : readLimitResponse;
+      if (allowed) {
+        const executed = await execute();
+        result = executed;
+        output = historyOutput ? historyOutput(executed) : executed;
+      } else {
+        result = repeats ? repeatedReadResponse : readLimitResponse;
+        output = result;
+      }
       signal.throwIfAborted();
       await input.assertCurrent();
     } catch (error) {
@@ -147,7 +152,7 @@ function createWorkSourceTools(input: SourceInput) {
     }
     await input.traceTool?.({
       input: payload,
-      output: JSON.stringify(result),
+      output: JSON.stringify(output),
       ...(result === repeatedReadResponse
         ? { status: 'failed', errorCode: 'CONTEXT_TOOL_REPEAT_LIMIT' }
         : result === readLimitResponse

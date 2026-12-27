@@ -23,6 +23,10 @@ import {
   continueDraftWindow,
   prepareDraftSourceContext,
 } from './draft-source-context';
+import {
+  type CalculationConfig,
+  createIsolatedCalculation,
+} from './isolated-calculation';
 import { createMaterialReadProof } from './material-read-proof';
 import { createWorkReadTools } from './work-read-tools';
 
@@ -33,18 +37,22 @@ export function createChatAgent(options: {
   maxModelCalls: number;
   draftMaxModelCalls: number;
   draftMaxReads: number;
+  calculation?: CalculationConfig | undefined;
   lookupCourt: typeof findArbitrationCourt;
   lookupCreditor: typeof findCreditor;
 }): DocumentAgents['chat'] {
+  const calculate =
+    options.calculation && createIsolatedCalculation(options.calculation);
   return async (input) => {
     const signal = input.onDelta
       ? input.signal
       : AbortSignal.any([input.signal, AbortSignal.timeout(options.timeoutMs)]);
-    const trace = options.gateway.trace(
-      input.trace,
-      input.modelId,
-      input.connection,
-    );
+    const calculation =
+      input.traceTool && input.sourceReader ? calculate : undefined;
+    // The work-scoped journal participates in source revocation and erasure.
+    const trace = calculation
+      ? undefined
+      : options.gateway.trace(input.trace, input.modelId, input.connection);
     try {
       await input.assertCurrent();
       const limits = await options.gateway.contextLimits(
@@ -144,6 +152,8 @@ export function createChatAgent(options: {
         input.sourceReader && input.documents.length
           ? createChatSourceTools({
               reader: input.sourceReader,
+              calculate: calculation,
+              assertCurrent: () => input.assertCurrent(),
               documents: input.documents,
               pageCharacters: budget.pageCharacters,
               withHistory: reads.withHistory,
