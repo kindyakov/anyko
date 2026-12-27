@@ -64,7 +64,7 @@ const tableRows = [
 ];
 let tableDocument = '';
 let requests = 0;
-let attemptedEarlyClose = false;
+let refusedClosures = 0;
 
 test(
   'хвост большой таблицы остаётся непрочитанным при явно сохранённом результате другой страницы',
@@ -83,6 +83,14 @@ test(
         'native',
         2,
       ),
+      {
+        id: 'table.3',
+        kind: 'table',
+        origin: 'native',
+        position: { type: 'pdf', page: 3 },
+        rows: [[{ text: 'Часть распознанной таблицы' }]],
+        partial: true,
+      },
     ],
     async ({ api, scope, workId, upload, finished }) => {
       tableDocument = await upload();
@@ -91,17 +99,24 @@ test(
         correlationId: crypto.randomUUID(),
       });
       expect(await finished(id)).toMatchObject({ status: 'succeeded' });
-      expect(attemptedEarlyClose).toBe(true);
+      expect(refusedClosures).toBe(2);
       const { sourceCoverage } = await api.workHttp.views.get(scope, workId);
       expect(sourceCoverage?.[0]?.pages).toEqual([
         { label: 'Страница 1', status: 'partially_delivered' },
         { label: 'Страница 2', status: 'processed' },
+        { label: 'Страница 3', status: 'delivered' },
       ]);
       expect(sourceCoverage?.[0]?.remainingTables).toEqual([
         expect.objectContaining({
           fragmentId: 'table.1',
           position: 'Страница 1',
         }),
+        {
+          fragmentId: 'table.3',
+          position: 'Страница 3',
+          remainingCharacters: 0,
+          incomplete: true,
+        },
       ]);
       expect(
         sourceCoverage?.[0]?.remainingTables[0]?.remainingCharacters,
@@ -122,27 +137,35 @@ test(
                 name: 'readSourceBatch',
                 args: {
                   documentId: tableDocument,
-                  parts: [{ fragmentId: 'page.2' }, { fragmentId: 'table.1' }],
+                  parts: [
+                    { fragmentId: 'page.2' },
+                    { fragmentId: 'table.1' },
+                    { fragmentId: 'table.3' },
+                  ],
+                  materialFindings: { bogus: true },
                 },
               },
             ];
           case 1:
             expect(payload).toContain('82081');
+            expect(payload).toContain('Часть распознанной таблицы');
             expect(payload).toContain('nextOffset');
-            return [
-              {
-                name: 'recordSourceResult',
-                args: {
-                  documentId: tableDocument,
-                  fragmentIds: ['table.1'],
-                  note: 'Пробный отчёт по неполной таблице.',
-                },
+            return ['table.1', 'table.3'].map((fragmentId) => ({
+              name: 'recordSourceResult',
+              args: {
+                documentId: tableDocument,
+                fragmentIds: [fragmentId],
+                note: 'Пробный отчёт по неполной таблице.',
               },
-            ];
+            }));
           case 2:
-            attemptedEarlyClose = payload.includes(
-              'SOURCE_NOT_COMPLETELY_DELIVERED',
-            );
+            refusedClosures = body.messages.filter(
+              ({ role, content }) =>
+                role === 'tool' &&
+                /SOURCE_NOT_COMPLETELY_DELIVERED|SOURCE_RECOGNITION_INCOMPLETE/u.test(
+                  JSON.stringify(content),
+                ),
+            ).length;
             return [
               {
                 name: 'recordSourceResult',
@@ -150,9 +173,25 @@ test(
                   documentId: tableDocument,
                   fragmentIds: ['page.2'],
                   note: 'Учебный код на второй странице прочитан.',
+                  materialFindings: { bogus: true },
                 },
               },
             ];
+          case 3:
+            return [
+              {
+                name: 'readSourceProgress',
+                args: {
+                  documentId: tableDocument,
+                  materialFindings: { bogus: true },
+                },
+              },
+            ];
+          case 4:
+            expect(payload).toContain(
+              'Учебный код на второй странице прочитан.',
+            );
+            return [];
           default:
             return [];
         }

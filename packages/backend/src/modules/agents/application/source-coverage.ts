@@ -1,9 +1,6 @@
 import type { ChatSourceFragment } from './chat';
 
-export type SourcePart = Pick<
-  ChatSourceFragment,
-  'kind' | 'origin' | 'partial'
-> & {
+type SourcePart = Pick<ChatSourceFragment, 'kind' | 'origin' | 'partial'> & {
   fragmentId: string;
   position: string;
   length: number;
@@ -25,20 +22,16 @@ export interface DraftSourceCoverage {
     parts: SourcePart[];
   }): Promise<void>;
   delivered(deliveries: SourceDelivery[]): Promise<void>;
-  process(
-    this: void,
-    input: {
-      documentId: string;
-      fragmentIds: string[];
-      note: string;
-    },
-  ): Promise<boolean>;
-  remaining(
-    this: void,
+  process: (input: {
+    documentId: string;
+    fragmentIds: string[];
+    note: string;
+  }) => Promise<'processed' | 'not_delivered' | 'incomplete_recognition'>;
+  remaining: (
     documentId: string,
     offset: number,
     limit: number,
-  ):
+  ) =>
     | {
         parts: {
           fragmentId: string;
@@ -51,7 +44,7 @@ export interface DraftSourceCoverage {
         nextOffset: number | null;
       }
     | undefined;
-  progress(this: void): {
+  progress: () => {
     documentId: string;
     revision: number;
     pending: number;

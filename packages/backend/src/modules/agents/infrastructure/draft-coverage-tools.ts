@@ -25,11 +25,11 @@ export function createDraftCoverageTools(input: {
   reader: ChatSourceReader;
   documents: readonly { id: string }[];
   pageCharacters: number;
-  cite(
+  cite: (
     documentId: string,
     revision: number,
     fragment: ChatSourceFragment,
-  ): string;
+  ) => string;
   withHistory: ReturnType<typeof createWorkReadTools>['withHistory'];
   coverage: Pick<DraftSourceCoverage, 'process' | 'progress' | 'remaining'> & {
     record(
@@ -48,6 +48,7 @@ export function createDraftCoverageTools(input: {
     inputSchema: z.strictObject({
       documentId: z.uuid(),
       parts: z.array(partRef).min(1).max(16),
+      ...material?.input,
     }),
     execute: ({ documentId, parts, ...options }, { agent }) =>
       withHistory('read-source-batch', { documentId, parts }, async () => {
@@ -119,15 +120,30 @@ export function createDraftCoverageTools(input: {
       documentId: z.uuid(),
       fragmentIds: z.array(fragmentId).min(1).max(64),
       note: z.string().trim().min(1).max(1600),
+      ...material?.input,
     }),
-    execute: (args) =>
-      withHistory('record-source-result', args, async () =>
-        (await coverage.process(args))
-          ? { status: 'processed' }
-          : {
-              status: 'incomplete',
-              errorCode: 'SOURCE_NOT_COMPLETELY_DELIVERED',
-            },
+    execute: ({ documentId, fragmentIds, note, ...options }) =>
+      withHistory(
+        'record-source-result',
+        { documentId, fragmentIds, note },
+        async () => {
+          if ('materialFindings' in options)
+            material?.accept(options.materialFindings);
+          const result = await coverage.process({
+            documentId,
+            fragmentIds,
+            note,
+          });
+          return result === 'processed'
+            ? { status: 'processed' }
+            : {
+                status: 'incomplete',
+                errorCode:
+                  result === 'incomplete_recognition'
+                    ? 'SOURCE_RECOGNITION_INCOMPLETE'
+                    : 'SOURCE_NOT_COMPLETELY_DELIVERED',
+              };
+        },
       ),
   });
   const readSourceProgress = createTool({
@@ -137,23 +153,22 @@ export function createDraftCoverageTools(input: {
     inputSchema: z.strictObject({
       documentId: z.uuid(),
       offset: z.number().int().min(0).default(0),
+      ...material?.input,
     }),
-    execute: (args) =>
-      withHistory('read-source-progress', args, () => {
+    execute: ({ documentId, offset, ...options }) =>
+      withHistory('read-source-progress', { documentId, offset }, () => {
+        if ('materialFindings' in options)
+          material?.accept(options.materialFindings);
         const current = coverage
           .progress()
-          .find(({ documentId }) => documentId === args.documentId);
+          .find((entry) => entry.documentId === documentId);
         const pageSize = Math.max(1, Math.floor(input.pageCharacters / 1800));
-        const end = args.offset + pageSize;
+        const end = offset + pageSize;
         const result = current
           ? {
               ...current,
-              notes: current.notes.slice(args.offset, end),
-              remaining: coverage.remaining(
-                args.documentId,
-                args.offset,
-                pageSize,
-              ),
+              notes: current.notes.slice(offset, end),
+              remaining: coverage.remaining(documentId, offset, pageSize),
               nextOffset: end < current.notes.length ? end : null,
             }
           : { status: 'source_not_allowed' };

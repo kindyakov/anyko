@@ -222,7 +222,7 @@ export async function createDraftSourceCoverage(
     process: ({ documentId, fragmentIds, note }) =>
       serialize(async () => {
         const current = documents.get(documentId);
-        if (!current) return false;
+        if (!current) return 'not_delivered';
         const selection = new Set(fragmentIds);
         const parts = current.parts.filter(({ fragmentId }) =>
           selection.has(fragmentId),
@@ -231,7 +231,9 @@ export async function createDraftSourceCoverage(
           parts.length !== selection.size ||
           !parts.every(completelyDelivered)
         )
-          return false;
+          return 'not_delivered';
+        if (parts.some(({ partial }) => partial))
+          return 'incomplete_recognition';
         await save([
           {
             ...current,
@@ -240,7 +242,7 @@ export async function createDraftSourceCoverage(
             ),
           },
         ]);
-        return true;
+        return 'processed';
       }),
     remaining(documentId, offset, limit) {
       const current = documents.get(documentId);

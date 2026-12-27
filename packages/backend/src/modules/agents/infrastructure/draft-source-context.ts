@@ -189,11 +189,7 @@ export async function prepareDraftSourceContext(input: {
     inlineSources,
     resumed,
     indexed,
-    record(
-      this: void,
-      toolCallId: string | undefined,
-      deliveries: SourceDelivery[],
-    ) {
+    record: (toolCallId: string | undefined, deliveries: SourceDelivery[]) => {
       if (!toolCallId || !deliveries.length) return undefined;
       const token = crypto.randomUUID();
       receipts.set(toolCallId, { token, deliveries });
