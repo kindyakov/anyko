@@ -137,7 +137,10 @@ test('saves one registration address and keeps unknown, yes, no and zero distinc
     name: 'История редакций',
     exact: true,
   });
-  await expect(history.getByText(address, { exact: true })).toBeVisible();
+  const comparison = history
+    .getByRole('heading', { name: 'Изменения черновика', exact: true })
+    .locator('xpath=../../..');
+  await expect(comparison.getByText(address, { exact: true })).toBeVisible();
   await history
     .getByRole('button', { name: 'Принять редакцию', exact: true })
     .click();
@@ -147,7 +150,7 @@ test('saves one registration address and keeps unknown, yes, no and zero distinc
     ),
   ).toBeVisible();
   await expect(
-    history.getByText('Изменений нет', { exact: true }),
+    comparison.getByText('Изменений нет', { exact: true }),
   ).toBeVisible();
 
   await page.reload();
