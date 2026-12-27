@@ -4,19 +4,39 @@ import {
 } from '@anyko/document-values/attachments';
 
 import { WorkError } from '../../modules/works';
+import type { Clock } from '../../platform/clock';
 import type { GenerationId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import { changeWork } from '../change-work';
 import { workCommandPolicy } from '../work-command-guards';
+import type { WorkDependencies } from '../work-dependencies';
 import { workRunRequest } from '../work-run-request';
 
 import { readFillingDates } from './filling-dates';
 
-import type { WorkGenerationDeps } from './index';
-
 // Старт генерации: снимок сведений, результат, запуск и журнал в одной транзакции. Исполнение — в worker.
 export const startGeneration =
-  (deps: Omit<WorkGenerationDeps, 'storage'>) =>
+  (
+    deps: Pick<
+      WorkDependencies,
+      | 'resolvePackage'
+      | 'uow'
+      | 'works'
+      | 'facts'
+      | 'processing'
+      | 'connections'
+      | 'generation'
+      | 'audit'
+      | 'locks'
+    > & {
+      clock: Clock;
+      replayLegacyGeneration(
+        workspaceId: string,
+        key: string,
+        fingerprint: string,
+      ): Promise<boolean>;
+    },
+  ) =>
   async (
     scope: WorkspaceScope,
     input: {
@@ -66,8 +86,13 @@ export const startGeneration =
           return true;
         },
       },
-      ({ work, documents }) =>
+      ({ work }) =>
         async (tx) => {
+          const documents = await deps.works
+            .in(tx)
+            .internal.documents(scope.workspaceId, input.workId);
+          if (documents.some(({ deleted }) => deleted))
+            throw new WorkError('CLEANUP_PENDING');
           const connection = await deps.connections
             .in(tx)
             .internal.configuration(scope.workspaceId);
@@ -82,9 +107,7 @@ export const startGeneration =
           if (hasSubmittedAttachments(pack.fields))
             values.submittedAttachments = submittedAttachmentRows(
               values.submittedAttachments,
-              new Set(
-                documents.filter(({ deleted }) => !deleted).map(({ id }) => id),
-              ),
+              new Set(documents.map(({ id }) => id)),
               pack.attachments ?? [],
             );
           const confirmed =
@@ -152,7 +175,13 @@ export const startGeneration =
             workId: input.workId,
             kind: 'generation',
             inputRevision: work.inputRevision,
-            documentIds: documents.map((doc) => doc.id),
+            documentIds: documents.map(({ id }) => id),
+            ...(fillingDates && {
+              sourceRevisions: documents.map(({ id, ocrRevision }) => ({
+                documentId: id,
+                revision: ocrRevision,
+              })),
+            }),
             settingsRevision: connection?.revision ?? null,
             generationId,
             correlationId: input.correlationId,

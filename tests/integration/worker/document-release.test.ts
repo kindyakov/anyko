@@ -1,5 +1,6 @@
 import { expect, setSystemTime, test } from 'bun:test';
 
+import { documentResponseSchema } from '@anyko/contracts/documents';
 import {
   queuedGenerationSchema,
   workResponseSchema,
@@ -14,6 +15,25 @@ import { withPilotRelease } from './support/bfl-release';
 const oldAddress = '300000, г. Тула, ул. Мира, д. 12';
 const newAddress = '170000, г. Тверь, ул. Садовая, д. 4';
 const manualDate = '15.12.2026';
+const initialSource = new URL(
+  '../../fixtures/bfl-acceptance/active/01-passport.png',
+  import.meta.url,
+);
+const addedSource = new URL(
+  '../../fixtures/bfl-acceptance/dismissed/01-passport.png',
+  import.meta.url,
+);
+
+async function waitForSource(read: () => Promise<WorkView>, id: string) {
+  for (let attempt = 0; attempt < 150; attempt++) {
+    const source = (await read()).documents.find((item) => item.id === id);
+    if (source?.status === 'succeeded') return;
+    if (source?.status === 'failed')
+      throw new Error('The control source was not prepared');
+    await Bun.sleep(50);
+  }
+  throw new Error('The control source did not finish');
+}
 
 async function waitForRelease(read: () => Promise<WorkView>, id: string) {
   for (let attempt = 0; attempt < 150; attempt++) {
@@ -62,13 +82,25 @@ async function releaseId(response: Response) {
 }
 
 test('pilot releases keep the preview revision, issue each form, and download the original bytes', async () => {
-  const firstWrite = Promise.withResolvers<void>();
-  const resume = Promise.withResolvers<void>();
+  const firstWrite = Promise.withResolvers<undefined>();
+  const resume = Promise.withResolvers<undefined>();
   await withPilotRelease(
     async ({ db, reads, createWork, startWorker }) => {
       try {
         setSystemTime(new Date('2026-12-27T15:00:00Z'));
         const work = await createWork();
+        await startWorker();
+        const setup = await work.uploadSource(
+          new File([Bun.file(initialSource)], 'original.png', {
+            type: 'image/png',
+          }),
+        );
+        expect(setup.status).toBe(202);
+        const original = documentResponseSchema.parse(
+          await setup.json(),
+        ).document;
+        await waitForSource(work.read, original.id);
+
         const before = await work.read();
         const saved = await work.request('/fields', 'PATCH', {
           revision: before.work.revision,
@@ -85,19 +117,44 @@ test('pilot releases keep the preview revision, issue each form, and download th
         });
         expect((await work.read()).generations).toHaveLength(0);
 
-        const firstId = await releaseId(await work.release(preview));
-        await startWorker();
+        const key = crypto.randomUUID();
+        const firstId = await releaseId(await work.release(preview, key));
         await firstWrite.promise;
+
+        const other = await createWork();
+        const reused = await other.release(await other.read(), key);
+        expect(reused.status).toBe(409);
+        expect(await reused.json()).toMatchObject({
+          error: { code: 'IDEMPOTENCY_CONFLICT' },
+        });
+        expect((await other.read()).generations).toHaveLength(0);
         const concurrent = await work.request('/fields', 'PATCH', {
           revision: preview.work.revision,
           values: { registrationAddress: newAddress, documentDate: manualDate },
         });
         expect(concurrent.status).toBe(200);
-        resume.resolve();
+        const upload = await work.uploadSource(
+          new File([Bun.file(addedSource)], 'additional.png', {
+            type: 'image/png',
+          }),
+        );
+        expect(upload.status).toBe(202);
+        const additional = documentResponseSchema.parse(
+          await upload.json(),
+        ).document;
+        const withNewSource = await work.read();
+        expect(
+          withNewSource.documents.some(({ id }) => id === additional.id),
+        ).toBe(true);
+        expect(withNewSource.work.inputRevision).toBeGreaterThan(
+          preview.work.inputRevision,
+        );
+        resume.resolve(undefined);
+        await waitForSource(work.read, additional.id);
 
         const first = await waitForRelease(work.read, firstId);
         checkRelease(preview, first, oldAddress, '27.12.2026');
-        const oldFiles = new Map<string, Uint8Array>();
+        const oldFiles = new Map<string, Uint8Array<ArrayBuffer>>();
         for (const file of first.files) {
           const response = await work.request(
             `/generations/${firstId}/files/${file.id}`,
@@ -143,7 +200,6 @@ test('pilot releases keep the preview revision, issue each form, and download th
         );
         if (!statement) throw new Error('The statement is missing');
         const link = `/generations/${firstId}/files/${statement.id}`;
-        const other = await createWork();
         const readCount = reads.length;
         expect((await work.restricted.request(link)).status).toBe(403);
         expect((await other.request(link)).status).toBe(404);
@@ -156,17 +212,16 @@ test('pilot releases keep the preview revision, issue each form, and download th
         const expected = oldFiles.get(statement.id);
         if (!expected) throw new Error('The saved statement is missing');
         expect(new Uint8Array(await old.arrayBuffer())).toEqual(expected);
-        expect(reads.slice(readCount)).toEqual([
-          expect.stringMatching(/^generated\//u),
-        ]);
+        expect(reads.slice(readCount)).toHaveLength(1);
+        expect(reads[readCount]).toMatch(/^generated\//u);
         expect((await work.read()).generations).toHaveLength(2);
       } finally {
-        resume.resolve();
+        resume.resolve(undefined);
       }
     },
     async (key) => {
       if (!key.startsWith('generated/')) return;
-      firstWrite.resolve();
+      firstWrite.resolve(undefined);
       await resume.promise;
     },
   );

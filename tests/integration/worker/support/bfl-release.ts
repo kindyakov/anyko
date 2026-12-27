@@ -34,10 +34,21 @@ function workClient(
   }
   return {
     request,
-    async read() {
+    read: async () => {
       const response = await request('');
       expect(response.status).toBe(200);
       return workResponseSchema.parse(await response.json());
+    },
+    uploadSource: (file: File) => {
+      const body = new FormData();
+      body.append('file', file);
+      return app.handle(
+        new Request(`${url}/documents`, {
+          method: 'POST',
+          headers: { origin, 'idempotency-key': crypto.randomUUID() },
+          body,
+        }),
+      );
     },
     release(preview: WorkView, key = crypto.randomUUID()) {
       return request(
@@ -118,7 +129,17 @@ async function pilotWork(
     logger,
     role: 'worker',
     packageCatalog: 'published',
-    dependencies: { storage },
+    dependencies: {
+      storage,
+      parser: {
+        parseDocument: () =>
+          Promise.resolve({
+            markdown: 'Контрольный источник.',
+            processorVersion: 'fixture',
+          }),
+        eraseAttempt: () => Promise.resolve(),
+      },
+    },
   });
   let jobs: Awaited<ReturnType<typeof startJobWorker>> | undefined;
   async function stop() {
@@ -168,7 +189,7 @@ async function pilotWork(
       db,
       reads,
       createWork,
-      async startWorker() {
+      startWorker: async () => {
         await worker.ready();
         jobs = await startJobWorker(worker.jobs, {
           prefix: `bfl-release-${crypto.randomUUID()}`,
