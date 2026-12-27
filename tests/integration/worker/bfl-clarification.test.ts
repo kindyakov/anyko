@@ -2,9 +2,36 @@ import { expect, test } from 'bun:test';
 
 import { bflDraftFragment, withBflDraftAgent } from './support/bfl-draft-agent';
 
+// A worker may claim a requeued order before the next GET. Hold its new
+// provider request so the status check observes the revised attempt.
+function holdRevisedRequest() {
+  const started = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  return {
+    async waitForStart() {
+      const deadline = setTimeout(() => {
+        started.reject(new Error('REVISED_PROVIDER_REQUEST_NOT_RECEIVED'));
+      }, 20_000);
+      try {
+        await started.promise;
+      } finally {
+        clearTimeout(deadline);
+      }
+    },
+    hold() {
+      started.resolve(undefined);
+      return release.promise;
+    },
+    release() {
+      release.resolve(undefined);
+    },
+  };
+}
+
 test('a clarification replaces the pending answer for its order without changing a later order', () => {
   const startedA = Promise.withResolvers<undefined>();
   const releaseA = Promise.withResolvers<undefined>();
+  const revisedA = holdRevisedRequest();
   const startedB = Promise.withResolvers<undefined>();
   const releaseB = Promise.withResolvers<undefined>();
   const clarification = 'Проверь только сведения о регистрации.';
@@ -45,14 +72,16 @@ test('a clarification replaces the pending answer for its order without changing
           status: 'queued',
         });
         expect((await clarify(orderA, clarification, key)).status).toBe(202);
+        releaseA.resolve(undefined);
+        await revisedA.waitForStart();
         expect(
           (await api.workHttp.views.get(scope, workId)).agentRuns.map(
             ({ id, status }) => ({ id, status }),
           ),
-        ).toEqual([{ id: orderA, status: 'queued' }]);
+        ).toEqual([{ id: orderA, status: 'running' }]);
       } finally {
-        phase = 'revised';
         releaseA.resolve(undefined);
+        revisedA.release();
       }
       expect(await finished(orderA)).toMatchObject({ status: 'succeeded' });
       const view = await api.workHttp.views.get(scope, workId);
@@ -94,6 +123,7 @@ test('a clarification replaces the pending answer for its order without changing
       async calls({ messages }) {
         const payload = JSON.stringify(messages);
         if (phase === 'old') {
+          phase = 'revised';
           startedA.resolve(undefined);
           await releaseA.promise;
           return [
@@ -123,6 +153,7 @@ test('a clarification replaces the pending answer for its order without changing
           await releaseB.promise;
           return [];
         }
+        await revisedA.hold();
         expect(payload).toContain(clarification);
         return [];
       },
@@ -151,6 +182,7 @@ test('a saved address preserves 600 pages of coverage and gives the same order t
   );
   const priorAnswer = Promise.withResolvers<undefined>();
   const release = Promise.withResolvers<undefined>();
+  const reconsider = holdRevisedRequest();
   let documentId: string;
   const batchSize = 32;
   const readPages = (from: number, to: number) =>
@@ -203,15 +235,17 @@ test('a saved address preserves 600 pages of coverage and gives the same order t
           revision: during.work.revision,
           values: { registrationAddress: revisedAddress },
         });
+        release.resolve(undefined);
+        await reconsider.waitForStart();
         expect(
           (await views.get(scope, workId)).agentRuns.map(({ id, status }) => ({
             id,
             status,
           })),
-        ).toEqual([{ id: runId, status: 'queued' }]);
+        ).toEqual([{ id: runId, status: 'running' }]);
       } finally {
-        revised = true;
         release.resolve(undefined);
+        reconsider.release();
       }
       expect(await finished(runId)).toMatchObject({
         status: 'partial',
@@ -234,6 +268,7 @@ test('a saved address preserves 600 pages of coverage and gives the same order t
       async calls({ messages }) {
         const payload = JSON.stringify(messages);
         if (revised) {
+          await reconsider.hold();
           expect(payload).toContain(priorAddress);
           expect(payload).toContain(revisedAddress);
           expect(payload).toContain('coverageContinuation');
@@ -307,6 +342,7 @@ test('a saved address preserves 600 pages of coverage and gives the same order t
               },
             ];
           default:
+            revised = true;
             priorAnswer.resolve(undefined);
             await release.promise;
             return [];
