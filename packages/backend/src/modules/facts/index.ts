@@ -33,10 +33,15 @@ export {
   type FactEvidence,
 } from './domain/values';
 export { projectRunFacts } from './application/project-run-facts';
-export type { WorkFacts } from './schemas';
+export { factsSchema, type WorkFacts } from './schemas';
+export {
+  applyAgentDraftOperation,
+  type AgentEvidenceRef,
+} from './domain/agent-draft-operation';
 export {
   filterObligationEvidence,
   obligationError,
+  withObligationRows,
 } from './domain/obligation-draft';
 export {
   balanceEvidenceKey,
@@ -123,6 +128,12 @@ export interface FactsPorts {
       pageSize: number,
     ): Promise<DraftHistory>;
     accept(ref: DraftHistoryRef, revision: number): Promise<void>;
+    publishAgent(
+      ref: AnalysisFactsRef,
+      before: WorkFacts,
+      after: WorkFacts,
+      origin: DraftRevisionOrigin,
+    ): Promise<void>;
     recorded(ref: DraftHistoryRef, revision: number): Promise<boolean>;
     restore(
       ref: DraftHistoryRef,

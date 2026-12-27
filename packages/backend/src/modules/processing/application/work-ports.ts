@@ -122,6 +122,7 @@ export const stepOutputSchema = z
       .max(documentImageLimit),
     candidates: z.array(candidateSchema).max(500),
     analysisCheckpoint: analysisCheckpointSchema.optional(),
+    draftOperationsCheckpoint: z.json().optional(),
   })
   .strict();
 export type StepOutput = z.infer<typeof stepOutputSchema>;
@@ -159,6 +160,7 @@ interface WorkRunCommandReceipt extends WorkRunCommandKey {
 export interface WorkRunSnapshot {
   id: string;
   attempts: number;
+  actorId?: string;
   workspaceId: string;
   workId: string;
   kind: 'analysis' | 'generation' | 'chat';

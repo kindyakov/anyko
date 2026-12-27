@@ -156,6 +156,7 @@ type EditContext = {
   actorId: string;
   revision: number;
   quotes: ReadonlyMap<string, string>;
+  authorKind?: 'agent' | 'lawyer';
 };
 
 function editCollection(
@@ -240,10 +241,13 @@ function editCollection(
     if (!after) continue;
     const manual = new Set(existing?.row.manual);
     for (const { key: column } of field.columns) {
-      if ((before?.[column] ?? null) !== (after[column] ?? null))
+      if (
+        context.authorKind !== 'agent' &&
+        (before?.[column] ?? null) !== (after[column] ?? null)
+      )
         manual.add(column);
     }
-    if (sourceChanged) {
+    if (sourceChanged && context.authorKind !== 'agent') {
       manual.add('amount');
       manual.add('amountDate');
     }

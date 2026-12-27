@@ -1,0 +1,229 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import { applyAgentDraftOperation, type WorkFacts } from '../../modules/facts';
+import type { WorkAttempt } from '../../modules/processing';
+import { WorkError, type WorkSummary } from '../../modules/works';
+import type { Tx } from '../../platform/transactions';
+import type { WorkDependencies } from '../work-dependencies';
+import { guardWorkRevision, workLockKey } from '../work-guards';
+
+import {
+  draftCheckpointOutput,
+  type DraftModelAnswer,
+  type DraftOperationCall,
+  type DraftOperationsCheckpoint,
+} from './checkpoint';
+
+type AttemptWrite = Parameters<Parameters<WorkAttempt['write']>[0]>[1];
+
+function parseOperation(input: string): unknown {
+  try {
+    return JSON.parse(input) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+export function createDraftExecution(
+  deps: WorkDependencies,
+  input: Omit<
+    Parameters<typeof applyAgentDraftOperation>[2],
+    'target' | 'runId' | 'revision' | 'newId'
+  > & {
+    editTarget?: import('@anyko/contracts/works').WorkChatEditTarget;
+    unreadable?: readonly string[];
+    attempt: WorkAttempt;
+    work: WorkSummary;
+    facts: WorkFacts;
+    sessionId: string;
+    actorId: string;
+    signal: AbortSignal;
+    assertCurrent(): Promise<void>;
+    authorize(tx: Tx): Promise<unknown>;
+    afterPublication?(
+      tx: Tx,
+      answer: DraftModelAnswer,
+      outcomes: DraftOperationsCheckpoint['outcomes'],
+    ): Promise<void>;
+  },
+  initial: DraftOperationsCheckpoint,
+) {
+  const { attempt, work, signal } = input;
+  const { run } = attempt;
+  const workRef = { workspaceId: run.workspaceId, workId: run.workId };
+  const ref = { ...workRef, runId: run.id, sessionId: input.sessionId };
+  const { interactionId } = initial;
+  const stage =
+    run.kind === 'chat' ? ('chat' as const) : ('reconciliation' as const);
+  if (
+    work.revision !== initial.baseRevision ||
+    work.packageVersion !== initial.packageVersion
+  )
+    throw new WorkError('REVISION_CONFLICT');
+
+  let snapshot = initial;
+  const batchOutcomes = new Map<
+    string,
+    DraftOperationsCheckpoint['outcomes'][number]
+  >();
+  const fenced = <T>(apply: (tx: Tx, write: AttemptWrite) => Promise<T>) =>
+    deps.locks.run(
+      workLockKey(run.workspaceId, run.workId),
+      async (lockSignal) => {
+        await input.assertCurrent();
+        const guardedSignal = AbortSignal.any([signal, lockSignal]);
+        return attempt.write(async (tx, write) => {
+          await input.authorize(tx);
+          await guardWorkRevision(
+            deps.works.in(tx).internal,
+            run,
+            work.revision,
+            guardedSignal,
+          );
+          return apply(tx, write);
+        }, guardedSignal);
+      },
+      signal,
+    );
+
+  const save = (write: AttemptWrite) =>
+    write.step({
+      stage: 'reconciliation',
+      status: 'running',
+      output: draftCheckpointOutput(snapshot),
+    });
+
+  async function applyPending() {
+    for (
+      let position = snapshot.outcomes.length;
+      position < snapshot.operations.length;
+      position++
+    ) {
+      const call = snapshot.operations[position];
+      if (!call) throw new Error('DRAFT_OPERATION_MISSING');
+      const operation = parseOperation(call.input);
+      const result = await applyAgentDraftOperation(snapshot.work, operation, {
+        ...input,
+        target: input.editTarget,
+        runId: run.id,
+        revision: work.revision + 1,
+        newId: () => deps.newId(),
+      });
+      const outcome: DraftOperationsCheckpoint['outcomes'][number] =
+        'errorCode' in result
+          ? {
+              position,
+              status: 'rejected',
+              errorCode: result.errorCode,
+              ...('field' in result && { field: result.field }),
+            }
+          : {
+              position,
+              status: result.changed.length ? 'applied' : 'unchanged',
+              fields: [...result.changed],
+              ...('proposalRejection' in result && {
+                proposalRejection: result.proposalRejection,
+              }),
+              ...('createdRows' in result && {
+                createdRows: result.createdRows,
+              }),
+            };
+      snapshot = {
+        ...snapshot,
+        work: 'facts' in result ? result.facts : snapshot.work,
+        outcomes: [...snapshot.outcomes, outcome],
+      };
+      await fenced(async (tx, write) => {
+        await save(write);
+        await deps.agents
+          .in(tx)
+          .internal.history.record(ref)
+          .tool({
+            interactionId,
+            stage,
+            input: JSON.stringify({
+              tool: 'applyDraftOperations',
+              position,
+              operation,
+            }),
+            output: JSON.stringify(outcome),
+            status: outcome.status === 'rejected' ? 'failed' : 'succeeded',
+            ...(outcome.errorCode && { errorCode: outcome.errorCode }),
+          });
+      });
+      batchOutcomes.set(call.toolCallId, outcome);
+    }
+  }
+
+  return {
+    applyPending,
+    async accept(calls: readonly DraftOperationCall[]) {
+      if (!calls.length) return;
+      if (snapshot.operations.length + calls.length > 100)
+        throw new Error('DRAFT_OPERATIONS_LIMIT');
+      snapshot = {
+        ...snapshot,
+        operations: [...snapshot.operations, ...calls],
+      };
+      batchOutcomes.clear();
+      await fenced((_tx, write) => save(write));
+      await applyPending();
+    },
+    outcome: (toolCallId: string) => batchOutcomes.get(toolCallId),
+    currentFacts: () => Promise.resolve(snapshot.work),
+    async publish(response: DraftModelAnswer) {
+      snapshot = { ...snapshot, response };
+      await fenced((_tx, write) => save(write));
+      await fenced(async (tx, write) => {
+        const works = deps.works.in(tx).internal;
+        const changed = !isDeepStrictEqual(input.facts, snapshot.work);
+        if (changed) {
+          await guardWorkRevision(works, run, work.revision, signal, 'draft');
+          await deps.facts
+            .in(tx)
+            .revisions.publishAgent(workRef, input.facts, snapshot.work, {
+              packageVersion: work.packageVersion,
+              previousRevision: work.revision,
+              authorKind: 'agent',
+              actorId: input.actorId,
+            });
+        }
+        await input.afterPublication?.(tx, response, snapshot.outcomes);
+        const rejected = snapshot.outcomes.find(
+          ({ status }) => status === 'rejected',
+        );
+        await deps.agents.in(tx).internal.history.outcome(ref, {
+          interactionId,
+          stage,
+          status: rejected && !changed ? 'rejected' : 'accepted',
+          output: JSON.stringify({
+            summary: response.answer,
+            outcomes: snapshot.outcomes,
+            revision: changed ? work.revision + 1 : work.revision,
+          }),
+        });
+        await write.step({
+          stage: 'reconciliation',
+          status: 'succeeded',
+          usage: response.usage,
+          output: draftCheckpointOutput(null),
+        });
+        await write.finish(
+          rejected
+            ? {
+                status: changed ? 'partial' : 'failed',
+                ...(rejected.errorCode && { errorCode: rejected.errorCode }),
+              }
+            : input.unreadable?.length
+              ? { status: 'partial', errorCode: 'PARSING_FAILED' }
+              : { status: 'succeeded' },
+        );
+        await works.event(
+          run.workspaceId,
+          run.workId,
+          changed ? 'facts.changed' : 'processing.changed',
+        );
+      });
+    },
+  };
+}

@@ -524,6 +524,7 @@ model WorkChatTurn {
  run Run @relation(fields:[workspaceId,runId],references:[workspaceId,id],onDelete:Cascade,map:"WorkChatTurn_run_fkey")
  userText String
  mode String @default("edit")
+ editTarget Json?
  answer String?
  citations Json?
  answerReasoning String?

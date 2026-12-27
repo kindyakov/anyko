@@ -42,6 +42,7 @@ export function createChatSourceTools(input: {
 }) {
   const { reader, withHistory } = input;
   const citations = new Map<string, ChatCitation>();
+  const observed = new Set<string>();
   const originals = new Map<string, ReturnType<ChatSourceReader['original']>>();
   const cite = (
     documentId: string,
@@ -54,6 +55,14 @@ export function createChatSourceTools(input: {
     const link = `#source-${String(citations.size + 1)}`;
     citations.set(key, { link, documentId, revision, fragmentId: fragment.id });
     return link;
+  };
+  const markRead = (
+    documentId: string,
+    revision: number,
+    fragment: ChatSourceFragment,
+  ) => {
+    observed.add(documentId + '/' + fragment.id);
+    return cite(documentId, revision, fragment);
   };
   const page = (text: string, offset: number) => {
     const end = Math.min(text.length, offset + input.pageCharacters);
@@ -143,7 +152,7 @@ export function createChatSourceTools(input: {
           ...page(fragment.text, args.offset),
           origin: fragment.origin,
           position: fragment.position,
-          link: cite(args.documentId, revision, fragment),
+          link: markRead(args.documentId, revision, fragment),
         };
       }),
   });
@@ -165,7 +174,7 @@ export function createChatSourceTools(input: {
           position: fragment.position,
           partial: fragment.partial ?? false,
           continuationOf: fragment.continuationOf,
-          link: cite(args.documentId, revision, fragment),
+          link: markRead(args.documentId, revision, fragment),
         };
       }),
   });
@@ -197,6 +206,8 @@ export function createChatSourceTools(input: {
           originals.set(key, pending);
         }
         const original = await pending;
+        if (original.kind !== 'unavailable')
+          observed.add(args.documentId + '/' + fragment.id);
         const common = {
           kind: original.kind,
           position: fragment.position,
@@ -215,5 +226,12 @@ export function createChatSourceTools(input: {
   return {
     tools: { searchSources, readFragment, readTable, readOriginal },
     citations: () => [...citations.values()],
+    observed: (documentId: string, fragmentId: string) => {
+      if (!observed.has(documentId + '/' + fragmentId)) return undefined;
+      return [...citations.values()].find(
+        (cite) =>
+          cite.documentId === documentId && cite.fragmentId === fragmentId,
+      );
+    },
   };
 }

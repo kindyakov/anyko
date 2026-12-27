@@ -1,3 +1,5 @@
+import type { WorkChatEditTarget } from '@anyko/contracts/works';
+
 import type { AgentPolicy } from '../../profiles/agent-policy';
 import type {
   AnalysisDiscrepancy,
@@ -238,6 +240,31 @@ export interface DocumentAgents {
       signal: AbortSignal;
       onDelta?: (delta: ChatDelta) => void;
       appliedFields: AgentFieldChange['field'][];
+      draftOperations?: {
+        mode: 'fill' | 'edit';
+        target?: WorkChatEditTarget;
+        accept(
+          calls: readonly { toolCallId: string; input: string }[],
+        ): Promise<void>;
+        rows: Readonly<Record<string, readonly string[]>>;
+        unreadable?: readonly string[];
+        materialTypes?: readonly MaterialType[];
+        foundMaterial?(report: {
+          requirementKey: string;
+          documentId: string;
+          revision: number;
+          fragmentId: string;
+        }): void;
+        outcome(toolCallId: string):
+          | {
+              status: 'applied' | 'rejected' | 'unchanged';
+              errorCode?: string | undefined;
+              field?: string | undefined;
+              proposalRejection?: string | undefined;
+              createdRows?: Record<string, string> | undefined;
+            }
+          | undefined;
+      };
       manualFields?: readonly FieldKey[];
       writeField(
         args: AgentFieldWrite,

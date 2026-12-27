@@ -187,6 +187,7 @@ export function createWorkProcessingStore(
         snapshot: {
           id: row.id,
           attempts: row.attempts,
+          actorId: row.initiatedBy,
           workspaceId,
           workId: row.workId,
           kind: workKind(row.kind),

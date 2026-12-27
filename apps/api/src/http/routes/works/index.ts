@@ -189,6 +189,7 @@ export function worksRoutes(
           workId,
           userText: body.userText,
           ...(body.mode && { mode: body.mode }),
+          ...(body.editTarget && { editTarget: body.editTarget }),
           correlationId,
           requestKey: headers['idempotency-key'],
         }),

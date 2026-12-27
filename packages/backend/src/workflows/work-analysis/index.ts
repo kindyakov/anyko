@@ -1,9 +1,14 @@
 import { LlmError } from '@anyko/llm';
 import { diagnoseFailure } from '@anyko/logger';
 
+import type { WorkspaceActorScope } from '../../modules/access';
 import { visionPromptRevision } from '../../modules/agents';
 import { DocumentError } from '../../modules/documents';
-import { selectPackageCandidates, type WorkFacts } from '../../modules/facts';
+import {
+  selectPackageCandidates,
+  usesDraftHistory,
+  type WorkFacts,
+} from '../../modules/facts';
 import { stepOutputSchema, type WorkAttempt } from '../../modules/processing';
 import { isAppError } from '../../platform/errors';
 import type { WorkDependencies } from '../work-dependencies';
@@ -14,13 +19,17 @@ import {
   type ContinuationSource,
   createWorkContinuation,
 } from './continue-session';
+import { runDraftFilling } from './draft-filling';
 import { locateEvidence } from './locate-evidence';
 import { addUsage, callModel } from './model-call';
 import { digest, workAnalysisRevision } from './revision';
 
 // Анализ работы: разбор документов, описание изображений, извлечение кандидатов и сверка сессии.
 // Каждый шаг пишется в запуск; вызовы модели выполняются вне UnitOfWork.
-export function createWorkAnalysis(deps: WorkDependencies) {
+export function createWorkAnalysis(
+  deps: WorkDependencies,
+  actorScope: WorkspaceActorScope,
+) {
   const continueSession = createWorkContinuation(deps);
   return async (
     attempt: WorkAttempt,
@@ -32,6 +41,21 @@ export function createWorkAnalysis(deps: WorkDependencies) {
   ) => {
     const { run } = attempt;
     const { current, step } = createRunState(deps, attempt);
+    const work = await current();
+    const pack = deps.resolvePackage(work.packageVersion);
+    if (usesDraftHistory(work.packageVersion)) {
+      await runDraftFilling(deps, {
+        attempt,
+        actorScope,
+        work,
+        pack,
+        current,
+        step,
+        signal,
+        loadConnection,
+      });
+      return;
+    }
     const session = await attempt.write(
       (tx) => deps.agents.in(tx).internal.ensure(run.workspaceId, run.workId),
       signal,
@@ -65,7 +89,6 @@ export function createWorkAnalysis(deps: WorkDependencies) {
       await current();
       await readConnection();
     };
-    const pack = deps.resolvePackage((await current()).packageVersion);
     const { fields, excludedFields, policy, plan: pilotPlan } = pack.analysis;
     const analysisRevision = workAnalysisRevision(
       fields,

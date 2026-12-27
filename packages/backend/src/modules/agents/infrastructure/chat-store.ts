@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { workChatEditTarget } from '@anyko/contracts/works';
 import type { Database } from '@anyko/database';
 
 import {
@@ -13,8 +14,16 @@ export function createAgentChatStore(
   db: Pick<Database, 'run' | 'workChatTurn'>,
 ): AgentChatStore {
   return {
-    async create(data) {
-      await db.workChatTurn.create({ data, select: { runId: true } });
+    async create({ editTarget, ...data }) {
+      await db.workChatTurn.create({
+        data: {
+          ...data,
+          ...(editTarget && {
+            editTarget: z.record(z.string(), z.json()).parse(editTarget),
+          }),
+        },
+        select: { runId: true },
+      });
     },
     async get(where) {
       const turn = await db.workChatTurn.findFirst({
@@ -23,13 +32,17 @@ export function createAgentChatStore(
           sessionId: true,
           userText: true,
           mode: true,
+          editTarget: true,
           run: { select: { initiatedBy: true } },
         },
       });
       if (!turn) return null;
-      const { run, ...chat } = turn;
+      const { run, editTarget, ...chat } = turn;
       return {
         ...chat,
+        ...(editTarget !== null && {
+          editTarget: workChatEditTarget.parse(editTarget),
+        }),
         mode: chatModeSchema.parse(chat.mode),
         userId: run.initiatedBy,
       };
@@ -59,7 +72,11 @@ export function createAgentChatStore(
     },
     async context(ref) {
       const rows = await db.workChatTurn.findMany({
-        where: { ...ref, answer: { not: null }, run: { status: 'succeeded' } },
+        where: {
+          ...ref,
+          answer: { not: null },
+          run: { status: { in: ['succeeded', 'partial'] } },
+        },
         orderBy: [{ run: { createdAt: 'desc' } }, { runId: 'desc' }],
         take: 12,
         select: { userText: true, answer: true },

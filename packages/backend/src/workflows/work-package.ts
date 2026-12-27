@@ -4,6 +4,7 @@ import type { MaterialType } from '../modules/agents';
 import type { DocumentPackage } from '../modules/templates';
 import type { FactPolicy } from '../profiles/fact-policy';
 import type { FieldValues } from '../profiles/fields';
+import type { PackageDescription } from '../profiles/package-description';
 
 import type { WorkAnalysisDefinition } from './work-analysis/definition';
 
@@ -11,6 +12,7 @@ export interface WorkPackage {
   profile: { id: string; revision: string };
   description: DocumentPackage;
   requiresFillingPreview: boolean;
+  authoring?: PackageDescription['authoring'];
   analysis: WorkAnalysisDefinition;
   factPolicy?: FactPolicy | undefined;
   materialChecklist?: {

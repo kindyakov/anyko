@@ -18,6 +18,12 @@ const candidateBaseSchema = z
             imagePath: z.string().max(240).nullable(),
             quote: z.string().max(2000),
             page: z.number().int().min(1).optional(),
+            fragment: z
+              .strictObject({
+                revision: z.number().int().positive(),
+                id: z.string().regex(/^[a-z][a-z0-9.]{0,63}$/u),
+              })
+              .optional(),
           })
           .strict(),
       )

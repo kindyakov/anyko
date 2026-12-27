@@ -12,7 +12,7 @@ export const draftQuestionSchema = z.strictObject({
   field: fieldKeySchema,
   runId: z.uuid(),
   explanation: z.string().min(1).max(2000),
-  evidence: candidateSchema.shape.evidence,
+  evidence: z.array(candidateSchema.shape.evidence.element).max(12),
   previous: fieldValueSchema,
   previousEvidence: z.array(candidateSchema.shape.evidence.element),
   proposed: fieldValueSchema.optional(),
