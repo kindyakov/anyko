@@ -70,5 +70,7 @@ test('a late analysis attempt cannot publish against a different package version
     inputRevision: 4,
     packageVersion: 'bfl-bankruptcy-v16',
   };
-  await expect(state.current()).rejects.toThrow('STALE_WORK_ATTEMPT');
+  const result = await state.current().catch((error: unknown) => error);
+  expect(result).toBeInstanceOf(Error);
+  expect(result).toMatchObject({ message: 'STALE_WORK_ATTEMPT' });
 });

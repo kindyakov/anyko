@@ -106,7 +106,7 @@ test('a restored legacy work keeps its decisions, session and previous DOCX thro
         context: {
           version: 1,
           workRevision: saved.work.revision,
-          inputRevision: 0,
+          inputRevision: saved.work.inputRevision,
           settingsRevision: 1,
           promptVersion: 'work-context-v1',
           summary: 'В прежней редакции сохранено два договора банка.',
@@ -195,6 +195,23 @@ test('a restored legacy work keeps its decisions, session and previous DOCX thro
       expect((await copied.read()).work.packageVersion).toBe(previous);
 
       const latest = await compare();
+      const lateRelease = await copied.release(await copied.read());
+      expect(lateRelease.status).toBe(202);
+      const lateGeneration = queuedGenerationSchema.parse(
+        await lateRelease.json(),
+      ).generationId;
+      if (!lateGeneration) throw new Error('Missing queued release');
+      const lateRun = await copy.db.run.findFirstOrThrow({
+        where: { workId: original.work.id, generationId: lateGeneration },
+      });
+      const busy = await apply(latest);
+      expect(busy.status).toBe(409);
+      expect(await busy.json()).toMatchObject({ error: { code: 'WORK_BUSY' } });
+      // Simulate cancellation of the old run before the switch.
+      await copy.db.run.update({
+        where: { id: lateRun.id },
+        data: { status: 'cancelled' },
+      });
       const acceptance = await apply(latest);
       expect(acceptance.status).toBe(200);
       const after = await copied.read();
@@ -227,7 +244,30 @@ test('a restored legacy work keeps its decisions, session and previous DOCX thro
         expect(manual).toContain('contractNumber');
         expect(manual).toContain('amount');
       }
-      expect(after.generations).toHaveLength(1);
+      // Reintroduce the old release with a claim whose input revision matches
+      // the work, so the persisted generation package must fence publication.
+      await copy.db.run.update({
+        where: { id: lateRun.id },
+        data: { status: 'queued', inputRevision: after.work.inputRevision },
+      });
+      const originalObjects = [...copy.files.keys()];
+      await copy.startWorker();
+      const replayed = await (async () => {
+        for (let attempt = 0; attempt < 150; attempt++) {
+          const release = (await copied.read()).generations.find(
+            ({ id }) => id === lateGeneration,
+          );
+          if (release && release.status !== 'queued') return release;
+          await Bun.sleep(50);
+        }
+        throw new Error('The previous package delivery did not finish');
+      })();
+      await copy.stopWorker();
+      expect(replayed.status).toBe('failed');
+      expect(replayed.files.every(({ status }) => status !== 'succeeded')).toBe(
+        true,
+      );
+      expect([...copy.files.keys()]).toEqual(originalObjects);
       const readsBeforeDownload = copy.reads.length;
       const repeatedDownload = await copied.request(downloadPath);
       expect(repeatedDownload.status).toBe(200);

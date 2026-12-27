@@ -254,6 +254,10 @@ async function pilotWork(
           prefix: `bfl-release-${crypto.randomUUID()}`,
         });
       },
+      stopWorker: async () => {
+        await jobs?.stop();
+        jobs = undefined;
+      },
       reconcile: () => worker.jobs.reconcile(),
       recoverOffline: worker.recoverOffline,
       stop,
