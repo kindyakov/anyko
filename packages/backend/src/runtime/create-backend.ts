@@ -8,7 +8,11 @@ import {
 } from '@anyko/database';
 import type { Logger } from '@anyko/logger';
 
-import { createAccess, createWorkspaceActorScope } from '../modules/access';
+import {
+  createAccess,
+  createWorkspaceActorNames,
+  createWorkspaceActorScope,
+} from '../modules/access';
 import type { DocumentAgents } from '../modules/agents';
 import { createDocumentAgents } from '../modules/agents/infrastructure/mastra';
 import {
@@ -464,6 +468,8 @@ export function createBackend(
         deletion: workDeletion,
         review: createWorkReview({
           ...workflows,
+          actorScope: createWorkspaceActorScope(db),
+          actorNames: createWorkspaceActorNames(db),
           postalCodeLookup: createPostalCodeLookup(
             validated.postalCode,
             fetch,

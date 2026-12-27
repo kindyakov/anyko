@@ -39,7 +39,10 @@ export async function changeWork(
     expectedRevision?: number;
     command: keyof typeof workCommandPolicy;
     sourceChange?: boolean;
-    advance?: 'draft' | 'confirmed';
+    advance?:
+      | 'draft'
+      | 'confirmed'
+      | ((work: WorkSummary) => 'draft' | 'confirmed' | undefined);
     event: WorkEventKind;
     replay?: () => Promise<boolean>;
   },
@@ -91,7 +94,7 @@ export async function changeWork(
           { workspaceId, workId },
           work.revision,
           signal,
-          advance,
+          typeof advance === 'function' ? advance(work) : advance,
         );
         await apply(tx, () => Promise.resolve());
         signal.throwIfAborted();

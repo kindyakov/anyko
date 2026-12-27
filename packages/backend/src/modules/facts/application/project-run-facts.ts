@@ -8,11 +8,17 @@ import {
   selectPackageCandidates,
 } from '../domain/candidates';
 import {
+  discrepanciesForDraft,
+  mergeDraftQuestions,
+  priorQuestionValue,
+} from '../domain/draft-questions';
+import {
   obligationCollectionValue,
   trackedObligationFields,
 } from '../domain/obligation-draft';
 import { followObligationDecisions } from '../domain/obligation-proposals';
 import { mergeCandidates } from '../domain/values';
+import type { AgentDraftReview } from '../questions';
 import type { WorkFacts } from '../schemas';
 
 export interface RunProposals {
@@ -26,6 +32,7 @@ export interface RunProposals {
   contextCandidates?: WorkFacts['candidates'];
   passportIds?: ReadonlySet<string>;
   sourceTexts?: readonly FactSourceText[];
+  review?: AgentDraftReview | undefined;
 }
 
 export function projectRunFacts(
@@ -41,6 +48,7 @@ export function projectRunFacts(
     preserveExisting,
     passportIds,
     sourceTexts,
+    review,
   }: RunProposals,
   newObligationId?: () => string,
 ) {
@@ -79,6 +87,26 @@ export function projectRunFacts(
     // При выходе за бюджет остаётся последняя принятая группа кандидатов.
   }
 
+  const questions =
+    review &&
+    newObligationId &&
+    mergeDraftQuestions(
+      current.questions,
+      contextAccepted
+        ? discrepanciesForDraft(
+            review,
+            allowed,
+            newObligationId,
+            priorQuestionValue(current, allowed, factPolicy),
+          )
+        : [],
+    );
+  const heldFields = new Set([
+    ...(excludedFields ?? []),
+    ...(questions ?? current.questions ?? []).flatMap(({ field, resolved }) =>
+      resolved ? [] : [field],
+    ),
+  ]);
   const sourceChecks = sourceTexts?.length
     ? factPolicy?.sourceChecks?.(sourceTexts)
     : undefined;
@@ -87,7 +115,7 @@ export function projectRunFacts(
     selected,
     confirmed,
     preserveExisting,
-    excludedFields,
+    heldFields,
     passportIds,
     sourceChecks,
     sourceTexts,
@@ -106,7 +134,8 @@ export function projectRunFacts(
         next.values[field] = saved;
     }
   }
-  for (const key of obligationKeys)
+  for (const key of obligationKeys) {
+    if (heldFields.has(key)) continue;
     followObligationDecisions(existing, next, key, {
       candidates: selected,
       definition: packageFields.find(({ key: field }) => field === key),
@@ -114,6 +143,8 @@ export function projectRunFacts(
       sources: sourceTexts,
       newObligationId,
     });
+  }
+  if (questions?.length) next.questions = questions;
   return {
     next,
     extractionAccepted,

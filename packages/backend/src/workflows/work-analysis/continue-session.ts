@@ -11,6 +11,7 @@ import {
   candidatesForContext,
   projectRunFacts,
   selectPackageCandidates,
+  usesDraftHistory,
   type WorkFacts,
 } from '../../modules/facts';
 import { stepOutputSchema, type WorkAttempt } from '../../modules/processing';
@@ -400,9 +401,22 @@ export function createWorkContinuation(deps: WorkDependencies) {
             const works = deps.works.in(tx).internal;
             const sessions = deps.agents.in(tx).internal;
             await guardWorkRevision(works, run, work.revision, signal, 'draft');
+            const pilot = usesDraftHistory(work.packageVersion);
             const acceptedFacts = await facts.acceptRunCandidates({
               workspaceId: run.workspaceId,
               workId: run.workId,
+              ...(pilot && {
+                revisionOrigin: {
+                  previousRevision: work.revision,
+                  packageVersion: work.packageVersion,
+                  authorKind: 'agent' as const,
+                  actorId: run.id,
+                },
+                review: {
+                  runId: run.id,
+                  discrepancies: validOutput?.pilot?.discrepancies ?? [],
+                },
+              }),
               fields: input.fields,
               packageFields: input.packageFields,
               factPolicy: input.factPolicy,

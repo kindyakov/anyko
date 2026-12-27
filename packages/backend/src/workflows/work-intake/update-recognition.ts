@@ -150,6 +150,7 @@ export const updateRecognition =
             .internal.refreshEvidence(
               workspaceId,
               workId,
+              documentId,
               recognitionEvidence(documentId, previous, next),
               pack.description.fields,
               pack.factPolicy,

@@ -37,6 +37,9 @@ export function packageFacts(
       needsReview: current.needsReview.filter((key) => keys.has(key)),
     }),
     candidates: current.candidates.filter(({ field }) => keys.has(field)),
+    ...(current.questions && {
+      questions: current.questions.filter(({ field }) => keys.has(field)),
+    }),
   };
 }
 
@@ -580,9 +583,35 @@ export function refreshFactEvidence(
   return factsSchema.parse({
     ...current,
     candidates,
+    ...(current.questions && {
+      questions: current.questions.flatMap((question) => {
+        const evidence = question.evidence.flatMap(
+          (entry) => refresh(entry) ?? [],
+        );
+        if (evidence.length !== question.evidence.length) return [];
+        const previousEvidence = question.previousEvidence.flatMap(
+          (entry) => refresh(entry) ?? [],
+        );
+        return [
+          {
+            ...question,
+            evidence,
+            previous:
+              previousEvidence.length < question.previousEvidence.length
+                ? null
+                : question.previous,
+            previousEvidence,
+          },
+        ];
+      }),
+    }),
     confirmed: current.confirmed.filter((key) => !needsReview.has(key)),
     needsReview: [...needsReview],
   });
+}
+
+export function sameFactValue(a: FieldValue, b: FieldValue) {
+  return stable(a) === stable(b);
 }
 
 function stable(value: FieldValue): string {

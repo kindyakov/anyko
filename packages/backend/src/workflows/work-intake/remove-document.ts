@@ -61,14 +61,14 @@ export const removeDocument =
           ) {
             throw new WorkError('NOT_FOUND');
           }
-          await deps.facts
-            .in(tx)
-            .internal.removeSubmittedAttachment(
-              scope.workspaceId,
-              workId,
-              documentId,
-              deps.resolvePackage(work.packageVersion).description.fields,
-            );
+          const facts = deps.facts.in(tx).internal;
+          await facts.purgeSourceHistory(scope.workspaceId, workId, documentId);
+          await facts.removeSubmittedAttachment(
+            scope.workspaceId,
+            workId,
+            documentId,
+            deps.resolvePackage(work.packageVersion).description.fields,
+          );
           if (source.uploaded)
             await deps.redactWorkUploadResponses(tx, scope.workspaceId, [
               documentId,

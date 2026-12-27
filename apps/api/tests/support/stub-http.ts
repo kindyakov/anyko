@@ -122,6 +122,9 @@ export function stubHttpOptions(): {
     editValues: unused,
     restoreField: unused,
     confirmFacts: unused,
+    revisions: unused,
+    restoreRevision: unused,
+    resolveQuestion: unused,
     lookupPostalCode: unused,
     editChecklistLink: unused,
   };

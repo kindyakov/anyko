@@ -214,7 +214,34 @@ model WorkFacts {
  workspaceId String
  work Work @relation(fields:[workspaceId,workId],references:[workspaceId,id],onDelete:Cascade)
  payload Json
+ comparison WorkFactComparison?
+ revisions WorkFactRevision[]
  @@unique([workspaceId,workId])
+}
+model WorkFactComparison {
+ workspaceId String
+ workId String
+ draft WorkFacts @relation(fields:[workspaceId,workId],references:[workspaceId,workId],onDelete:Cascade)
+ revision Int
+ packageVersion String
+ payload Json
+ @@id([workspaceId,workId])
+}
+model WorkFactRevision {
+ workspaceId String
+ workId String
+ draft WorkFacts @relation(fields:[workspaceId,workId],references:[workspaceId,workId],onDelete:Cascade)
+ revision Int
+ previousRevision Int
+ packageVersion String
+ authorKind String
+ actorId String
+ restoredFrom Int?
+ createdAt DateTime @default(now())
+ before Json
+ after Json
+ @@id([workspaceId,workId,revision])
+ @@index([workspaceId,workId,previousRevision])
 }
 model WorkEvent {
  id BigInt @id @default(autoincrement())

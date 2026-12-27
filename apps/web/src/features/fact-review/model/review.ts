@@ -146,6 +146,7 @@ export function reviewFields(
 ) {
   const conflicts = new Set(view.facts.discrepancyFields);
   const evidenceLost = new Set(view.facts.needsReview);
+  const questions = new Set(view.facts.questions?.map(({ field }) => field));
   const reviewable = hasSubmittedAttachments(view.package.fields)
     ? view.package.fields.filter(
         ({ key }) => key !== 'attachments' && key !== 'submittedAttachments',
@@ -166,6 +167,7 @@ export function reviewFields(
       attention:
         conflict ||
         lost ||
+        questions.has(field.key) ||
         ((field.key === 'postalCode' || field.key === 'registrationAddress') &&
           !current &&
           !!postalLookupAddress(values)) ||
@@ -197,6 +199,7 @@ export function reviewFields(
     ({ field, candidates, conflict, evidenceLost }) =>
       !conflict &&
       !evidenceLost &&
+      !questions.has(field.key) &&
       values[field.key] == null &&
       candidates.length > 0 &&
       candidates.every(

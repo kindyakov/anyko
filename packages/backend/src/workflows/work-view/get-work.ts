@@ -7,6 +7,7 @@ import {
   filterObligationEvidence,
   findFactDiscrepancies,
   markSelectedCandidates,
+  usesDraftHistory,
 } from '../../modules/facts';
 import type { GenerationModule } from '../../modules/generation';
 import type { ProcessingModule } from '../../modules/processing';
@@ -65,7 +66,7 @@ export const getWork =
       const facts = cleanupPending
         ? emptyFacts(pack.fields)
         : await deps.facts.queries.get(scope, workId, pack.fields);
-      const { obligations, ...factValues } = facts;
+      const { obligations, questions, ...factValues } = facts;
       const availableDocuments = new Set(documents.map(({ id }) => id));
       const availability = await workAvailability(deps, scope, workId, sources);
       return {
@@ -77,6 +78,31 @@ export const getWork =
         documents,
         facts: {
           ...factValues,
+          ...(usesDraftHistory(pack.version) && {
+            questions: (questions ?? []).flatMap(
+              ({
+                resolved,
+                evidence,
+                previous,
+                previousEvidence,
+                ...question
+              }) => {
+                const available = ({ documentId }: { documentId: string }) =>
+                  availableDocuments.has(documentId);
+                if (resolved || !evidence.every(available)) return [];
+                return [
+                  {
+                    ...question,
+                    evidence,
+                    previous: previousEvidence.every(available)
+                      ? previous
+                      : null,
+                    previousEvidence: previousEvidence.filter(available),
+                  },
+                ];
+              },
+            ),
+          }),
           ...(obligations && {
             obligations: filterObligationEvidence(obligations, (id) =>
               availableDocuments.has(id),

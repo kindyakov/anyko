@@ -3,6 +3,12 @@ import type { PostalCodeLookup } from '../../modules/works';
 import type { WorkDependencies } from '../work-dependencies';
 
 import { confirmFacts } from './confirm-facts';
+import { resolveDraftQuestion } from './draft-questions';
+import {
+  type DraftReviewAccess,
+  readRevisions,
+  restoreRevision,
+} from './draft-revisions';
 import { editChecklistLink } from './edit-checklist';
 import { editValues, restoreField } from './edit-values';
 import { lookupPostalCode } from './lookup-postal-code';
@@ -21,15 +27,19 @@ type WorkReviewDeps = Pick<
 
 // Процесс «проверка сведений»: юрист правит и подтверждает сведения работы.
 export function createWorkReview(
-  deps: WorkReviewDeps & {
-    postalCodeLookup: PostalCodeLookup;
-    templateRequirements: ReadTemplateRequirements;
-  },
+  deps: WorkReviewDeps &
+    DraftReviewAccess & {
+      postalCodeLookup: PostalCodeLookup;
+      templateRequirements: ReadTemplateRequirements;
+    },
 ) {
   return {
     editValues: editValues(deps),
     restoreField: restoreField(deps),
     confirmFacts: confirmFacts(deps),
+    revisions: readRevisions(deps),
+    restoreRevision: restoreRevision(deps),
+    resolveQuestion: resolveDraftQuestion(deps),
     editChecklistLink: editChecklistLink(deps),
     lookupPostalCode: lookupPostalCode(deps),
   };
