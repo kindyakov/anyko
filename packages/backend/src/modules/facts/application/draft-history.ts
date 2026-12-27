@@ -4,6 +4,7 @@ import type { FactsStore } from '..';
 import type { FactPolicy } from '../../../profiles/fact-policy';
 import type { FieldDefinition } from '../../../profiles/fields';
 import { withObligationRows } from '../domain/obligation-draft';
+import { obligationFieldEvidence } from '../domain/obligation-evidence';
 import {
   emptyFacts,
   markSelectedCandidates,
@@ -73,12 +74,18 @@ function changesBetween(
   return fields.flatMap(({ key: field }) => {
     const oldValue = before.values[field] ?? null;
     const newValue = after.values[field] ?? null;
-    const beforeEvidence = oldSources
-      .filter((candidate) => candidate.field === field)
-      .flatMap(({ evidence }) => evidence);
-    const afterEvidence = newSources
-      .filter((candidate) => candidate.field === field)
-      .flatMap(({ evidence }) => evidence);
+    const beforeEvidence = [
+      ...oldSources
+        .filter((candidate) => candidate.field === field)
+        .flatMap(({ evidence }) => evidence),
+      ...obligationFieldEvidence(before, field),
+    ];
+    const afterEvidence = [
+      ...newSources
+        .filter((candidate) => candidate.field === field)
+        .flatMap(({ evidence }) => evidence),
+      ...obligationFieldEvidence(after, field),
+    ];
     const previous = decisions(before, field);
     const current = decisions(after, field);
     if (

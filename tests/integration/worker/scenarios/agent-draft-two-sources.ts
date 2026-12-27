@@ -1,15 +1,24 @@
 import { expect } from 'bun:test';
 
+import { listDraftRevisions } from '@anyko/contracts/works';
+
 import { brandDocumentId } from '../../../../packages/backend/src/platform/ids';
 
 import {
   type AddressedDraftScenario,
   balanceFragmentId,
+  balanceQuote,
 } from './agent-draft-address';
 
 export const creditorFragmentId = 'creditor.5';
 const creditorName = 'Синтетический кредитор';
 export const creditorQuote = 'Кредитор по договору B: ' + creditorName;
+
+export const creditorCorrectionFragmentId = 'creditor.8';
+export const creditorCorrectionQuote =
+  'Дополнительная выписка: ' + creditorName;
+export const longBalanceQuote =
+  balanceQuote + ' ' + 'Условия договора изложены в приложении. '.repeat(60);
 
 export const amountFragmentId = 'amount.6';
 export const amountQuote = 'Задолженность: 11 500 рублей.';
@@ -75,51 +84,80 @@ export async function verifySequentialDraftDetachment({
     values: {},
     obligations: { debts: [{ id, cells }, ...otherDebts] },
   });
+  async function writeName(
+    revision: number,
+    fragmentId: string,
+    quote: string,
+  ) {
+    configure(
+      [
+        {
+          changes: [
+            {
+              field: 'debts',
+              rowId: id,
+              column: 'name',
+              value: creditorName,
+              evidence: [{ documentId: creditorSource, fragmentId, quote }],
+            },
+          ],
+        },
+      ],
+      ['applied'],
+    );
+    const turn = await chat.send(scope, {
+      workId,
+      correlationId: crypto.randomUUID(),
+      mode: 'edit',
+      userText: 'Уточни кредитора по договору B.',
+      editTarget: {
+        field: 'debts',
+        rowId: id,
+        column: 'name',
+        revision,
+        allowProtected: true,
+      },
+    });
+    expect((await finished(turn.runId)).status).toBe('succeeded');
+    return read();
+  }
+  async function newestDebtChange() {
+    const history = listDraftRevisions.response.schema.parse(
+      await review.revisions(scope, { workId, page: 1, pageSize: 10 }),
+    );
+    return history.items[0]?.changes.find(({ field }) => field === 'debts');
+  }
   const draft = await read();
-  configure(
-    [
+  const named = await writeName(
+    draft.work.revision,
+    creditorFragmentId,
+    creditorQuote,
+  );
+  const proofChanged = await writeName(
+    named.work.revision,
+    creditorCorrectionFragmentId,
+    creditorCorrectionQuote,
+  );
+  expect(proofChanged.facts.values.debts).toEqual(named.facts.values.debts);
+  expect(await newestDebtChange()).toMatchObject({
+    before: named.facts.values.debts,
+    after: named.facts.values.debts,
+    beforeEvidence: [
       {
-        changes: [
-          {
-            field: 'debts',
-            rowId: id,
-            column: 'name',
-            value: creditorName,
-            evidence: [
-              {
-                documentId: creditorSource,
-                fragmentId: creditorFragmentId,
-                quote: creditorQuote,
-              },
-            ],
-          },
-        ],
+        documentId: creditorSource,
+        fragment: { id: creditorFragmentId, revision: 1 },
       },
     ],
-    ['applied'],
-  );
-  const turn = await chat.send(scope, {
-    workId,
-    correlationId: crypto.randomUUID(),
-    mode: 'edit',
-    userText: 'Уточни кредитора по договору B.',
-    editTarget: {
-      field: 'debts',
-      rowId: id,
-      column: 'name',
-      revision: draft.work.revision,
-      allowProtected: true,
-    },
+    afterEvidence: [
+      {
+        documentId: creditorSource,
+        fragment: { id: creditorCorrectionFragmentId, revision: 1 },
+      },
+    ],
   });
-  expect((await finished(turn.runId)).status).toBe('succeeded');
-  const named = await read();
-  expect(named.facts.values.debts).toEqual([
-    { ...cells, name: creditorName },
-    ...otherDebts.map(({ cells }) => cells),
-  ]);
   await review.editValues(scope, {
     workId,
-    revision: named.work.revision,
+    revision: proofChanged.work.revision,
     values: {},
     obligations: {
       debts: [
@@ -136,6 +174,13 @@ export async function verifySequentialDraftDetachment({
       ],
     },
   });
+  expect((await newestDebtChange())?.afterEvidence).toContainEqual(
+    expect.objectContaining({
+      documentId: balanceSource,
+      fragment: { id: balanceFragmentId, revision: 1 },
+      quote: longBalanceQuote.slice(0, 2000),
+    }),
+  );
   const primary = {
     documentId: balanceSource,
     fragmentId: amountFragmentId,

@@ -1,6 +1,7 @@
 import { moneyAmountsInText } from '@anyko/document-values/money';
 import { obligationFields } from '@anyko/document-values/obligations';
 
+import { factEvidenceQuoteMaxLength } from '../../../profiles/candidate';
 import type { FieldColumn } from '../../../profiles/fields';
 import { literalEvidence, typedEvidence } from '../../../profiles/value-types';
 import {
@@ -83,7 +84,7 @@ export function obligationFieldEvidence(facts: WorkFacts, field: string) {
       sources.set(balanceEvidenceKey(source), {
         documentId: source.documentId,
         imagePath: null,
-        quote: source.quote ?? '',
+        quote: source.quote?.slice(0, factEvidenceQuoteMaxLength) ?? '',
         fragment: { revision: source.revision, id: source.fragmentId },
       });
     }

@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import { fieldKeySchema, fieldValueSchema } from './fields';
 
+export const factEvidenceQuoteMaxLength = 2000;
+
 const candidateBaseSchema = z
   .object({
     field: fieldKeySchema,
@@ -16,7 +18,7 @@ const candidateBaseSchema = z
           .object({
             documentId: z.uuid(),
             imagePath: z.string().max(240).nullable(),
-            quote: z.string().max(2000),
+            quote: z.string().max(factEvidenceQuoteMaxLength),
             page: z.number().int().min(1).optional(),
             fragment: z
               .strictObject({

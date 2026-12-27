@@ -21,8 +21,11 @@ import { verifyManualScalarDetachment } from './scenarios/agent-draft-manual-sca
 import {
   amountFragmentId,
   amountQuote,
+  creditorCorrectionFragmentId,
+  creditorCorrectionQuote,
   creditorFragmentId,
   creditorQuote,
+  longBalanceQuote,
   numberFragmentId,
   numberQuote,
   verifySequentialDraftDetachment,
@@ -80,10 +83,21 @@ test.each([
           fragment('first.1', firstQuote, 'native', 1),
           fragment('last.2', lastQuote, 'native', 2),
           fragment('scan.3', passportQuote, 'ocr', 3),
-          fragment(balanceFragmentId, balanceQuote, 'native', 4),
+          fragment(
+            balanceFragmentId,
+            mode === 'two sources' ? longBalanceQuote : balanceQuote,
+            'native',
+            4,
+          ),
           fragment(creditorFragmentId, creditorQuote, 'native', 5),
           fragment(amountFragmentId, amountQuote, 'native', 6),
           fragment(numberFragmentId, numberQuote, 'native', 7),
+          fragment(
+            creditorCorrectionFragmentId,
+            creditorCorrectionQuote,
+            'native',
+            8,
+          ),
         ];
         let proposed = [
           { changes: [{ field: 'firstName', value: 'Семён' }] },
