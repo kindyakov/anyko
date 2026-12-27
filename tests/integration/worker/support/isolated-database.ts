@@ -19,6 +19,60 @@ export function validateLocalTestDatabaseUrl(
   return url.href;
 }
 
+async function createIsolatedDatabase(
+  validated: string,
+  suite: string,
+  templateName = 'template0',
+) {
+  const url = new URL(validated);
+  const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
+  const name = `anyko_test_${suite}_${suffix}`;
+  url.pathname = '/postgres';
+  const control = createDatabasePool(url.href);
+  const drop = async () => {
+    try {
+      await control.query(`DROP DATABASE "${name}"`);
+    } finally {
+      await control.end();
+    }
+  };
+  try {
+    await control.query(`CREATE DATABASE "${name}" TEMPLATE "${templateName}"`);
+  } catch (error) {
+    await control.end();
+    throw error;
+  }
+  url.pathname = `/${name}`;
+  if (templateName === 'template0') {
+    try {
+      const migration = Bun.spawn([process.execPath, 'run', 'db:migrate'], {
+        env: { ...process.env, DATABASE_URL: url.href },
+        stdout: 'ignore',
+        stderr: 'inherit',
+      });
+      if (await migration.exited)
+        throw new Error(`Could not migrate the isolated ${suite} database`);
+    } catch (error) {
+      await drop();
+      throw error;
+    }
+  }
+  return { name, url: url.href, drop };
+}
+
+let template: { base: string; name: string } | undefined;
+
+// Only the integration suite opts in. A direct test run still migrates from scratch.
+export async function prepareWorkerTestTemplate(base: string | undefined) {
+  const validated = validateLocalTestDatabaseUrl(base);
+  const database = await createIsolatedDatabase(validated, 'template');
+  template = { base: validated, name: database.name };
+  return async () => {
+    template = undefined;
+    await database.drop();
+  };
+}
+
 export async function withWorkerTestDatabase<T>(
   base: string | undefined,
   suite:
@@ -32,27 +86,15 @@ export async function withWorkerTestDatabase<T>(
     | 'second_profile',
   run: (url: string) => Promise<T>,
 ): Promise<T> {
-  const url = new URL(validateLocalTestDatabaseUrl(base));
-  const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
-  const name = `anyko_test_${suite}_${suffix}`;
-  url.pathname = '/postgres';
-  const control = createDatabasePool(url.href);
+  const validated = validateLocalTestDatabaseUrl(base);
+  const database = await createIsolatedDatabase(
+    validated,
+    suite,
+    template?.base === validated ? template.name : undefined,
+  );
   try {
-    await control.query(`CREATE DATABASE "${name}" TEMPLATE template0`);
-    try {
-      url.pathname = `/${name}`;
-      const migration = Bun.spawn([process.execPath, 'run', 'db:migrate'], {
-        env: { ...process.env, DATABASE_URL: url.href },
-        stdout: 'ignore',
-        stderr: 'inherit',
-      });
-      if (await migration.exited)
-        throw new Error(`Could not migrate the isolated ${suite} database`);
-      return await run(url.href);
-    } finally {
-      await control.query(`DROP DATABASE "${name}"`);
-    }
+    return await run(database.url);
   } finally {
-    await control.end();
+    await database.drop();
   }
 }
