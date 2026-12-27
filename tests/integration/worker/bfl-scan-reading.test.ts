@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 
+import { getWorkAgentHistory } from '@anyko/contracts/works';
+
 import { brandDocumentId } from '../../../packages/backend/src/platform/ids';
 
 import { withDraftRecovery } from './scenarios/draft-recovery-fixture';
@@ -272,7 +274,7 @@ test(
     });
     const history = await work.history(runId);
     expect(
-      'sourceCoverage' in history ? history.sourceCoverage : undefined,
+      getWorkAgentHistory.response.schema.parse(history).sourceCoverage,
     ).toEqual(current.sourceCoverage);
     expect(current.facts.questions?.[0]?.evidence[0]?.scanCheck).toMatchObject({
       first: 'unread',
