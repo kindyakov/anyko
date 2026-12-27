@@ -7,6 +7,7 @@ export const analysisDiscrepancySchema = z.strictObject({
   fields: z.array(fieldKeySchema).min(1).max(8),
   explanation: z.string().trim().min(1).max(2000),
   evidence: candidateSchema.shape.evidence.min(2),
+  proposed: z.string().trim().min(1).max(12000).optional(),
 });
 export type AnalysisDiscrepancy = z.infer<typeof analysisDiscrepancySchema>;
 

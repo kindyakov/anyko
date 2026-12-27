@@ -36,7 +36,7 @@ export function discrepanciesForDraft(
   prior: ReturnType<typeof priorQuestionValue>,
 ): DraftQuestion[] {
   const keys = new Set(fields.map(({ key }) => key));
-  return discrepancies.flatMap(({ fields: reported, ...details }) =>
+  return discrepancies.flatMap(({ fields: reported, proposed, ...details }) =>
     reported
       .filter((field) => keys.has(field))
       .map((field) => ({
@@ -45,6 +45,7 @@ export function discrepanciesForDraft(
         runId,
         ...prior(field),
         ...details,
+        ...(reported.length === 1 && proposed !== undefined && { proposed }),
       })),
   );
 }

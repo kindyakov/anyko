@@ -34,7 +34,7 @@ test.each([
   { scenario: 'generates three DOCX', exhaustedStep: null },
   {
     scenario: 'marks only the locations read on the current pilot',
-    exhaustedStep: 'registration',
+    exhaustedStep: null,
     pilotIndicator: true,
   },
   {
@@ -106,6 +106,7 @@ test.each([
     let observedQuoteRejection = false;
     let proposedCourt = false;
     let proposedDistrict = false;
+    let pilotReports = 0;
     let triedDistrictRewrite = false;
     let recordedReasons = false;
     let finishRequested = false;
@@ -367,6 +368,48 @@ test.each([
             }
             if (exhaustedStep === 'identity')
               toolCall = call('readField', { field: 'middleName', offset: 0 });
+          } else if (pilotIndicator) {
+            if (key === 'consistency') {
+              const evidenceForReport = [
+                ...evidence(quote),
+                ...evidence(otherQuote),
+              ];
+              const reports = [
+                {
+                  fields: ['middleName'],
+                  explanation: 'Есть конкретный вариант из другой цитаты.',
+                  evidence: evidenceForReport,
+                  proposed: 'Лабораторович',
+                },
+                {
+                  fields: ['middleName'],
+                  explanation: 'Модель указала вариант без основания.',
+                  evidence: evidenceForReport,
+                  proposed: 'Выдуманович',
+                },
+                {
+                  fields: ['middleName', 'lastName'],
+                  explanation: 'Вопрос затрагивает два поля.',
+                  evidence: evidenceForReport,
+                  proposed: 'Лабораторович',
+                },
+              ];
+              const report = reports[pilotReports++];
+              if (report) {
+                toolCall = call('reportDiscrepancy', report);
+              } else if (!recordedReasons) {
+                recordedReasons = true;
+                toolCall = call('recordMissingFields', {
+                  fields: input.review?.fields.map(({ key }) => ({
+                    field: key,
+                    reason: 'not_in_sources',
+                  })),
+                });
+              } else if (!finishRequested) {
+                finishRequested = true;
+                toolCall = call('finishReview', {});
+              }
+            }
           } else if (start && key === 'obligations') {
             expect(input.step.instructions).toContain(
               '«Кредитный договор» и «Договор потребительского кредита»',
@@ -749,14 +792,13 @@ test.each([
           const snils = checklist.find(({ key }) => key === 'snils');
           if (snils?.status === 'found') {
             expect(indicatorOnly).toBe(true);
-            expect(snils.sources).toEqual([
-              expect.objectContaining({
-                documentId: source.id,
-                fragmentId: 'pdf.2.snils',
-                page: 2,
-                quote: null,
-              }),
-            ]);
+            expect(snils.sources).toHaveLength(1);
+            expect(snils.sources[0]).toMatchObject({
+              documentId: source.id,
+              fragmentId: 'pdf.2.snils',
+              page: 2,
+              quote: null,
+            });
             expect(
               checklist.find(({ key }) => key === 'passport')?.sources,
             ).toEqual([]);
@@ -766,8 +808,44 @@ test.each([
           await Bun.sleep(40);
         }
         expect(providerCalls).toBe(beforeChecklist);
-        expect(draft.runs[0]?.status).toBe('partial');
-        expect(draft.facts.values.middleName).toBe('Лабораториевич');
+        expect(draft.runs[0]?.status).toBe('succeeded');
+        expect(draft.facts.values.middleName).toBeNull();
+        const questions = draft.facts.questions ?? [];
+        expect(
+          questions.find(
+            ({ explanation }) =>
+              explanation === 'Есть конкретный вариант из другой цитаты.',
+          ),
+        ).toMatchObject({
+          field: 'middleName',
+          previous: null,
+          proposed: 'Лабораторович',
+        });
+        expect(
+          questions.find(
+            ({ explanation }) =>
+              explanation === 'Модель указала вариант без основания.',
+          ),
+        ).toMatchObject({
+          field: 'middleName',
+          previous: null,
+        });
+        expect(
+          questions.find(
+            ({ explanation }) =>
+              explanation === 'Модель указала вариант без основания.',
+          ),
+        ).not.toHaveProperty('proposed');
+        const sharedQuestions = questions.filter(
+          ({ explanation }) => explanation === 'Вопрос затрагивает два поля.',
+        );
+        expect(sharedQuestions.map(({ field }) => field)).toEqual([
+          'middleName',
+          'lastName',
+        ]);
+        expect(
+          sharedQuestions.every(({ proposed }) => proposed === undefined),
+        ).toBe(true);
         return;
       }
       if (!limitedStep) {

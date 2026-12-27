@@ -241,9 +241,11 @@ export function registerDraftHistoryScenarios(fixture: DraftHistoryFixture) {
         after: 'no',
       };
       expect(before.baselineRevision).toBe(analyzed.work.revision);
-      expect(before.items[0]?.changes).toContainEqual(
-        expect.objectContaining(lawyerChange),
-      );
+      expect(
+        before.items[0]?.changes.find(
+          (change) => change.field === lawyerChange.field,
+        ),
+      ).toMatchObject(lawyerChange);
       const refresh = async (ocrRevision: number) => {
         await catalog.commands.retry(scope, documentId, crypto.randomUUID());
         await fixture.until(
@@ -264,18 +266,22 @@ export function registerDraftHistoryScenarios(fixture: DraftHistoryFixture) {
       expect(refreshed.items.map(({ revision }) => revision)).toEqual(
         before.items.map(({ revision }) => revision),
       );
-      expect(refreshed.items[0]?.changes).toContainEqual(
-        expect.objectContaining(lawyerChange),
-      );
+      expect(
+        refreshed.items[0]?.changes.find(
+          (change) => change.field === lawyerChange.field,
+        ),
+      ).toMatchObject(lawyerChange);
 
       markdown = 'Фамилия в обновлённом OCR отсутствует.';
       await refresh(3);
       const current = await views.get(scope, workId);
       const withoutQuote = await history();
       expect(withoutQuote.baselineRevision).toBe(before.baselineRevision);
-      expect(withoutQuote.items[0]?.changes).toContainEqual(
-        expect.objectContaining(lawyerChange),
-      );
+      expect(
+        withoutQuote.items[0]?.changes.find(
+          (change) => change.field === lawyerChange.field,
+        ),
+      ).toMatchObject(lawyerChange);
       expect(JSON.stringify(withoutQuote)).not.toContain(quote);
       expect(current.facts.needsReview).toContain('lastName');
       await review.restoreRevision(scope, {

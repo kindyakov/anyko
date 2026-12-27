@@ -112,23 +112,8 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
         fields,
         factPolicy,
       ) {
-        const refreshSnapshot = (snapshot: WorkFacts) => {
-          const facts = refreshFactEvidence(
-            snapshot,
-            refresh,
-            fields,
-            factPolicy,
-          );
-          // Балансовые ссылки адресуют конкретную редакцию OCR. После смены
-          // редакции сумма остаётся в черновике, прежний адрес больше не открывается.
-          if (facts.obligations)
-            facts.obligations = filterObligationEvidence(
-              facts.obligations,
-              (id) => id !== documentId,
-              { includeQuotes: true },
-            );
-          return facts;
-        };
+        const refreshSnapshot = (snapshot: WorkFacts) =>
+          refreshFactEvidence(snapshot, refresh, fields, factPolicy);
         await store.revisions?.rewriteSource(
           { workspaceId, workId },
           documentId,

@@ -97,6 +97,7 @@ export type AnalysisStepInput = WorkReadContext & {
     ): Promise<string[]>;
   };
   unreadableSources?: readonly { filename: string; errorCode: string }[];
+  draftQuestions?: true;
   materialTypes?: readonly MaterialType[];
   documents: {
     id: string;

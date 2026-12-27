@@ -39,9 +39,7 @@ function checklistAgents(pilot: boolean) {
     reconcile: (input) => {
       expect(input).not.toHaveProperty('checklistRequirements');
       if (pilot) {
-        expect(input.materialTypes).toEqual(
-          expect.arrayContaining([expect.objectContaining({ key: 'snils' })]),
-        );
+        expect(input.materialTypes?.map(({ key }) => key)).toContain('snils');
       } else {
         expect(input).not.toHaveProperty('materialTypes');
         expect(

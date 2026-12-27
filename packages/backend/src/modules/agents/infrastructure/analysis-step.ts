@@ -14,6 +14,7 @@ import {
   analysisMissingFieldSchema,
 } from '../../../profiles/analysis-discrepancy';
 import { candidateSchema } from '../../../profiles/candidate';
+import { packageValuesSchema } from '../../../profiles/fields';
 
 import {
   analysisProposalsSchema,
@@ -279,8 +280,15 @@ export function createAnalysisStepAgent(options: {
       const reportDiscrepancy = createTool({
         id: 'report-discrepancy',
         description:
-          'Отметить расхождение для юриста с полями, объяснением и двумя дословными цитатами.',
-        inputSchema: analysisDiscrepancySchema,
+          'Отметить расхождение для юриста с полями, объяснением и двумя дословными цитатами.' +
+          (input.draftQuestions
+            ? ' При одном поле можно передать proposed — конкретный вариант из цитаты строкой. Если подходящего варианта в источнике нет, опусти proposed.'
+            : ''),
+        inputSchema: analysisDiscrepancySchema
+          .omit({ proposed: true })
+          .extend(
+            input.draftQuestions ? { proposed: z.unknown().optional() } : {},
+          ),
         execute: async (discrepancy, { agent }) => {
           if (!agent?.toolCallId) throw new Error('MISSING_TOOL_CALL_ID');
           await input.assertCurrent();
@@ -294,18 +302,53 @@ export function createAnalysisStepAgent(options: {
             ).size < 2
           )
             return 'quote_not_found';
+          const { fields, explanation } = discrepancy;
           if (
-            !discrepancy.fields.every((field) =>
-              available.some(({ key }) => key === field),
-            )
+            !fields.every((field) => available.some(({ key }) => key === field))
           )
             return 'field_not_allowed';
-          const result = await input.reportDiscrepancy(agent.toolCallId, {
-            ...discrepancy,
+
+          const definition =
+            fields.length === 1
+              ? input.fields.find(({ key }) => key === fields[0])
+              : undefined;
+          const proposed =
+            'proposed' in discrepancy &&
+            typeof discrepancy.proposed === 'string'
+              ? discrepancy.proposed.trim()
+              : undefined;
+          const parsed =
+            definition &&
+            proposed &&
+            evidence.some(
+              ({ quote }) => literalSourceQuote(quote, proposed) !== undefined,
+            )
+              ? packageValuesSchema([definition], {
+                  strictFields: true,
+                }).safeParse({
+                  [definition.key]: proposed,
+                })
+              : undefined;
+          const value =
+            parsed?.success && definition
+              ? parsed.data[definition.key]
+              : undefined;
+          const report = {
+            fields,
+            explanation,
             evidence,
-          });
+            ...(typeof value === 'string' &&
+              value.length && { proposed: value }),
+          };
+          const result = await input.reportDiscrepancy(
+            agent.toolCallId,
+            report,
+          );
           await input.traceTool?.({
-            input: JSON.stringify({ tool: 'report-discrepancy', discrepancy }),
+            input: JSON.stringify({
+              tool: 'report-discrepancy',
+              discrepancy: report,
+            }),
             output: JSON.stringify(result),
             status: 'succeeded',
           });

@@ -18,11 +18,11 @@ const historyCodes = {
   INVALID_WORK_INPUT: 'Не удалось открыть выбранную страницу истории.',
 } satisfies Record<(typeof listDraftRevisions.errors)[number], string>;
 
-type DraftActionCode = (
-  | typeof confirmWork.errors
-  | typeof restoreDraftRevision.errors
-  | typeof resolveDraftQuestion.errors
-)[number];
+type DraftActionCode = [
+  typeof confirmWork,
+  typeof restoreDraftRevision,
+  typeof resolveDraftQuestion,
+][number]['errors'][number];
 
 const actionCodes = {
   ...commonCodes,

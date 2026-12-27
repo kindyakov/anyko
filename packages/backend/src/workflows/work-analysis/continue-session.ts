@@ -317,6 +317,9 @@ export function createWorkContinuation(deps: WorkDependencies) {
                 ...modelInput,
                 enableReasoning: config.extractionEnableReasoning,
                 previousSummary: snapshot.session.context?.summary ?? null,
+                ...(usesDraftHistory(snapshot.work.packageVersion) && {
+                  draftQuestions: true as const,
+                }),
                 ...(input.unreadableSources && {
                   unreadableSources: input.unreadableSources,
                 }),

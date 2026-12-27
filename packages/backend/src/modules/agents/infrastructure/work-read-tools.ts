@@ -163,12 +163,12 @@ function createWorkSourceTools(input: SourceInput) {
             context.agent?.toolCallId,
             documentId,
             text,
-            locations ?? [],
+            locations,
           );
           return {
             text,
             nextOffset: end < source.length ? end : null,
-            ...(locations?.length && { locations }),
+            ...(locations.length && { locations }),
           };
         },
       );
