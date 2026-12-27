@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { Database } from '@anyko/database';
 
 import { draftUsesSource } from '../domain/draft-sources';
@@ -18,6 +20,23 @@ export function createDraftRevisionStore(
   }: Omit<DraftHistoryRef, 'packageVersion'>) => ({
     workspaceId_workId: { workspaceId, workId },
   });
+  async function* sourceRevisions(
+    ref: Omit<DraftHistoryRef, 'packageVersion'>,
+  ) {
+    let afterRevision = 0;
+    for (;;) {
+      const rows = await db.workFactRevision.findMany({
+        where: { ...ref, revision: { gt: afterRevision } },
+        orderBy: { revision: 'asc' },
+        select: { revision: true, before: true, after: true },
+        take: 25,
+      });
+      const last = rows.at(-1);
+      if (!last) return;
+      yield rows;
+      afterRevision = last.revision;
+    }
+  }
   return {
     async record(ref, origin, before, after) {
       await db.workFactRevision.create({
@@ -97,6 +116,34 @@ export function createDraftRevisionStore(
         ? factsSchema.parse(row.revision === revision ? row.after : row.before)
         : null;
     },
+    async rewriteSource(ref, documentId, refresh) {
+      const rewrite = (payload: unknown) => {
+        const previous = factsSchema.parse(payload);
+        if (!draftUsesSource(previous, documentId)) return undefined;
+        const next = refresh(previous);
+        return isDeepStrictEqual(previous, next) ? undefined : next;
+      };
+      const comparison = await db.workFactComparison.findUnique({
+        where: draft(ref),
+        select: { payload: true },
+      });
+      const payload = comparison && rewrite(comparison.payload);
+      if (payload)
+        await db.workFactComparison.update({
+          where: draft(ref),
+          data: { payload },
+        });
+      for await (const rows of sourceRevisions(ref))
+        for (const row of rows) {
+          const before = rewrite(row.before);
+          const after = rewrite(row.after);
+          if (before || after)
+            await db.workFactRevision.updateMany({
+              where: { ...ref, revision: row.revision },
+              data: { ...(before && { before }), ...(after && { after }) },
+            });
+        }
+    },
     async purgeSource(ref, documentId) {
       const dependsOnSource = (payload: unknown) =>
         draftUsesSource(factsSchema.parse(payload), documentId);
@@ -106,16 +153,7 @@ export function createDraftRevisionStore(
       });
       if (comparison && dependsOnSource(comparison.payload))
         await db.workFactComparison.deleteMany({ where: ref });
-      let afterRevision = 0;
-      for (;;) {
-        const rows = await db.workFactRevision.findMany({
-          where: { ...ref, revision: { gt: afterRevision } },
-          orderBy: { revision: 'asc' },
-          select: { revision: true, before: true, after: true },
-          take: 25,
-        });
-        const last = rows.at(-1);
-        if (!last) return;
+      for await (const rows of sourceRevisions(ref)) {
         const affected = rows.flatMap(({ before, after, revision }) =>
           dependsOnSource(before) || dependsOnSource(after) ? [revision] : [],
         );
@@ -123,7 +161,6 @@ export function createDraftRevisionStore(
           await db.workFactRevision.deleteMany({
             where: { ...ref, revision: { in: affected } },
           });
-        afterRevision = last.revision;
       }
     },
   };

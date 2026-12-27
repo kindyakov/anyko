@@ -5,9 +5,20 @@ import {
   normalizedReviewValue,
   type ReviewField,
   sameReviewValue,
-} from '../../model/review';
+} from './review';
 
-import type { CourtSources, CreditorSource, Findings } from './finding-sources';
+type Candidate = ReviewField['candidates'][number];
+export type Origin = NonNullable<Candidate['origin']>;
+type CourtSources = NonNullable<Candidate['courtSources']>;
+type CreditorSource = NonNullable<Candidate['creditorSource']>;
+
+export type Findings = {
+  origin: Origin;
+  evidence: Candidate['evidence'];
+  explanations: Set<string>;
+  courtSources: Map<string, CourtSources>;
+  creditorSources: Map<string, CreditorSource>;
+};
 
 export function candidateFindingGroups(
   field: ReviewField['field'],

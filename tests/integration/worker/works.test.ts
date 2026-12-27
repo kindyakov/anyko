@@ -6770,6 +6770,7 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
 
 registerDraftHistoryScenarios({
   workHttp: apiBackend.workHttp,
+  documents: apiBackend.documentHttp.documents,
   createWork: () => create('bfl-bankruptcy-v16'),
   createLawyer: createChatActor,
   async revokeLawyer(workspaceId, userId) {

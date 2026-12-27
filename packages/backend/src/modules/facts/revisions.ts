@@ -71,6 +71,11 @@ export interface DraftRevisionStore {
   ): Promise<{ items: DraftRevision[]; total: number }>;
   find(ref: DraftHistoryRef, revision: number): Promise<WorkFacts | null>;
   recorded(ref: DraftHistoryRef, revision: number): Promise<boolean>;
+  rewriteSource(
+    ref: Omit<DraftHistoryRef, 'packageVersion'>,
+    documentId: string,
+    refresh: (facts: WorkFacts) => WorkFacts,
+  ): Promise<void>;
   purgeSource(
     ref: Omit<DraftHistoryRef, 'packageVersion'>,
     documentId: string,

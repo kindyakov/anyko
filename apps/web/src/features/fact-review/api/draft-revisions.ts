@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 
 import {
   confirmWork,
@@ -11,16 +16,18 @@ import {
 
 import { invalidateWork } from '@/features/works';
 import { callApi } from '@/lib/api/call';
-import { describeApiError, sharedCodeTexts } from '@/lib/api/errors';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
 const prefix = (workspaceId: string, workId: string) =>
   ['draft-revisions', workspaceId, workId] as const;
 
-export function useDraftHistory(view: WorkView, page: number) {
-  const workspaceId = useWorkspaceId();
+function draftHistoryOptions(
+  workspaceId: string,
+  view: WorkView,
+  page: number,
+) {
   const workId = view.work.id;
-  return useQuery({
+  return queryOptions({
     queryKey: [...prefix(workspaceId, workId), view.cursor, page],
     queryFn: ({ signal }) =>
       callApi(listDraftRevisions, {
@@ -31,6 +38,10 @@ export function useDraftHistory(view: WorkView, page: number) {
     gcTime: 0,
     enabled: !view.cleanupPending,
   });
+}
+
+export function useDraftHistory(view: WorkView, page: number) {
+  return useQuery(draftHistoryOptions(useWorkspaceId(), view, page));
 }
 
 type RevisionAction =
@@ -64,26 +75,6 @@ export function useDraftAction({ id: workId, revision }: WorkView['work']) {
         invalidateWork(client, workspaceId, workId),
         client.invalidateQueries({ queryKey: prefix(workspaceId, workId) }),
       ]);
-    },
-  });
-}
-
-export function draftActionError(
-  error: unknown,
-  mode: 'action' | 'history' = 'action',
-) {
-  return describeApiError(error, {
-    codes: {
-      FORBIDDEN: sharedCodeTexts.FORBIDDEN,
-      NOT_FOUND: 'Работа, редакция или вопрос больше недоступны.',
-      REVISION_CONFLICT:
-        'Черновик изменился. Проверьте текущие значения и повторите действие.',
-      CLEANUP_PENDING: 'История откроется после завершения очистки исходников.',
-      WORK_BUSY: 'Дождитесь завершения обработки работы.',
-      INVALID_WORK_INPUT:
-        mode === 'history'
-          ? 'Не удалось открыть выбранную страницу истории.'
-          : 'Это решение нельзя применить к полю. Проверьте значение вручную.',
     },
   });
 }

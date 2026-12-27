@@ -8,6 +8,10 @@ import { statementDefaultValue } from '@anyko/document-values/bankruptcy-project
 import { canApplyCreditorRegistryCandidate } from '@anyko/document-values/obligations';
 import { Button, StatusPill } from '@anyko/ui';
 
+import {
+  candidateFindingGroups,
+  type Findings,
+} from '@/features/fact-review/model/candidate-findings';
 import { courtOptions } from '@/features/fact-review/model/court-options';
 import { sameFieldValue } from '@/features/fact-review/model/field-value';
 import {
@@ -23,12 +27,11 @@ import {
 import { DraftQuestions } from '../revisions/questions';
 
 import { ReviewFieldActions } from './actions/review-field-actions';
-import { candidateFindingGroups } from './candidate-findings';
 import { CandidateOption, CandidateOptionsIntro } from './candidate-option';
 import { CourtChoices } from './court-choices';
 import { CurrentCandidateValue } from './current-candidate-value';
 import { FieldCardHeader } from './field-card-header';
-import { type Findings, FindingSources } from './finding-sources';
+import { FindingSources } from './finding-sources';
 import type { OpenSource } from './source-fragments';
 
 export function CandidateList({

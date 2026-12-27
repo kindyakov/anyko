@@ -1,13 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import type { DraftRevisionHistory, WorkView } from '@anyko/contracts/works';
 import { Button, Disclosure, Notice, RelativeTime } from '@anyko/ui';
 
-import {
-  draftActionError,
-  useDraftAction,
-  useDraftHistory,
-} from '../../api/draft-revisions';
+import { useDraftAction, useDraftHistory } from '../../api/draft-revisions';
+import { draftActionError } from '../../model/draft-revision-errors';
 import { type OpenSource, SourceFragments } from '../review/source-fragments';
 import { CandidateValue } from '../work-fields';
 
@@ -99,6 +96,7 @@ export function DraftRevisions({
   busy: boolean;
   onOpen: OpenSource;
 }) {
+  const comparisonTitle = useId();
   const [page, setPage] = useState(1);
   const [selection, setSelection] = useState<{
     target: number;
@@ -134,10 +132,14 @@ export function DraftRevisions({
       aria-label="История редакций"
       className="w-full max-w-5xl space-y-5 justify-self-center"
     >
-      <div className="glass rounded-2xl border border-white/10 p-4 sm:p-5">
+      <div
+        role="group"
+        aria-labelledby={comparisonTitle}
+        className="glass rounded-2xl border border-white/10 p-4 sm:p-5"
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-heading text-lg font-bold">
+            <h2 id={comparisonTitle} className="font-heading text-lg font-bold">
               Изменения черновика
             </h2>
             <p className="text-muted text-sm">

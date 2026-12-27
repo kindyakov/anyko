@@ -5,6 +5,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import type { DocumentAgents } from '../../../../packages/backend/src/modules/agents';
 import type { DocumentParser } from '../../../../packages/backend/src/modules/documents';
 import {
+  brandDocumentId,
   brandFileId,
   brandGenerationId,
   type WorkId,
@@ -14,7 +15,7 @@ import { memberScope } from '../../../../packages/backend/tests/support/scope';
 
 type WorkHttp = Pick<
   ApiBackend['workHttp'],
-  'review' | 'views' | 'generation' | 'deletion' | 'origin'
+  'review' | 'views' | 'generation' | 'deletion' | 'origin' | 'intake'
 >;
 type WorkRef = { workId: WorkId; workspaceId: string };
 type WorkView = Awaited<ReturnType<WorkHttp['views']['get']>>;
@@ -27,6 +28,7 @@ type DraftModelFixtures = Partial<
 
 interface DraftHistoryFixture {
   workHttp: WorkHttp;
+  documents: ApiBackend['documentHttp']['documents'];
   createWork(): Promise<WorkRef>;
   createLawyer(workspaceId: string): Promise<string>;
   revokeLawyer(workspaceId: string, userId: string): Promise<void>;
@@ -177,6 +179,118 @@ export function registerDraftHistoryScenarios(fixture: DraftHistoryFixture) {
       'NOT_FOUND',
     );
   });
+
+  test('refreshing pilot OCR keeps comparison and lawyer revisions with current evidence', async () => {
+    const input = await fixture.createWork();
+    const { workspaceId, workId } = input;
+    const userId = await fixture.createLawyer(workspaceId);
+    const scope = memberScope(workspaceId, userId);
+    const { intake, review, views } = fixture.workHttp;
+    const catalog = fixture.documents;
+    const quote = 'Фамилия: Тестова.';
+    let markdown = quote;
+    await fixture.withModelFixtures(async (install) => {
+      install({
+        parse: () =>
+          Promise.resolve({
+            markdown,
+            processorVersion: 'fixture',
+            images: [],
+          }),
+        extract: ({ document }) =>
+          Promise.resolve({
+            candidates: [
+              {
+                field: 'lastName',
+                value: 'Тестова',
+                evidence: [{ documentId: document.id, imagePath: null, quote }],
+              },
+            ],
+            usage: { inputTokens: 1, outputTokens: 1 },
+          }),
+      });
+      const documentId = brandDocumentId((await fixture.upload(input)).id);
+      await fixture.until(
+        input,
+        (view) => view.documents[0]?.status === 'succeeded',
+      );
+      await fixture.analyze(input);
+      const analyzed = await fixture.until(input, ({ runs }) =>
+        runs.some(
+          ({ kind, status }) =>
+            kind === 'analysis' && !['queued', 'running'].includes(status),
+        ),
+      );
+      expect(analyzed.facts.values.lastName).toBe('Тестова');
+      await review.confirmFacts(scope, {
+        workId,
+        revision: analyzed.work.revision,
+      });
+      await review.editValues(scope, {
+        workId,
+        revision: analyzed.work.revision,
+        values: { ...analyzed.facts.values, majorTransactionsAnswer: 'no' },
+      });
+      const edited = await views.get(scope, workId);
+      const history = () =>
+        review.revisions(scope, { workId, page: 1, pageSize: 20 });
+      const before = await history();
+      const lawyerChange = {
+        field: 'majorTransactionsAnswer',
+        before: null,
+        after: 'no',
+      };
+      expect(before.baselineRevision).toBe(analyzed.work.revision);
+      expect(before.items[0]?.changes).toContainEqual(
+        expect.objectContaining(lawyerChange),
+      );
+      const refresh = async (ocrRevision: number) => {
+        await catalog.commands.retry(scope, documentId, crypto.randomUUID());
+        await fixture.until(
+          input,
+          (view) =>
+            view.documents[0]?.status === 'succeeded' &&
+            view.documents[0].readyRevision === ocrRevision,
+        );
+        await intake.updateRecognition(scope, {
+          workId,
+          documentId,
+          ocrRevision,
+        });
+      };
+      await refresh(2);
+      const refreshed = await history();
+      expect(refreshed.baselineRevision).toBe(before.baselineRevision);
+      expect(refreshed.items.map(({ revision }) => revision)).toEqual(
+        before.items.map(({ revision }) => revision),
+      );
+      expect(refreshed.items[0]?.changes).toContainEqual(
+        expect.objectContaining(lawyerChange),
+      );
+
+      markdown = 'Фамилия в обновлённом OCR отсутствует.';
+      await refresh(3);
+      const current = await views.get(scope, workId);
+      const withoutQuote = await history();
+      expect(withoutQuote.baselineRevision).toBe(before.baselineRevision);
+      expect(withoutQuote.items[0]?.changes).toContainEqual(
+        expect.objectContaining(lawyerChange),
+      );
+      expect(JSON.stringify(withoutQuote)).not.toContain(quote);
+      expect(current.facts.needsReview).toContain('lastName');
+      await review.restoreRevision(scope, {
+        workId,
+        revision: current.work.revision,
+        targetRevision: edited.work.revision,
+      });
+      const restored = await views.get(scope, workId);
+      expect(restored.facts.values.majorTransactionsAnswer).toBe('no');
+      expect(
+        restored.facts.candidates.some(({ field }) => field === 'lastName'),
+      ).toBe(false);
+      expect(restored.facts.needsReview).toContain('lastName');
+    });
+  }, 30000);
 
   test('pilot draft keeps model questions out of the saved forms until a lawyer decides', async () => {
     const { workId, workspaceId } = await fixture.createWork();

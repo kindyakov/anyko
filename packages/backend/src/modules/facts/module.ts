@@ -17,7 +17,7 @@ import { filterObligationEvidence } from './domain/obligation-draft';
 import { restoreDraft } from './domain/restore-draft';
 import { packageFacts, refreshFactEvidence } from './domain/values';
 
-import type { FactsModule, FactsPorts, FactsStore } from './index';
+import type { FactsModule, FactsPorts, FactsStore, WorkFacts } from './index';
 
 export interface FactsDeps {
   store: FactsStore;
@@ -112,13 +112,29 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
         fields,
         factPolicy,
       ) {
-        await store.revisions?.purgeSource({ workspaceId, workId }, documentId);
-        const facts = refreshFactEvidence(
-          await store.get(workspaceId, workId),
-          refresh,
-          fields,
-          factPolicy,
+        const refreshSnapshot = (snapshot: WorkFacts) => {
+          const facts = refreshFactEvidence(
+            snapshot,
+            refresh,
+            fields,
+            factPolicy,
+          );
+          // Балансовые ссылки адресуют конкретную редакцию OCR. После смены
+          // редакции сумма остаётся в черновике, прежний адрес больше не открывается.
+          if (facts.obligations)
+            facts.obligations = filterObligationEvidence(
+              facts.obligations,
+              (id) => id !== documentId,
+              { includeQuotes: true },
+            );
+          return facts;
+        };
+        await store.revisions?.rewriteSource(
+          { workspaceId, workId },
+          documentId,
+          refreshSnapshot,
         );
+        const facts = refreshSnapshot(await store.get(workspaceId, workId));
         await store.save(workspaceId, workId, facts);
         return packageFacts(facts, fields);
       },

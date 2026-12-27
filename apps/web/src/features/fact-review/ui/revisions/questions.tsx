@@ -1,7 +1,8 @@
 import type { WorkView } from '@anyko/contracts/works';
 import { Button, Notice } from '@anyko/ui';
 
-import { draftActionError, useDraftAction } from '../../api/draft-revisions';
+import { useDraftAction } from '../../api/draft-revisions';
+import { draftActionError } from '../../model/draft-revision-errors';
 import { type OpenSource, SourceFragments } from '../review/source-fragments';
 import { CandidateValue } from '../work-fields';
 
@@ -63,12 +64,14 @@ export function DraftQuestions({
                   />
                 )}
               </div>
-              {proposed !== undefined && (
-                <div>
-                  <p className="text-muted text-xs">Спорный вариант</p>
+              <div>
+                <p className="text-muted text-xs">Спорный вариант</p>
+                {proposed === undefined ? (
+                  <p>Агент не указал вариант</p>
+                ) : (
                   <CandidateValue value={proposed} />
-                </div>
-              )}
+                )}
+              </div>
             </div>
             <SourceFragments
               evidence={evidence}

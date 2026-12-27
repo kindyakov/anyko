@@ -137,9 +137,10 @@ test('saves one registration address and keeps unknown, yes, no and zero distinc
     name: 'История редакций',
     exact: true,
   });
-  const comparison = history
-    .getByRole('heading', { name: 'Изменения черновика', exact: true })
-    .locator('xpath=../../..');
+  const comparison = history.getByRole('group', {
+    name: 'Изменения черновика',
+    exact: true,
+  });
   await expect(comparison.getByText(address, { exact: true })).toBeVisible();
   await history
     .getByRole('button', { name: 'Принять редакцию', exact: true })
