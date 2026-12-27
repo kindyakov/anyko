@@ -58,6 +58,14 @@ const backendConfigSchema = z
         chatMaxModelCalls: z.number().int().min(1).max(64).optional(),
         draftMaxModelCalls: z.number().int().min(1).max(64).optional(),
         draftMaxReads: z.number().int().min(1).max(256).optional(),
+        calculation: z
+          .strictObject({
+            image: z
+              .string()
+              .regex(/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/u),
+            timeoutMs: z.number().int().min(1000).max(30000),
+          })
+          .optional(),
         reconcileMaxModelCalls: z.number().int().min(1).max(64).optional(),
         reconcileMaxReads: z.number().int().min(1).max(256).optional(),
         visionMaxOutputTokens: z.number().int().min(1).max(16384).optional(),

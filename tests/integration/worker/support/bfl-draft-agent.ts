@@ -23,6 +23,7 @@ import { fixtureWorkApp } from './work-app';
 type FixtureToolCall = { name: string; args: Record<string, unknown> };
 
 const requestBody = z.object({
+  stream: z.boolean().optional(),
   messages: z.array(
     z.object({
       role: z.string(),
@@ -75,6 +76,8 @@ export function withBflDraftAgent(
     draftMaxModelCalls?: number;
     draftMaxReads?: number;
     maxProviderCalls?: number;
+    calculationImage?: string;
+    question?: boolean;
     calls(
       body: z.infer<typeof requestBody>,
     ): FixtureToolCall[] | Promise<FixtureToolCall[]>;
@@ -99,6 +102,9 @@ export function withBflDraftAgent(
           pool,
           draftMaxModelCalls: script?.draftMaxModelCalls,
           draftMaxReads: script?.draftMaxReads,
+          ...(script?.calculationImage && {
+            calculation: { image: script.calculationImage, timeoutMs: 5000 },
+          }),
           fetch: Object.assign(
             async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
               const request = new Request(url, init);
@@ -113,9 +119,10 @@ export function withBflDraftAgent(
                 ({ role }) => role === 'tool',
               );
               const name = 'applyDraftOperations';
-              expect(
-                body.tools?.map(({ function: tool }) => tool.name),
-              ).toContain(name);
+              if (!script?.question)
+                expect(
+                  body.tools?.map(({ function: tool }) => tool.name),
+                ).toContain(name);
               if (received) {
                 await whenFinishing?.();
                 observedOutcomes = body.messages
@@ -132,7 +139,7 @@ export function withBflDraftAgent(
                 type: 'function',
                 function: { name, arguments: JSON.stringify(args) },
               }));
-              return completionStream({
+              const response = {
                 id: crypto.randomUUID(),
                 created: 1,
                 model: 'fixture',
@@ -146,7 +153,10 @@ export function withBflDraftAgent(
                   },
                 ],
                 usage: { prompt_tokens: 10, completion_tokens: 5 },
-              });
+              };
+              return body.stream
+                ? completionStream(response)
+                : Response.json(response);
             },
             { preconnect: fetch.preconnect },
           ),
