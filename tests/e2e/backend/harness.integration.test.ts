@@ -60,7 +60,7 @@ test('preparation is repeatable and both OCR outcomes pass through the HTTP API 
     await runPrepare();
     expect(await snapshot()).toEqual(before);
     expect(before.users).toHaveLength(3);
-    expect(before.memberships).toHaveLength(3);
+    expect(before.memberships).toHaveLength(4);
     expect(before.settings).toBe(2);
   } finally {
     await db.$disconnect();
@@ -115,7 +115,7 @@ test('preparation is repeatable and both OCR outcomes pass through the HTTP API 
     };
     expect(
       (await memberships(cookie)).map((item) => item.workspace.id).sort(),
-    ).toEqual(['e2e-north', 'e2e-south']);
+    ).toEqual(['e2e-north', 'e2e-south', 'e2e-standalone']);
     const memberMemberships = await memberships(member);
     expect(memberMemberships.map((item) => item.workspace.id)).toEqual([
       'e2e-north',

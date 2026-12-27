@@ -7,6 +7,7 @@ import type {
   ChatSourceReader,
 } from '../application/chat';
 
+import type { createMaterialReadProof } from './material-read-proof';
 import type { createWorkReadTools } from './work-read-tools';
 
 const fragmentRef = z.strictObject({
@@ -39,10 +40,10 @@ export function createChatSourceTools(input: {
   pageCharacters: number;
   signal: AbortSignal;
   withHistory: ReturnType<typeof createWorkReadTools>['withHistory'];
+  material?: ReturnType<typeof createMaterialReadProof> | undefined;
 }) {
-  const { reader, withHistory } = input;
+  const { reader, withHistory, material } = input;
   const citations = new Map<string, ChatCitation>();
-  const observed = new Set<string>();
   const originals = new Map<string, ReturnType<ChatSourceReader['original']>>();
   const cite = (
     documentId: string,
@@ -57,11 +58,26 @@ export function createChatSourceTools(input: {
     return link;
   };
   const markRead = (
+    toolCallId: string | undefined,
     documentId: string,
     revision: number,
     fragment: ChatSourceFragment,
+    text: string,
   ) => {
-    observed.add(documentId + '/' + fragment.id);
+    if (text)
+      material?.recordRead(
+        toolCallId,
+        documentId,
+        text,
+        [
+          {
+            fragmentId: fragment.id,
+            page: fragment.page,
+            block: fragment.block,
+          },
+        ],
+        fragment.raster,
+      );
     return cite(documentId, revision, fragment);
   };
   const page = (text: string, offset: number) => {
@@ -74,7 +90,9 @@ export function createChatSourceTools(input: {
   const fragmentFor = async ({
     documentId,
     fragmentId,
-  }: z.infer<typeof fragmentRef>) => {
+    materialFindings,
+  }: z.infer<typeof fragmentRef> & { materialFindings?: unknown }) => {
+    material?.accept(materialFindings);
     if (!input.documents.some(({ id }) => id === documentId)) return;
     const catalog = await reader.catalog(documentId);
     const fragment = catalog?.fragments.find(({ id }) => id === fragmentId);
@@ -92,9 +110,11 @@ export function createChatSourceTools(input: {
       kind: z.enum(['text', 'table', 'image', 'gap']).optional(),
       documentId: z.uuid().optional(),
       offset: z.number().int().min(0).max(81_920).default(0),
+      ...material?.input,
     }),
     execute: (args) =>
       withHistory('search-work-sources', args, async () => {
+        if ('materialFindings' in args) material?.accept(args.materialFindings);
         const { documentId, query, kind, offset } = args;
         const documents = documentId
           ? input.documents.filter(({ id }) => id === documentId)
@@ -140,19 +160,26 @@ export function createChatSourceTools(input: {
     id: 'read-work-fragment',
     description:
       'Прочитать текстовый фрагмент точной редакции источника. Передай documentId и fragmentId из поиска. Большой результат дочитывай по nextOffset. Ссылка link открывает этот фрагмент у юриста.',
-    inputSchema: pageRef,
-    execute: (args) =>
+    inputSchema: pageRef.extend(material?.input ?? {}),
+    execute: (args, { agent }) =>
       withHistory('read-work-fragment', args, async () => {
         const found = await fragmentFor(args);
         if (!found) return { status: 'fragment_not_allowed' };
         const { fragment, revision } = found;
         if (!fragment.text)
           return { status: 'text_unavailable', kind: fragment.kind };
+        const content = page(fragment.text, args.offset);
         return {
-          ...page(fragment.text, args.offset),
+          ...content,
           origin: fragment.origin,
           position: fragment.position,
-          link: markRead(args.documentId, revision, fragment),
+          link: markRead(
+            agent?.toolCallId,
+            args.documentId,
+            revision,
+            fragment,
+            content.text,
+          ),
         };
       }),
   });
@@ -160,21 +187,28 @@ export function createChatSourceTools(input: {
     id: 'read-work-table',
     description:
       'Прочитать таблицу по documentId и fragmentId из поиска. Строки представлены массивом ячеек в исходном порядке. Дочитывай по nextOffset. Если partial=true, часть таблицы не распознана.',
-    inputSchema: pageRef,
-    execute: (args) =>
+    inputSchema: pageRef.extend(material?.input ?? {}),
+    execute: (args, { agent }) =>
       withHistory('read-work-table', args, async () => {
         const found = await fragmentFor(args);
         if (!found) return { status: 'fragment_not_allowed' };
         const { fragment, revision } = found;
         if (!fragment.rows?.length)
           return { status: 'table_unavailable', kind: fragment.kind };
+        const content = page(JSON.stringify(fragment.rows), args.offset);
         return {
-          ...page(JSON.stringify(fragment.rows), args.offset),
+          ...content,
           origin: fragment.origin,
           position: fragment.position,
           partial: fragment.partial ?? false,
           continuationOf: fragment.continuationOf,
-          link: markRead(args.documentId, revision, fragment),
+          link: markRead(
+            agent?.toolCallId,
+            args.documentId,
+            revision,
+            fragment,
+            content.text,
+          ),
         };
       }),
   });
@@ -184,8 +218,9 @@ export function createChatSourceTools(input: {
       'Сверить оригинал в месте фрагмента по documentId и fragmentId. Возвращает нативное содержимое оригинала или отдельно обозначенное описание изображения. Если просмотр недоступен агенту, link позволит юристу открыть оригинал сам.',
     inputSchema: pageRef.extend({
       question: z.string().trim().min(1).max(400),
+      ...material?.input,
     }),
-    execute: (args) =>
+    execute: (args, { agent }) =>
       withHistory('read-work-original', args, async () => {
         const found = await fragmentFor(args);
         if (!found) return { status: 'fragment_not_allowed' };
@@ -206,32 +241,36 @@ export function createChatSourceTools(input: {
           originals.set(key, pending);
         }
         const original = await pending;
-        if (original.kind !== 'unavailable')
-          observed.add(args.documentId + '/' + fragment.id);
         const common = {
           kind: original.kind,
           position: fragment.position,
-          link: cite(args.documentId, revision, fragment),
         };
-        if (original.kind === 'native')
+        if (original.kind === 'unavailable')
           return {
             ...common,
-            ...page(fragmentText(original.fragment), args.offset),
+            link: cite(args.documentId, revision, fragment),
           };
-        if (original.kind === 'visual_description')
-          return { ...common, ...page(original.description, args.offset) };
-        return common;
+        const content = page(
+          original.kind === 'native'
+            ? fragmentText(original.fragment)
+            : original.description,
+          args.offset,
+        );
+        return {
+          ...common,
+          ...content,
+          link: markRead(
+            agent?.toolCallId,
+            args.documentId,
+            revision,
+            fragment,
+            content.text,
+          ),
+        };
       }),
   });
   return {
     tools: { searchSources, readFragment, readTable, readOriginal },
     citations: () => [...citations.values()],
-    observed: (documentId: string, fragmentId: string) => {
-      if (!observed.has(documentId + '/' + fragmentId)) return undefined;
-      return [...citations.values()].find(
-        (cite) =>
-          cite.documentId === documentId && cite.fragmentId === fragmentId,
-      );
-    },
   };
 }

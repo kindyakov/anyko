@@ -1,7 +1,7 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Copy, ExternalLink } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 
 import { getDocumentSource } from '@anyko/contracts/documents';
 import { getWorkDocumentSource } from '@anyko/contracts/works';
@@ -50,12 +50,14 @@ export function DocumentViewer({
   document,
   recognitionFailure,
   retryDisabled,
+  finalFocus,
   onRetry,
   onClose,
 }: {
   document: ViewedDocument | undefined;
   recognitionFailure?: string | undefined;
   retryDisabled: boolean;
+  finalFocus?: RefObject<HTMLElement | null> | undefined;
   onRetry: (documentId: string) => void;
   onClose: () => void;
 }) {
@@ -133,6 +135,7 @@ export function DocumentViewer({
   return (
     <Modal
       open={!!document}
+      finalFocus={finalFocus}
       onOpenChange={(open) => {
         if (!open) {
           setPicked(undefined);

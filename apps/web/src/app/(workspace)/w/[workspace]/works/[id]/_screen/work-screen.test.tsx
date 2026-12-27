@@ -840,6 +840,99 @@ test('upload confirmation is visible when returning to Files after a pending upl
   expect(await screen.findByText('Принято 1 файл')).toBeTruthy();
 });
 
+test('recognition updates preserve the selected matching source and disable reuse if it becomes unavailable', async () => {
+  const copy = {
+    ...source,
+    id: '18d74db1-63f7-4991-a541-63fc9c020df3',
+    filename: 'copy.pdf',
+  };
+  let ready = false;
+  const requests = serveApi(({ method, url }) => {
+    const checksum = new URL(url, 'http://localhost').searchParams.get(
+      'checksum',
+    );
+    if (checksum)
+      return json(200, {
+        items: [
+          {
+            ...copy,
+            status: ready ? 'succeeded' : 'queued',
+            readyRevision: ready ? 1 : null,
+          },
+          { ...source, readyRevision: 1 },
+        ],
+        checksum,
+        page: 1,
+        pageSize: 12,
+        total: 2,
+        pendingDeletions: [],
+      });
+    if (method === 'POST' && url === `${workAddress}/attach`)
+      return json(200, { status: 'attached' });
+    return json(200, workView);
+  });
+  const user = userEvent.setup();
+  renderWork();
+  await user.upload(await screen.findByLabelText('Файлы клиента'), [
+    new File(['%PDF'], 'same-content.pdf', { type: 'application/pdf' }),
+  ]);
+  await user.click(
+    await screen.findByRole('button', { name: 'Только загрузить' }),
+  );
+
+  const match = within(
+    await screen.findByRole('dialog', { name: 'Такой файл уже есть' }),
+  );
+  const original = match.getByRole<HTMLInputElement>('radio', {
+    name: /^source\.pdf/u,
+  });
+  const newest = match.getByRole<HTMLInputElement>('radio', {
+    name: /^copy\.pdf/u,
+  });
+  const use = match.getByRole('button', { name: 'Использовать существующий' });
+  expect(original.checked).toBe(true);
+  expect(newest.disabled).toBe(true);
+
+  function publishRecognition(available: boolean) {
+    ready = available;
+    const events = installEventSource().find(
+      ({ url }) => url === `/api/v1/workspaces/${workspaceId}/events`,
+    );
+    if (!events) throw new Error('Поток событий каталога не открыт');
+    act(() => {
+      events.emit('changed', { kind: 'recognition', documentId: copy.id });
+    });
+  }
+  publishRecognition(true);
+  await waitFor(
+    () => {
+      expect(newest.disabled).toBe(false);
+    },
+    { timeout: 4500 },
+  );
+  expect(original.checked).toBe(true);
+
+  await user.click(newest);
+  expect(newest.checked).toBe(true);
+  publishRecognition(false);
+  await waitFor(
+    () => {
+      expect(newest.disabled).toBe(true);
+    },
+    { timeout: 4500 },
+  );
+  expect(use.hasAttribute('disabled')).toBe(true);
+  await user.click(use);
+  expect(requests.filter(({ method }) => method === 'POST')).toHaveLength(0);
+
+  await user.click(original);
+  await user.click(use);
+  await screen.findByText('Принято 1 файл');
+  expect(requests.filter(({ method }) => method === 'POST')).toMatchObject([
+    { url: `${workAddress}/attach`, body: { documentIds: [source.id] } },
+  ]);
+}, 11000);
+
 test('a matching queued source becomes reusable in the work after its OCR completes', async () => {
   let ready = false;
   const requests = serveApi(({ method, url }) => {

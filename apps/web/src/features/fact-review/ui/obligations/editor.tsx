@@ -45,7 +45,18 @@ export function ObligationEditor({
       creditors.set(cells.creditorRef, cells);
   }
   const state = view.facts.obligations?.[fieldKey];
-  const saved = new Map(state?.rows.map((entry) => [entry.id, entry]));
+  const savedValues = view.facts.values[fieldKey];
+  const saved = new Map(
+    state?.rows.map((decision, index) => [
+      decision.id,
+      {
+        decision,
+        amount: Array.isArray(savedValues)
+          ? savedValues[index]?.amount
+          : undefined,
+      },
+    ]),
+  );
   const errors =
     facts.obligationErrors?.filter(
       ({ path }) => path[0] === 'obligations' && path[1] === fieldKey,
@@ -88,10 +99,12 @@ export function ObligationEditor({
             field={field}
             index={index}
             length={rows.length}
-            decision={saved.get(row.id)}
+            decision={saved.get(row.id)?.decision}
+            savedAmount={saved.get(row.id)?.amount}
             disabled={disabled}
             creditors={creditors}
             errors={errors.filter(({ path }) => path[2] === index)}
+            onOpen={onOpen}
             onChange={(updated) => {
               facts.changeObligations(
                 fieldKey,

@@ -1,6 +1,5 @@
 import { hasSubmittedAttachments } from '@anyko/document-values/attachments';
 import { LlmError } from '@anyko/llm';
-import { diagnoseFailure } from '@anyko/logger';
 
 import {
   type AgentSessionContext,
@@ -26,6 +25,7 @@ import type { FieldKey } from '../../profiles/fields';
 import type { WorkDependencies } from '../work-dependencies';
 import { logWorkFailure } from '../work-execution/failure';
 import { analysisContextRevision } from '../work-execution/run-state';
+import { saveChecklistFindingsAfterRun } from '../work-execution/save-checklist-findings';
 import { guardWorkRevision, workLockKey } from '../work-guards';
 
 import { attachmentAnalysis } from './attachment-analysis';
@@ -572,34 +572,13 @@ export function createWorkContinuation(deps: WorkDependencies) {
       if (accepted) {
         if (input.materialTypes?.length && accepted.materialFindings) {
           const materialTypes = input.materialTypes;
-          void Promise.resolve()
-            .then(async () => {
-              const findings = bindMaterialFindings(
-                accepted.materialFindings,
-                input.sources,
-                materialTypes,
-              );
-              if (findings.length)
-                await deps.works.internal.saveChecklistFindings(
-                  run.workspaceId,
-                  run.workId,
-                  findings,
-                );
-            })
-            .catch((error: unknown) => {
-              const failure = diagnoseFailure(error, {
-                code: 'CHECKLIST_FINDINGS_WRITE_FAILED',
-                message: 'Не удалось сохранить отметки чек-листа.',
-                operation: 'work.checklist.saveFindings',
-              });
-              deps.logger.warn({
-                event: 'work_checklist_findings_unavailable',
-                correlationId: run.correlationId,
-                jobId: run.id,
-                errorCode: failure.code,
-                failure,
-              });
-            });
+          saveChecklistFindingsAfterRun(deps, run, () =>
+            bindMaterialFindings(
+              accepted.materialFindings,
+              input.sources,
+              materialTypes,
+            ),
+          );
         }
         if (fieldReview?.errorCode)
           logWorkFailure(deps.logger, run, fieldReview.cause, {

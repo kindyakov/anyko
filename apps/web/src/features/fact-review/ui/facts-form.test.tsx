@@ -1,6 +1,6 @@
 import { availableWorkCommands } from '../../../../test/fixtures';
 import '../../../../test/next-navigation';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, mock, test } from 'bun:test';
 
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
@@ -31,6 +31,7 @@ import {
 import { navigation } from '../../../../test/next-navigation';
 
 import { useFactsForm } from './facts-form';
+import type { OpenSource } from './review/source-fragments';
 import { emptyFieldValues, fieldDefinitions } from './test-fields';
 import { UnsavedFactsBar } from './unsaved-facts-bar';
 import { WorkReview } from './work-review';
@@ -162,18 +163,19 @@ function FactsScreen() {
   return <FactsEditor view={view} />;
 }
 
-function FactsEditor({ view }: { view: WorkView }) {
+function FactsEditor({
+  view,
+  onOpen = () => undefined,
+}: {
+  view: WorkView;
+  onOpen?: OpenSource;
+}) {
   const facts = useFactsForm(view);
   const busy = facts.saving || view.cleanupPending;
   return (
     <>
       <span data-testid="server-package-title">{view.package.title}</span>
-      <WorkReview
-        view={view}
-        facts={facts}
-        busy={busy}
-        onOpen={() => undefined}
-      />
+      <WorkReview view={view} facts={facts} busy={busy} onOpen={onOpen} />
       <UnsavedFactsBar facts={facts} busy={busy} />
       <UnsavedNavigation dirty={facts.hasEdits} />
       <a href="/w/workspace-1/works">Все работы</a>
@@ -424,6 +426,116 @@ test('excluding the last recorded obligation leaves its completeness unknown', a
       .getAttribute('aria-pressed'),
   ).toBe('false');
   expect(screen.queryByText('Указано, что обязательств нет')).toBeNull();
+});
+
+test('opens the agent amount fragment at its recorded revision without adding an edit', async () => {
+  const view = viewWith({});
+  const debts = [
+    {
+      creditorRef: 'bank',
+      name: 'Банк',
+      contractNumber: 'QA-VT-52',
+      amount: '11500.25',
+    },
+  ];
+  const creditorPackage = documentPackageSchema.parse({
+    ...view.package,
+    fields: [
+      {
+        key: 'debts',
+        label: 'Кредиторы',
+        kind: 'rows',
+        multiline: false,
+        limits: {},
+        columns: [
+          { key: 'name', label: 'Кредитор', maxLength: 100 },
+          { key: 'contractNumber', label: 'Номер договора', maxLength: 100 },
+          { key: 'creditorRef', label: 'Связь с кредитором', maxLength: 80 },
+          { key: 'amount', label: 'Всего, руб.', maxLength: 30 },
+        ],
+      },
+    ],
+  });
+  const file = {
+    id: '95869926-c71e-4192-a4d3-e2f32299de7b',
+    filename: 'Справка.pdf',
+    status: 'succeeded' as const,
+    createdAt: '2026-11-01T10:00:00.000Z',
+    readyRevision: 4,
+    processingRevision: 4,
+  };
+  const onOpen = mock<OpenSource>(() => undefined);
+  navigation.params = { workspace: workspaceId };
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <FactsEditor
+        onOpen={onOpen}
+        view={{
+          ...view,
+          package: creditorPackage,
+          documents: [file],
+          facts: {
+            ...view.facts,
+            values: { ...emptyFieldValues(), debts },
+            obligations: {
+              debts: {
+                rows: [
+                  {
+                    id: 'legacy-1',
+                    manual: [],
+                    balanceEvidence: null,
+                    cellEvidence: {
+                      contractNumber: [
+                        {
+                          documentId: file.id,
+                          revision: 3,
+                          fragmentId: 'p1.contract',
+                        },
+                      ],
+                      amount: [
+                        {
+                          documentId: file.id,
+                          revision: 2,
+                          fragmentId: 'p2.balance',
+                        },
+                      ],
+                    },
+                  },
+                ],
+                history: [],
+              },
+            },
+          },
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(
+    screen.getByRole('button', { name: 'Черновики документов' }),
+  );
+  await user.click(
+    screen.getByRole('button', { name: /Все поля и таблицы формой/u }),
+  );
+  const amount = screen.getByRole('textbox', { name: 'Всего, руб.' });
+  await user.click(
+    screen.getByRole('button', { name: 'Открыть основание расчёта' }),
+  );
+  expect(onOpen).toHaveBeenCalledWith(
+    file,
+    undefined,
+    { revision: 2, fragmentId: 'p2.balance' },
+    amount,
+  );
+  expect(
+    screen.queryByRole('region', { name: 'Несохранённые правки' }),
+  ).toBeNull();
+
+  await user.clear(amount);
+  await user.type(amount, '12000');
+  expect(
+    screen.queryByRole('button', { name: 'Открыть основание расчёта' }),
+  ).toBeNull();
 });
 
 test('chooses one registry entry for an existing obligation and keeps the entered amount', async () => {

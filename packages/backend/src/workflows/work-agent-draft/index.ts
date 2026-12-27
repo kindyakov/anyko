@@ -1,19 +1,17 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { diagnoseFailure } from '@anyko/logger';
-
-import type { DocumentAgents } from '../../modules/agents';
+import type {
+  DocumentAgents,
+  ObservedMaterialFinding,
+} from '../../modules/agents';
 import { withObligationRows, type WorkFacts } from '../../modules/facts';
 import type { WorkAttempt } from '../../modules/processing';
-import {
-  type ChecklistFinding,
-  WorkError,
-  type WorkSummary,
-} from '../../modules/works';
+import { WorkError, type WorkSummary } from '../../modules/works';
 import type { Tx } from '../../platform/transactions';
 import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
 import { callModel } from '../work-analysis/model-call';
 import type { WorkDependencies } from '../work-dependencies';
+import { saveChecklistFindingsAfterRun } from '../work-execution/save-checklist-findings';
 import type { WorkPackage } from '../work-package';
 
 import {
@@ -117,9 +115,7 @@ export async function runWorkAgentDraft(
       evidence.every(({ documentId }) => allowedSources.has(documentId)),
     ),
   });
-  const reports: Parameters<
-    NonNullable<NonNullable<ModelInput['draftOperations']>['foundMaterial']>
-  >[0][] = [];
+  const reports: ObservedMaterialFinding[] = [];
   const assertCurrent = async () => {
     await input.assertCurrent();
     const [links, session] = await Promise.all([
@@ -230,63 +226,31 @@ export async function runWorkAgentDraft(
         }),
     }));
   await execution.publish(response);
-  if (reports.length && evidence.reader) {
-    const reader = evidence.reader;
-    void Promise.resolve()
-      .then(async () => {
-        const links = await deps.works.internal.documents(
-          run.workspaceId,
-          run.workId,
+  if (reports.length)
+    saveChecklistFindingsAfterRun(deps, run, async () => {
+      const links = await deps.works.internal.documents(
+        run.workspaceId,
+        run.workId,
+      );
+      return reports.flatMap((finding) => {
+        const source = input.documents.find(
+          ({ id }) => id === finding.documentId,
         );
-        const findings: ChecklistFinding[] = [];
-        for (const {
-          documentId,
-          revision,
-          fragmentId,
-          requirementKey,
-        } of reports) {
-          const link = links.find(
-            (item) =>
-              item.id === documentId &&
-              !item.deleted &&
-              item.ocrRevision === revision,
-          );
-          if (!link) continue;
-          const fragment = (await reader.catalog(documentId))?.fragments.find(
-            ({ id }) => id === fragmentId,
-          );
-          if (!fragment) continue;
-          const { page, block } = fragment;
-          findings.push({
-            requirementKey,
-            documentId,
-            ocrRevision: revision,
-            uploadGroupId: link.uploadGroupId ?? null,
-            fragmentId,
-            ...(page && { page }),
-            ...(block && { block }),
-          });
-        }
-        if (findings.length)
-          await deps.works.internal.saveChecklistFindings(
-            run.workspaceId,
-            run.workId,
-            findings,
-          );
-      })
-      .catch((error: unknown) => {
-        const failure = diagnoseFailure(error, {
-          code: 'CHECKLIST_FINDINGS_WRITE_FAILED',
-          message: 'Не удалось сохранить отметки чек-листа.',
-          operation: 'work.checklist.saveFindings',
-        });
-        deps.logger.warn({
-          event: 'work_checklist_findings_unavailable',
-          correlationId: run.correlationId,
-          jobId: run.id,
-          errorCode: failure.code,
-          failure,
-        });
+        const link = links.find(
+          (item) =>
+            item.id === finding.documentId &&
+            !item.deleted &&
+            item.ocrRevision === source?.revision,
+        );
+        return source && link
+          ? [
+              {
+                ...finding,
+                ocrRevision: source.revision,
+                uploadGroupId: link.uploadGroupId ?? null,
+              },
+            ]
+          : [];
       });
-  }
+    });
 }
