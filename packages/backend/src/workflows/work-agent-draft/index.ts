@@ -1,4 +1,3 @@
-import type { WorkChatEditTarget } from '@anyko/contracts/works';
 import { diagnoseFailure } from '@anyko/logger';
 
 import type { DocumentAgents } from '../../modules/agents';
@@ -10,6 +9,7 @@ import {
   type WorkSummary,
 } from '../../modules/works';
 import type { Tx } from '../../platform/transactions';
+import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
 import { callModel } from '../work-analysis/model-call';
 import type { WorkDependencies } from '../work-dependencies';
 import type { WorkPackage } from '../work-package';
@@ -48,7 +48,7 @@ export async function runWorkAgentDraft(
       ReturnType<WorkDependencies['connections']['internal']['connection']>
     >;
     signal: AbortSignal;
-    editTarget?: WorkChatEditTarget;
+    editTarget?: AgentDraftTarget;
     unreadable?: readonly string[];
     assertCurrent(): Promise<void>;
     authorize(tx: Tx): Promise<unknown>;

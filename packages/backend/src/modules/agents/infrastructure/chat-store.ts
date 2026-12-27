@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { workChatEditTarget } from '@anyko/contracts/works';
 import type { Database } from '@anyko/database';
 
+import { agentDraftTargetSchema } from '../../../profiles/agent-draft-target';
 import {
   type AgentChatStore,
   chatCitationSchema,
@@ -41,7 +41,7 @@ export function createAgentChatStore(
       return {
         ...chat,
         ...(editTarget !== null && {
-          editTarget: workChatEditTarget.parse(editTarget),
+          editTarget: agentDraftTargetSchema.parse(editTarget),
         }),
         mode: chatModeSchema.parse(chat.mode),
         userId: run.initiatedBy,

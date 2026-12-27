@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
-import type { WorkChatEditTarget } from '@anyko/contracts/works';
-
+import type { AgentDraftTarget } from '../../../profiles/agent-draft-target';
 import { fieldKeySchema, fieldValueSchema } from '../../../profiles/fields';
 
 import type { ChatProgress } from './chat-progress';
@@ -117,7 +116,7 @@ export interface AgentChatStore {
       sessionId: string;
       userText: string;
       mode: ChatMode;
-      editTarget?: WorkChatEditTarget;
+      editTarget?: AgentDraftTarget;
     },
   ): Promise<void>;
   get(ref: ChatRef): Promise<{
@@ -125,7 +124,7 @@ export interface AgentChatStore {
     userText: string;
     userId: string;
     mode: ChatMode;
-    editTarget?: WorkChatEditTarget;
+    editTarget?: AgentDraftTarget;
   } | null>;
   checkpoint(ref: ChatRef, draft: ChatProgress): Promise<boolean>;
   answer(

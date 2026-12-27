@@ -4,6 +4,7 @@ import { applyAgentDraftOperation, type WorkFacts } from '../../modules/facts';
 import type { WorkAttempt } from '../../modules/processing';
 import { WorkError, type WorkSummary } from '../../modules/works';
 import type { Tx } from '../../platform/transactions';
+import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
 import type { WorkDependencies } from '../work-dependencies';
 import { guardWorkRevision, workLockKey } from '../work-guards';
 
@@ -30,7 +31,7 @@ export function createDraftExecution(
     Parameters<typeof applyAgentDraftOperation>[2],
     'target' | 'runId' | 'revision' | 'newId'
   > & {
-    editTarget?: import('@anyko/contracts/works').WorkChatEditTarget;
+    editTarget?: AgentDraftTarget;
     unreadable?: readonly string[];
     attempt: WorkAttempt;
     work: WorkSummary;

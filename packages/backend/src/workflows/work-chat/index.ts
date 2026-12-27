@@ -1,10 +1,9 @@
-import type { WorkChatEditTarget } from '@anyko/contracts/works';
-
 import type { ChatMode } from '../../modules/agents';
 import { usesDraftHistory } from '../../modules/facts';
 import { WorkError } from '../../modules/works';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
+import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
 import { changeWork } from '../change-work';
 import { workCommandPolicy } from '../work-command-guards';
 import type { WorkDependencies } from '../work-dependencies';
@@ -88,7 +87,7 @@ export function createWorkChat(
         userText: string;
         correlationId: string;
         mode?: ChatMode;
-        editTarget?: WorkChatEditTarget;
+        editTarget?: AgentDraftTarget;
         requestKey?: string | undefined;
       },
     ) {

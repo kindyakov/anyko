@@ -1,5 +1,4 @@
-import type { WorkChatEditTarget } from '@anyko/contracts/works';
-
+import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
 import type { AgentPolicy } from '../../profiles/agent-policy';
 import type {
   AnalysisDiscrepancy,
@@ -242,7 +241,7 @@ export interface DocumentAgents {
       appliedFields: AgentFieldChange['field'][];
       draftOperations?: {
         mode: 'fill' | 'edit';
-        target?: WorkChatEditTarget;
+        target?: AgentDraftTarget;
         accept(
           calls: readonly { toolCallId: string; input: string }[],
         ): Promise<void>;

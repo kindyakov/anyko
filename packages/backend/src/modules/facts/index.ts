@@ -34,10 +34,8 @@ export {
 } from './domain/values';
 export { projectRunFacts } from './application/project-run-facts';
 export { factsSchema, type WorkFacts } from './schemas';
-export {
-  applyAgentDraftOperation,
-  type AgentEvidenceRef,
-} from './domain/agent-draft-operation';
+export { applyAgentDraftOperation } from './domain/agent-draft-operation';
+export type { AgentEvidenceRef } from './agent-draft-input';
 export { transferDraft } from './domain/transfer-draft';
 export {
   filterObligationEvidence,

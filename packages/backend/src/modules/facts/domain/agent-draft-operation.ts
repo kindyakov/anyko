@@ -1,22 +1,21 @@
-import { z } from 'zod';
-
-import type { WorkChatEditTarget } from '@anyko/contracts/works';
-
 import { isAppError } from '../../../platform/errors';
+import type { AgentDraftTarget } from '../../../profiles/agent-draft-target';
 import {
   type AnalysisDiscrepancy,
   validateDiscrepancyProposal,
 } from '../../../profiles/analysis-discrepancy';
 import {
-  columnKeySchema,
   type FieldDefinition,
-  fieldKeySchema,
   type FieldValue,
-  fieldValueSchema,
   packageValuesSchema,
   type ValueDefinition,
 } from '../../../profiles/fields';
 import { canonicalScalar, typedEvidence } from '../../../profiles/value-types';
+import {
+  type AgentDraftChange,
+  agentDraftOperationSchema,
+  type AgentEvidenceRef,
+} from '../agent-draft-input';
 import {
   balanceEvidenceKey,
   type ObligationEdit,
@@ -33,41 +32,7 @@ import {
 } from './obligation-draft';
 import { sameFactValue } from './values';
 
-const evidenceRef = z.strictObject({
-  documentId: z.uuid(),
-  fragmentId: z.string().regex(/^[a-z][a-z0-9.]{0,63}$/u),
-  quote: z.string().trim().min(1).max(2000),
-});
-export type AgentEvidenceRef = z.infer<typeof evidenceRef>;
 type Evidence = WorkFacts['candidates'][number]['evidence'][number];
-
-const change = z.object({
-  field: fieldKeySchema,
-  evidence: z.array(evidenceRef).max(12).default([]),
-});
-const writeField = change.strict().extend({ value: fieldValueSchema });
-const writeCell = change.strict().extend({
-  rowId: z
-    .string()
-    .regex(
-      /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|legacy-[1-9][0-9]{0,2}|new:[a-zA-Z0-9_-]{1,32})$/u,
-    ),
-  column: columnKeySchema,
-  value: z.string().max(4000).nullable(),
-});
-const question = change.strict().extend({
-  question: z.string().trim().min(1).max(2000),
-  proposed: z.string().min(1).max(12000).optional(),
-  relatedFields: z.array(fieldKeySchema).max(7).default([]),
-});
-const operationSchema = z.strictObject({
-  materialFindings: z.unknown().optional(),
-  changes: z
-    .array(z.union([writeField, writeCell, question]))
-    .min(1)
-    .max(100),
-});
-type Change = z.infer<typeof operationSchema>['changes'][number];
 
 type VerifyEvidence = (
   reference: AgentEvidenceRef,
@@ -81,7 +46,7 @@ type Rule = {
 interface EditContext {
   fields: readonly FieldDefinition[];
   readableFields: readonly FieldDefinition[];
-  target?: WorkChatEditTarget | undefined;
+  target?: AgentDraftTarget | undefined;
   userText?: string | undefined;
   rules: readonly Rule[];
   actorId: string;
@@ -91,7 +56,7 @@ interface EditContext {
   verifyEvidence: VerifyEvidence;
 }
 
-function targetMatches(target: WorkChatEditTarget, change: Change) {
+function targetMatches(target: AgentDraftTarget, change: AgentDraftChange) {
   const row = 'rowId' in change ? change : undefined;
   return (
     target.field === change.field &&
@@ -110,7 +75,7 @@ function normalizedValue(definition: ValueDefinition, value: string) {
 
 function userSupplied(
   context: EditContext,
-  item: Change,
+  item: AgentDraftChange,
   definition: ValueDefinition,
 ) {
   if (!context.userText || !('value' in item)) return false;
@@ -212,7 +177,7 @@ export async function applyAgentDraftOperation(
   raw: unknown,
   context: EditContext,
 ) {
-  const operation = operationSchema.safeParse(raw);
+  const operation = agentDraftOperationSchema.safeParse(raw);
   if (!operation.success) return { errorCode: 'INVALID_FORMAT' } as const;
   const base = withObligationRows(facts, context.readableFields);
   let next = facts;

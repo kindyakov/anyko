@@ -114,7 +114,7 @@ export function createChatAgent(options: {
           description:
             'Предложи связанную группу changes. Независимые правки отправляй отдельными вызовами. Изменение поля: {field, value, evidence?}. Изменение одной ячейки договора: {field, rowId, column, value, evidence?}; для нового договора используй один общий временный адрес new:имя в группе. Вопрос: {field, question, evidence?, proposed?, relatedFields?}. Основание из источника: {documentId, fragmentId, quote} в массиве evidence, quote — дословная цитата. Числа и даты передавай строками. Повторно читай по оригиналу реквизиты паспорта, штамп регистрации, номер договора, дату и сумму долга на сканах. Не подставляй предположение за юриста. При правке можно передать необязательные materialFindings с {requirementKey, documentId, fragmentId} только для фактически прочитанного фрагмента.',
           inputSchema: z.looseObject({
-            changes: z.array(z.json()).optional(),
+            changes: z.json().optional(),
             materialFindings: z.json().optional(),
           }),
           outputSchema: z.object({
