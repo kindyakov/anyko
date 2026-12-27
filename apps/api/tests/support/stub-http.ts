@@ -77,6 +77,7 @@ export function stubHttpOptions(): {
       dirty: unused,
       touch: unused,
       lockRevision: unused,
+      preserveDefaultDocumentDate: unused,
       event: unused,
       detachDeleted: unused,
       deletion: unused,
@@ -117,6 +118,7 @@ export function stubHttpOptions(): {
     uploadDocument: unused,
     attachDocuments: unused,
     removeDocument: unused,
+    removalImpact: unused,
     updateRecognition: unused,
     analyzeWork: unused,
   };

@@ -2,6 +2,7 @@ import { analyzeWork } from './analyze-work';
 import { attachDocuments } from './attach-documents';
 import { createWork } from './create-work';
 import type { WorkIntakeDeps } from './deps';
+import { removalImpact } from './removal-impact';
 import { removeDocument } from './remove-document';
 import { updateRecognition } from './update-recognition';
 import { uploadDocument } from './upload-document';
@@ -13,6 +14,7 @@ export function createWorkIntake(deps: WorkIntakeDeps) {
     uploadDocument: uploadDocument(deps),
     attachDocuments: attachDocuments(deps),
     removeDocument: removeDocument(deps),
+    removalImpact: removalImpact(deps),
     updateRecognition: updateRecognition(deps),
     analyzeWork: analyzeWork(deps),
   };

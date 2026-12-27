@@ -37,7 +37,10 @@ import { requirePackage } from '../../../packages/backend/src/runtime/template-a
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
+import { registerDetachmentAfterPackageRestore } from './scenarios/detachment-after-package-restore';
+import type { DraftHistoryFixture } from './scenarios/draft-history';
 import { registerDraftHistoryScenarios } from './scenarios/draft-history';
+import { registerSourceDetachmentScenarios } from './scenarios/source-detachment';
 import { pilotDocxFragments } from './support/bfl-pilot-docx';
 import {
   createBflQuestionProvider,
@@ -72,14 +75,16 @@ const workProcessing = createWorkProcessingStore(db);
 const actualPool = createDatabasePool(databaseUrl);
 const owned: string[] = [];
 const files = new Map<string, Uint8Array>();
+let pauseGeneratedRead: (() => Promise<void>) | undefined;
 let pauseGeneratedWrite: (() => Promise<void>) | undefined;
 let pauseOcr: (() => Promise<void>) | undefined;
 const storage: SourceStorage = {
   exists: (key) => Promise.resolve(files.has(key)),
-  get: (key) => {
+  get: async (key) => {
     const bytes = files.get(key);
     if (!bytes) throw new Error('MISSING_OBJECT');
-    return Promise.resolve(bytes);
+    if (key.startsWith('generated/')) await pauseGeneratedRead?.();
+    return bytes;
   },
   put: async (key, bytes) => {
     if (key.startsWith('generated/')) await pauseGeneratedWrite?.();
@@ -6702,7 +6707,11 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
     values: {},
     obligations: { debts: [{ ...first, balanceEvidence: attached }] },
   });
-  await intake.removeDocument(scope, { workId: other.workId, documentId });
+  await intake.removeDocument(scope, {
+    workId: other.workId,
+    documentId,
+    revision: (await views.get(scope, other.workId)).work.revision,
+  });
   const detached = await views.get(scope, other.workId);
   expect(detached.documents).not.toContainEqual(
     expect.objectContaining({ id: documentId }),
@@ -6768,10 +6777,10 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
   expect(JSON.stringify(savedFacts.payload)).not.toContain(documentId);
 });
 
-registerDraftHistoryScenarios({
+const pilotFixture: DraftHistoryFixture = {
   workHttp: apiBackend.workHttp,
   documents: apiBackend.documentHttp.documents,
-  createWork: () => create('bfl-bankruptcy-v16'),
+  createWork: (packageVersion = 'bfl-bankruptcy-v16') => create(packageVersion),
   createLawyer: createChatActor,
   async revokeLawyer(workspaceId, userId) {
     await db.membership.delete({
@@ -6793,6 +6802,23 @@ registerDraftHistoryScenarios({
       });
     } finally {
       ({ parseFixture, extractFixture, reconcileHook } = saved);
+    }
+  },
+};
+registerDraftHistoryScenarios(pilotFixture);
+registerDetachmentAfterPackageRestore(pilotFixture);
+registerSourceDetachmentScenarios({
+  ...pilotFixture,
+  async withGeneratedFilePaused(operation, scenario) {
+    const pause = pauseStep();
+    if (operation === 'read') pauseGeneratedRead = pause.wait;
+    else pauseGeneratedWrite = pause.wait;
+    try {
+      await scenario(pause);
+    } finally {
+      pause.release();
+      if (operation === 'read') pauseGeneratedRead = undefined;
+      else pauseGeneratedWrite = undefined;
     }
   },
 });

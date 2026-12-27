@@ -7,6 +7,7 @@ import { startJobWorker } from '@anyko/worker/queues';
 
 import type { SourceStorage } from '../../../packages/backend/src/modules/documents';
 import { fingerprintInput } from '../../../packages/backend/src/modules/idempotency';
+import { brandDocumentId } from '../../../packages/backend/src/platform/ids';
 import { createBackend } from '../../../packages/backend/src/runtime';
 import { publishRegisteredPackages } from '../../../packages/backend/src/runtime/publish-packages';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
@@ -62,7 +63,18 @@ test('a stale preview must be refreshed before the first release fixes its filin
         logger,
         role: 'worker',
         packageCatalog: 'published',
-        dependencies: { storage },
+        dependencies: {
+          storage,
+          parser: {
+            parseDocument: () =>
+              Promise.resolve({
+                markdown: 'Синтетический источник',
+                processorVersion: 'test',
+                images: [],
+              }),
+            eraseAttempt: () => Promise.resolve(),
+          },
+        },
       });
       let jobs: Awaited<ReturnType<typeof startJobWorker>> | undefined;
       try {
@@ -201,33 +213,75 @@ test('a stale preview must be refreshed before the first release fixes its filin
           defaultDocumentDate: '28.12.2026',
         });
 
+        setSystemTime();
         await worker.ready();
         jobs = await startJobWorker(worker.jobs, {
           prefix: `bfl-preview-${crypto.randomUUID()}`,
         });
-        let generation = (await read()).generations[0];
+        const checkReleasedDate = async () => {
+          let generation = (await read()).generations[0];
+          for (
+            let attempt = 0;
+            attempt < 150 && generation?.status === 'queued';
+            attempt++
+          ) {
+            await Bun.sleep(50);
+            generation = (await read()).generations[0];
+          }
+          expect(generation?.status).toBe('succeeded');
+          if (!generation) throw new Error('Missing generated package');
+          expect(generation.files).toHaveLength(3);
+          for (const file of generation.files) {
+            const response = await app.handle(
+              new Request(
+                `${url}/generations/${generation.id}/files/${file.id}`,
+              ),
+            );
+            expect(response.status).toBe(200);
+            const { markdown } = pilotDocxFragments(
+              new Uint8Array(await response.arrayBuffer()),
+            );
+            expect(markdown).toContain('28.12.2026 г.');
+            expect(markdown).not.toContain('29.12.2026 г.');
+          }
+        };
+        await checkReleasedDate();
+
+        const document = await api.workHttp.intake.uploadDocument(scope, {
+          workId,
+          filename: 'source.pdf',
+          bytes: new TextEncoder().encode('%PDF-1.7\n% synthetic'),
+          correlationId: crypto.randomUUID(),
+          requestKey: crypto.randomUUID(),
+        });
+        await api.workHttp.intake.removeDocument(scope, {
+          workId,
+          documentId: brandDocumentId(document.id),
+          revision: (await read()).work.revision,
+        });
+        let afterDetach = await read();
         for (
           let attempt = 0;
-          attempt < 150 && generation?.status === 'queued';
+          attempt < 150 && afterDetach.cleanupPending;
           attempt++
         ) {
           await Bun.sleep(50);
-          generation = (await read()).generations[0];
+          afterDetach = await read();
         }
-        expect(generation?.status).toBe('succeeded');
-        if (!generation) throw new Error('Missing generated package');
-        expect(generation.files).toHaveLength(3);
-        for (const file of generation.files) {
-          const response = await app.handle(
-            new Request(`${url}/generations/${generation.id}/files/${file.id}`),
-          );
-          expect(response.status).toBe(200);
-          const { markdown } = pilotDocxFragments(
-            new Uint8Array(await response.arrayBuffer()),
-          );
-          expect(markdown).toContain('28.12.2026 г.');
-          expect(markdown).not.toContain('29.12.2026 г.');
-        }
+        expect(afterDetach.cleanupPending).toBe(false);
+        expect(afterDetach.generations).toHaveLength(0);
+        setSystemTime(new Date('2026-12-28T21:00:05Z'));
+        afterDetach = await read();
+        expect(afterDetach.fillingContext).toEqual({
+          referenceDate: '2026-12-29',
+          defaultDocumentDate: '28.12.2026',
+        });
+        expect(afterDetach.facts.values.documentDate).toBeNull();
+        const latest = await release(afterDetach.work.revision, '2026-12-29');
+        expect(latest.status).toBe(202);
+        await latest.body?.cancel();
+        setSystemTime();
+        await checkReleasedDate();
       } finally {
         setSystemTime();
         await jobs?.stop();

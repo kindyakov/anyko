@@ -182,11 +182,11 @@ export function useWorkCommands(
       setError('');
       confirmation.mutate({ revision }, { onError: fail });
     },
-    remove: async (documentId: string) => {
+    remove: async (documentId: string, revision: number) => {
       if (disabled.remove) return;
       setError('');
       try {
-        await deletion.mutateAsync(documentId);
+        await deletion.mutateAsync({ documentId, revision });
       } catch (failure) {
         fail(failure);
       }

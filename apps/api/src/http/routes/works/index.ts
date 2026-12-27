@@ -35,6 +35,7 @@ import {
   getWorkAgentHistory,
   getWorkChecklist,
   getWorkDeletion,
+  getWorkDocumentDeletionImpact,
   getWorkDocumentImage,
   getWorkDocumentResult,
   getWorkDocumentSource,
@@ -295,10 +296,17 @@ export function worksRoutes(
     },
     { idempotency: 'transactional' },
   );
-  route(app, removeWorkDocument, async ({ scope, params }) => {
+  route(app, getWorkDocumentDeletionImpact, ({ scope, params }) =>
+    intake.removalImpact(scope, {
+      workId: brandWorkId(params.workId),
+      documentId: brandDocumentId(params.documentId),
+    }),
+  );
+  route(app, removeWorkDocument, async ({ scope, params, query }) => {
     await intake.removeDocument(scope, {
       workId: brandWorkId(params.workId),
       documentId: brandDocumentId(params.documentId),
+      revision: query.revision,
     });
     return { status: 'deleting' as const };
   });

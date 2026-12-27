@@ -15,7 +15,7 @@ import { memberScope } from '../../../../packages/backend/tests/support/scope';
 
 type WorkHttp = Pick<
   ApiBackend['workHttp'],
-  'review' | 'views' | 'generation' | 'deletion' | 'origin' | 'intake'
+  'review' | 'views' | 'generation' | 'deletion' | 'origin' | 'intake' | 'works'
 >;
 type WorkRef = { workId: WorkId; workspaceId: string };
 type WorkView = Awaited<ReturnType<WorkHttp['views']['get']>>;
@@ -26,17 +26,17 @@ type DraftModelFixtures = Partial<
   }
 >;
 
-interface DraftHistoryFixture {
+export interface DraftHistoryFixture {
   workHttp: WorkHttp;
   documents: ApiBackend['documentHttp']['documents'];
-  createWork(): Promise<WorkRef>;
+  createWork(packageVersion?: string): Promise<WorkRef>;
   createLawyer(workspaceId: string): Promise<string>;
   revokeLawyer(workspaceId: string, userId: string): Promise<void>;
   app(
     workspaceId: string,
     userId: string,
   ): { handle(request: Request): Promise<Response> };
-  upload(input: WorkRef): Promise<{ id: string }>;
+  upload(input: WorkRef, marker?: string): Promise<{ id: string }>;
   analyze(input: WorkRef): Promise<unknown>;
   rejects(operation: Promise<unknown>, code: string): Promise<void>;
   until(

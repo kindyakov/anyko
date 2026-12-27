@@ -169,9 +169,8 @@ function WorkBody({
       void previewRelease();
     else startRelease();
   };
-  async function deleteDocument(document: Document) {
-    facts.discard();
-    await commands.remove(document.id);
+  async function deleteDocument(document: Document, revision: number) {
+    await commands.remove(document.id, revision);
   }
   const openDocument = (
     document: Document,
@@ -268,8 +267,8 @@ function WorkBody({
                 role="status"
                 title="Обновляем источники работы"
               >
-                Очищаем сведения и готовые документы этой работы. Исходный файл
-                сохраняется в каталоге.
+                Проверяем основания сведений и закрываем прежние выпуски.
+                Исходный файл сохраняется в каталоге.
               </Notice>
             )}
           </div>

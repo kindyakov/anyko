@@ -21,3 +21,24 @@ export async function requireWorkDocument(
     uploaded: source.uploaded,
   };
 }
+
+// Работа может потерять доступ, пока storage отдаёт содержимое ранее разрешённого файла.
+export async function readWorkDocument<T>(
+  works: WorksQueries,
+  scope: WorkspaceScope,
+  workId: WorkId,
+  documentId: DocumentId,
+  revision: number | undefined,
+  read: (source: Awaited<ReturnType<typeof requireWorkDocument>>) => Promise<T>,
+) {
+  const ref = await requireWorkDocument(
+    works,
+    scope,
+    workId,
+    documentId,
+    revision,
+  );
+  const result = await read(ref);
+  await requireWorkDocument(works, scope, workId, documentId, revision);
+  return result;
+}

@@ -60,9 +60,16 @@ export function useUploadWorkDocument(workspaceId: string, workId: string) {
 export function useDeleteWorkDocument(workspaceId: string, workId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (documentId: string) =>
+    mutationFn: ({
+      documentId,
+      revision,
+    }: {
+      documentId: string;
+      revision: number;
+    }) =>
       callApi(removeWorkDocument, {
         params: { workspaceId, workId, documentId },
+        query: { revision },
       }),
     onSuccess: () =>
       Promise.all([

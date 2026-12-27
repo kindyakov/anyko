@@ -143,7 +143,8 @@ async function makeComparison(
     readFillingDates(deps.generation.internal, deps.clock, {
       workspaceId: scope.workspaceId,
       workId,
-      defaultDocumentDate: Boolean(pack.description.defaultDocumentDate),
+      useDefaultDocumentDate: Boolean(pack.description.defaultDocumentDate),
+      fixedDate: work.defaultDocumentDate,
     });
   const [beforeDates, afterDates] = await Promise.all([dates(from), dates(to)]);
   const sourceIds = new Set(

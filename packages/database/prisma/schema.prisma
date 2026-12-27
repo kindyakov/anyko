@@ -115,6 +115,7 @@ model Work {
  revision Int @default(0)
  inputRevision Int @default(0)
  confirmedRevision Int?
+ defaultDocumentDate String?
  createdBy String
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt

@@ -13,6 +13,7 @@ import { editValues } from './application/edit-values';
 import { readAnalysisFacts } from './application/read-analysis-facts';
 import { readFacts } from './application/read-facts';
 import { resolveQuestion } from './application/resolve-question';
+import { detachDraftSource } from './domain/detach-source';
 import { filterObligationEvidence } from './domain/obligation-draft';
 import { restoreDraft } from './domain/restore-draft';
 import { packageFacts, refreshFactEvidence } from './domain/values';
@@ -87,6 +88,26 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
     },
     internal: {
       erase: (workspaceId, workId) => store.erase(workspaceId, workId),
+      async detachDraftSource(
+        { workspaceId, workId, packageVersion },
+        documentId,
+        packageEvidence,
+      ) {
+        const detach = (facts: WorkFacts, version: string) => {
+          const { fields, policy } = packageEvidence(version);
+          return detachDraftSource(facts, documentId, fields, policy ?? {});
+        };
+        await store.revisions?.rewriteSource(
+          { workspaceId, workId },
+          documentId,
+          detach,
+        );
+        await store.save(
+          workspaceId,
+          workId,
+          detach(await store.get(workspaceId, workId), packageVersion),
+        );
+      },
       async purgeSourceHistory(workspaceId, workId, documentId) {
         await store.revisions?.purgeSource({ workspaceId, workId }, documentId);
       },
