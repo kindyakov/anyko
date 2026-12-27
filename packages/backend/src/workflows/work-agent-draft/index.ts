@@ -22,6 +22,7 @@ import {
 } from './checkpoint';
 import { trackDraftEvidence } from './evidence';
 import { createDraftExecution } from './operations';
+import { createDraftSourceCoverage } from './source-coverage';
 
 type ModelInput = Parameters<DocumentAgents['chat']>[0];
 type DraftInput = Pick<
@@ -141,6 +142,10 @@ export async function runWorkAgentDraft(
     )
       throw new WorkError('REVISION_CONFLICT');
   };
+  const sourceCoverage =
+    input.sourceReader && run.kind === 'analysis'
+      ? await createDraftSourceCoverage(deps, { ...input, assertCurrent })
+      : undefined;
   const execution = createDraftExecution(
     deps,
     {
@@ -209,6 +214,7 @@ export async function runWorkAgentDraft(
           mode: 'edit',
           draftOperations: {
             mode: run.kind === 'chat' ? 'edit' : 'fill',
+            ...(sourceCoverage && { sourceCoverage }),
             ...(input.editTarget && { target: input.editTarget }),
             ...(pack.materialChecklist && {
               materialTypes: pack.materialChecklist.types,

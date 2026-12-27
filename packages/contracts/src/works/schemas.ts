@@ -228,6 +228,35 @@ export const editChecklistLinkSchema = z.strictObject({
   decision: z.enum(['confirmed', 'rejected']),
   ocrRevision: z.number().int().positive().max(2147483647).nullable(),
 });
+export const workSourceCoverageSchema = z.array(
+  z.object({
+    documentId: z.uuid(),
+    revision: z.number().int().positive(),
+    incompleteCatalog: z.boolean(),
+    pages: z.array(
+      z.object({
+        label: z.string(),
+        hasUnreadableParts: z.literal(true).optional(),
+        status: z.enum([
+          'prepared',
+          'partially_delivered',
+          'delivered',
+          'processed',
+          'unreadable',
+        ]),
+      }),
+    ),
+    remainingTables: z.array(
+      z.object({
+        fragmentId: z.string(),
+        position: z.string(),
+        remainingCharacters: z.number().int().nonnegative(),
+        incomplete: z.boolean(),
+      }),
+    ),
+  }),
+);
+
 export const workResponseSchema = z.object({
   work: workSummarySchema,
   session: agentSessionSchema.nullable().optional(),
@@ -243,6 +272,7 @@ export const workResponseSchema = z.object({
     })
     .optional(),
   documents: z.array(documentSchema),
+  sourceCoverage: workSourceCoverageSchema.optional(),
   facts: factsSchema,
   runs: z.array(workRunSchema),
   generations: z.array(generationSchema),

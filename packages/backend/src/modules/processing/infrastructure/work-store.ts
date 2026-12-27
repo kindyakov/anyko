@@ -352,11 +352,35 @@ export function createWorkProcessingStore(
       });
       return row?.output ? stepOutputSchema.parse(row.output).visuals : [];
     },
+    async sourceCoverage(workspaceId, workId, runId) {
+      const rows = await db.runStep.findMany({
+        where: {
+          workspaceId,
+          stage: 'source-coverage',
+          run: {
+            workId,
+            ...(runId ? { id: runId } : { kind: 'work.analysis' }),
+          },
+        },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        distinct: ['documentId'],
+        select: { output: true },
+      });
+      return rows.flatMap(({ output }) => {
+        const coverage = stepOutputSchema.parse(output).sourceCoverage;
+        return coverage == null ? [] : [coverage];
+      });
+    },
     async list(workspaceId, workId) {
       return (
         await db.run.findMany({
           where: { workspaceId, workId, kind: { in: pipelineKinds } },
-          include: { steps: { orderBy: { updatedAt: 'asc' } } },
+          include: {
+            steps: {
+              where: { stage: { not: 'source-coverage' } },
+              orderBy: { updatedAt: 'asc' },
+            },
+          },
           orderBy: { createdAt: 'desc' },
           take: 20,
         })

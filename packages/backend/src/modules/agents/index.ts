@@ -46,6 +46,8 @@ import type {
   ObservedMaterialFinding,
 } from './application/material-findings';
 import type { AgentSessionStore } from './application/session';
+import type { DraftSourceCoverage } from './application/source-coverage';
+export type { DraftSourceCoverage } from './application/source-coverage';
 export {
   parseMaterialFindings,
   type MaterialLocation,
@@ -231,7 +233,7 @@ export interface DocumentAgents {
       modelId: string;
       enableReasoning?: boolean;
       previousContext: AgentSessionContext | null;
-      documents: { id: string; filename: string }[];
+      documents: { id: string; filename: string; revision?: number }[];
       listSourceImages(documentId: string): Promise<string[]>;
       messages: AgentChatMessage[];
       userText: string;
@@ -243,6 +245,7 @@ export interface DocumentAgents {
       appliedFields: AgentFieldChange['field'][];
       draftOperations?: {
         mode: 'fill' | 'edit';
+        sourceCoverage?: DraftSourceCoverage;
         target?: AgentDraftTarget;
         accept(
           calls: readonly { toolCallId: string; input: string }[],

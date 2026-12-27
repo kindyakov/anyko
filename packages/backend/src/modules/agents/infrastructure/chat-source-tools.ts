@@ -6,7 +6,13 @@ import type {
   ChatSourceFragment,
   ChatSourceReader,
 } from '../application/chat';
+import type {
+  DraftSourceCoverage,
+  SourceDelivery,
+} from '../application/source-coverage';
 
+import { createDraftCoverageTools } from './draft-coverage-tools';
+import { sourceText } from './draft-source-context';
 import type { createMaterialReadProof } from './material-read-proof';
 import type { createWorkReadTools } from './work-read-tools';
 
@@ -41,8 +47,17 @@ export function createChatSourceTools(input: {
   signal: AbortSignal;
   withHistory: ReturnType<typeof createWorkReadTools>['withHistory'];
   material?: ReturnType<typeof createMaterialReadProof> | undefined;
+  coverage?: {
+    record(
+      toolCallId: string | undefined,
+      deliveries: SourceDelivery[],
+    ): string | undefined;
+    process: DraftSourceCoverage['process'];
+    progress: DraftSourceCoverage['progress'];
+    remaining: DraftSourceCoverage['remaining'];
+  };
 }) {
-  const { reader, withHistory, material } = input;
+  const { reader, withHistory, material, coverage } = input;
   const citations = new Map<string, ChatCitation>();
   const originals = new Map<string, ReturnType<ChatSourceReader['original']>>();
   const cite = (
@@ -87,6 +102,28 @@ export function createChatSourceTools(input: {
       nextOffset: end < text.length ? end : null,
     };
   };
+  function trackSlice(
+    toolCallId: string | undefined,
+    ref: { documentId: string; fragmentId: string; offset: number },
+    delivery: { revision: number; text: string },
+  ) {
+    const { documentId, fragmentId, offset } = ref;
+    const sourceDelivery = coverage?.record(
+      toolCallId,
+      delivery.text
+        ? [
+            {
+              documentId,
+              fragmentId,
+              revision: delivery.revision,
+              from: offset,
+              to: offset + delivery.text.length,
+            },
+          ]
+        : [],
+    );
+    return sourceDelivery ? { sourceDelivery } : {};
+  }
   const fragmentFor = async ({
     documentId,
     fragmentId,
@@ -171,6 +208,11 @@ export function createChatSourceTools(input: {
         const content = page(fragment.text, args.offset);
         return {
           ...content,
+          ...trackSlice(agent?.toolCallId, args, {
+            revision,
+            text: content.text,
+          }),
+          totalLength: fragment.text.length,
           origin: fragment.origin,
           position: fragment.position,
           link: markRead(
@@ -195,9 +237,15 @@ export function createChatSourceTools(input: {
         const { fragment, revision } = found;
         if (!fragment.rows?.length)
           return { status: 'table_unavailable', kind: fragment.kind };
-        const content = page(JSON.stringify(fragment.rows), args.offset);
+        const text = sourceText(fragment);
+        const content = page(text, args.offset);
         return {
           ...content,
+          ...trackSlice(agent?.toolCallId, args, {
+            revision,
+            text: content.text,
+          }),
+          totalLength: text.length,
           origin: fragment.origin,
           position: fragment.position,
           partial: fragment.partial ?? false,
@@ -289,9 +337,17 @@ export function createChatSourceTools(input: {
           ),
         ),
     });
+  const coverageTools =
+    coverage &&
+    createDraftCoverageTools({
+      ...input,
+      cite,
+      coverage,
+    });
   return {
     tools: {
       searchSources,
+      ...coverageTools,
       readFragment,
       readTable,
       readOriginal,

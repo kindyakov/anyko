@@ -7,6 +7,7 @@ import { createLogger } from '@anyko/logger';
 import { startJobWorker } from '@anyko/worker/queues';
 
 import { createDocumentAgents } from '../../../../packages/backend/src/modules/agents/infrastructure/mastra';
+import type { SourceFragment } from '../../../../packages/backend/src/modules/documents';
 import type { WorkId } from '../../../../packages/backend/src/platform/ids';
 import type { WorkspaceScope } from '../../../../packages/backend/src/platform/scope/workspace-scope';
 import { createBackend } from '../../../../packages/backend/src/runtime';
@@ -19,8 +20,17 @@ import { integrationConfig } from './composition';
 import { withWorkerTestDatabase } from './isolated-database';
 import { fixtureWorkApp } from './work-app';
 
+type FixtureToolCall = { name: string; args: Record<string, unknown> };
+
 const requestBody = z.object({
-  messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
+  messages: z.array(
+    z.object({
+      role: z.string(),
+      content: z.unknown(),
+      tool_call_id: z.string().optional(),
+      tool_calls: z.array(z.object({ id: z.string() })).nullish(),
+    }),
+  ),
   tools: z
     .array(z.object({ function: z.object({ name: z.string() }) }))
     .optional(),
@@ -54,8 +64,13 @@ export interface BflDraftFixture {
 }
 
 export function withBflDraftAgent(
-  fragments: readonly ReturnType<typeof bflDraftFragment>[],
+  fragments: readonly SourceFragment[],
   run: (fixture: BflDraftFixture) => Promise<void>,
+  script?: {
+    context: number;
+    prompt?: number;
+    calls(body: z.infer<typeof requestBody>): FixtureToolCall[];
+  },
 ) {
   return () =>
     withWorkerTestDatabase(
@@ -79,7 +94,10 @@ export function withBflDraftAgent(
               const request = new Request(url, init);
               expect(new URL(request.url).hostname).toBe('fixture.invalid');
               if (!request.url.endsWith('/chat/completions'))
-                return Response.json({ context_length: 262144 });
+                return Response.json({
+                  context_length: script?.context ?? 262144,
+                  max_prompt_tokens: script?.prompt,
+                });
               const body = requestBody.parse(await request.json());
               const received = body.messages.some(
                 ({ role }) => role === 'tool',
@@ -94,13 +112,16 @@ export function withBflDraftAgent(
                   .filter(({ role }) => role === 'tool')
                   .map(({ content }) => JSON.stringify(content));
               }
-              const calls = received
-                ? []
-                : proposed.map((operation) => ({
-                    id: crypto.randomUUID(),
-                    type: 'function',
-                    function: { name, arguments: JSON.stringify(operation) },
-                  }));
+              const planned = script
+                ? script.calls(body)
+                : received
+                  ? []
+                  : proposed.map((args) => ({ name, args }));
+              const calls = planned.map(({ name, args }) => ({
+                id: crypto.randomUUID(),
+                type: 'function',
+                function: { name, arguments: JSON.stringify(args) },
+              }));
               return completionStream({
                 id: crypto.randomUUID(),
                 created: 1,
@@ -237,6 +258,7 @@ export function withBflDraftAgent(
               });
               const result = timeline.items.find((item) => item.runId === id);
               if (result && !['queued', 'running'].includes(result.status)) {
+                if (script) return result;
                 expect(observedOutcomes).toHaveLength(outcomeCodes.length);
                 for (const code of new Set(outcomeCodes)) {
                   expect(

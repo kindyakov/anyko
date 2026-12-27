@@ -24,6 +24,7 @@ import { useWorkspaceId } from '@/lib/api/workspace';
 import { ConfirmSourceRemoval } from './confirm-source-removal';
 import { DocumentPicker } from './document-picker';
 import { OcrRevisionAction } from './ocr-revision-action';
+import { SourceCoverage } from './source-coverage';
 import { UploadBatch, type UploadBatchActions } from './upload-batch';
 
 type Document = WorkView['documents'][number];
@@ -154,6 +155,12 @@ export function WorkSources({
           >
             {documents.map((doc, index) => {
               const [label, tone] = labels[doc.status];
+              const coverage = view.sourceCoverage?.find(
+                ({ documentId, revision }) =>
+                  documentId === doc.id &&
+                  (doc.processingRevision === undefined ||
+                    doc.processingRevision === revision),
+              );
               const failure =
                 doc.status === 'failed'
                   ? recognitionFailureText(doc.errorCode)
@@ -170,7 +177,11 @@ export function WorkSources({
                       {doc.filename}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <StatusPill tone={tone}>{label}</StatusPill>
+                      <StatusPill tone={tone}>
+                        {doc.status === 'succeeded' && view.sourceCoverage
+                          ? 'Подготовлен'
+                          : label}
+                      </StatusPill>
                       <span className="text-muted text-xs">
                         <RelativeTime value={doc.createdAt} />
                       </span>
@@ -213,6 +224,7 @@ export function WorkSources({
                       </Button>
                     </Tooltip>
                   </div>
+                  {coverage && <SourceCoverage coverage={coverage} />}
                   {failure && (
                     <p className="min-w-0 basis-full rounded-lg border border-red-400/15 bg-red-500/[0.06] px-3 py-2 text-xs leading-relaxed wrap-anywhere text-red-200">
                       {failure}

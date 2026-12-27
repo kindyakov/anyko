@@ -123,6 +123,7 @@ export const stepOutputSchema = z
     candidates: z.array(candidateSchema).max(500),
     analysisCheckpoint: analysisCheckpointSchema.optional(),
     draftOperationsCheckpoint: z.json().optional(),
+    sourceCoverage: z.json().optional(),
   })
   .strict();
 export type StepOutput = z.infer<typeof stepOutputSchema>;
@@ -179,7 +180,13 @@ export interface ClaimedWorkRun {
 }
 
 export interface WorkStepInput {
-  stage: 'parsing' | 'vision' | 'extraction' | 'reconciliation' | 'generation';
+  stage:
+    | 'parsing'
+    | 'vision'
+    | 'extraction'
+    | 'reconciliation'
+    | 'generation'
+    | 'source-coverage';
   documentId?: string;
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'skipped';
   errorCode?: string;
@@ -242,6 +249,11 @@ export interface WorkProcessingStore {
     documentId: string,
     sourceDigest: string,
   ): Promise<StepOutput['visuals']>;
+  sourceCoverage(
+    workspaceId: string,
+    workId: string,
+    runId?: string,
+  ): Promise<NonNullable<StepOutput['sourceCoverage']>[]>;
   list(workspaceId: string, workId: string): Promise<WorkRuns>;
   cancel: (workspaceId: string, workId: string) => Promise<void>;
   erase: (workspaceId: string, workId: string) => Promise<void>;

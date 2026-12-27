@@ -64,6 +64,7 @@ type WorkMaintenance = Pick<
   | 'waitingAnalyses'
   | 'releaseAnalysis'
   | 'sourceVisuals'
+  | 'sourceCoverage'
 >;
 export interface ProcessingPorts {
   readonly commands: ProcessingCommands;

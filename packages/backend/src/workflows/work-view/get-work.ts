@@ -16,6 +16,7 @@ import type { WorksModule } from '../../modules/works';
 import type { Clock } from '../../platform/clock';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
+import { projectSourceCoverage } from '../work-agent-draft/source-coverage';
 import { readFillingDates } from '../work-generation/filling-dates';
 import { requireWork, workLockKey } from '../work-guards';
 import {
@@ -111,6 +112,18 @@ export const getWork =
         ...(packageUpgrades.length > 0 && { packageUpgrades }),
         fillingContext,
         documents,
+        ...(usesDraftHistory(pack.version) &&
+          !cleanupPending && {
+            sourceCoverage: projectSourceCoverage(
+              await deps.processing.internal.sourceCoverage(
+                scope.workspaceId,
+                workId,
+              ),
+              rows
+                .filter(({ deleted }) => !deleted)
+                .map(({ id, ocrRevision }) => ({ id, ocrRevision })),
+            ),
+          }),
         facts: {
           ...factValues,
           ...(usesDraftHistory(pack.version) && {

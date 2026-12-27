@@ -1,12 +1,15 @@
 import type { AgentsModule } from '../../modules/agents';
 import type { ResourceLocks } from '../../modules/documents';
+import type { ProcessingModule } from '../../modules/processing';
 import { WorkError, type WorksModule } from '../../modules/works';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
+import { projectSourceCoverage } from '../work-agent-draft/source-coverage';
 import { requireCleanSources, requireWork, workLockKey } from '../work-guards';
 
 export function agentHistoryQueries(deps: {
   agents: AgentsModule;
+  processing: ProcessingModule;
   works: WorksModule;
   locks: ResourceLocks;
 }) {
@@ -50,7 +53,23 @@ export function agentHistoryQueries(deps: {
           pageSize,
         );
         if (!result) throw new WorkError('NOT_FOUND');
-        return result;
+        const { workspaceId } = scope;
+        const coverage = await deps.processing.internal.sourceCoverage(
+          workspaceId,
+          workId,
+          runId,
+        );
+        if (!coverage.length) return result;
+        const sources = await deps.works.queries.sources(scope, workId);
+        return {
+          ...result,
+          sourceCoverage: projectSourceCoverage(
+            coverage,
+            sources.documents
+              .filter(({ deleted }) => !deleted)
+              .map(({ id }) => ({ id })),
+          ),
+        };
       });
     },
   };
