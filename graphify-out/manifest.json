@@ -1674,9 +1674,9 @@
     "semantic_hash": ""
   },
   "apps/api/tests/support/stub-http.ts": {
-    "mtime": 1798331198.9191623,
-    "seen": 1798335509.1804247,
-    "ast_hash": "927950facf20929733cc4ad27f5f7362",
+    "mtime": 1798335745.1642797,
+    "seen": 1798335965.3524652,
+    "ast_hash": "9e59ae576c6dcb5ebd2c9f087f7e08c1",
     "semantic_hash": ""
   },
   "apps/web/src/features/works/api/keys.ts": {
@@ -1860,9 +1860,9 @@
     "semantic_hash": ""
   },
   "packages/contracts/src/works/schemas.ts": {
-    "mtime": 1798332255.3558972,
-    "seen": 1798335509.1815226,
-    "ast_hash": "e53a39dbc5241ad3dcf319db9553864e",
+    "mtime": 1798335897.720443,
+    "seen": 1798335965.3534272,
+    "ast_hash": "1c0e6fc42c226a393c3f0613b9892dfa",
     "semantic_hash": ""
   },
   "apps/web/src/app/(public)/sign-in/_components/sign-in-screen.tsx": {
@@ -5754,9 +5754,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/modules/agents/infrastructure/analysis-step.ts": {
-    "mtime": 1798335478.921369,
-    "seen": 1798335509.1809833,
-    "ast_hash": "ddb2ef968d8401f27fa984c036efa19b",
+    "mtime": 1798335897.718885,
+    "seen": 1798335965.3529403,
+    "ast_hash": "ae5b52fe47fb82a6fb8b28fd3b3fe011",
     "semantic_hash": ""
   },
   "packages/backend/src/profiles/analysis-plan.ts": {
@@ -5778,9 +5778,9 @@
     "semantic_hash": ""
   },
   "tests/integration/worker/stepwise-analysis.test.ts": {
-    "mtime": 1798335478.9331355,
-    "seen": 1798335509.1818469,
-    "ast_hash": "a803ebd4de2abb0a1d93f23352eec130",
+    "mtime": 1798335897.720443,
+    "seen": 1798335965.3537223,
+    "ast_hash": "d8469fa43ddc9058df2ff0cb6596ef06",
     "semantic_hash": ""
   },
   "packages/backend/tests/analysis-plan.test.ts": {
@@ -6150,9 +6150,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/profiles/analysis-discrepancy.ts": {
-    "mtime": 1798335478.927135,
-    "seen": 1798335509.1812572,
-    "ast_hash": "121ce99315b2c5f0d4fb64df732cda57",
+    "mtime": 1798335897.7194364,
+    "seen": 1798335965.3531976,
+    "ast_hash": "2af5fd9aeb833e13c40e774713e3a3fe",
     "semantic_hash": ""
   },
   "packages/backend/src/profiles/candidate.ts": {
@@ -7086,9 +7086,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/fact-review/model/draft-revision-errors.ts": {
-    "mtime": 1798335478.9161127,
-    "seen": 1798335509.1805875,
-    "ast_hash": "dc3a02f93e98397b5fe67a909683801e",
+    "mtime": 1798335897.7178392,
+    "seen": 1798335965.3526227,
+    "ast_hash": "766a50acdd4b7a01ee1fed6b76e0a5fc",
     "semantic_hash": ""
   },
   "apps/web/src/features/fact-review/ui/release-preview.tsx": {
@@ -7104,15 +7104,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/fact-review/ui/revisions/questions.test.tsx": {
-    "mtime": 1798335478.9176924,
-    "seen": 1798335509.1806514,
-    "ast_hash": "943a430988c85a46f845d895b399d09a",
+    "mtime": 1798335897.7183611,
+    "seen": 1798335965.3526828,
+    "ast_hash": "3533ae5ad8a11adedd6f50d3bee9456b",
     "semantic_hash": ""
   },
   "apps/web/src/features/fact-review/ui/revisions/questions.tsx": {
-    "mtime": 1798335478.9182096,
-    "seen": 1798335509.180653,
-    "ast_hash": "01ccb70e7226afb82e64074959169a13",
+    "mtime": 1798335897.718885,
+    "seen": 1798335965.352684,
+    "ast_hash": "b4ec83d075f60e2b5b6fc1ba31535919",
     "semantic_hash": ""
   },
   "apps/web/src/features/work-generation/ui/confirm-facts-card.tsx": {
@@ -7176,9 +7176,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/modules/facts/domain/draft-questions.ts": {
-    "mtime": 1798335478.9245515,
-    "seen": 1798335509.1811037,
-    "ast_hash": "3fb2e7549f0ab8cad4d12893abcb43b8",
+    "mtime": 1798335897.7194364,
+    "seen": 1798335965.353058,
+    "ast_hash": "1a2d0c7bfbf9490ab5c4a00b8f2195b8",
     "semantic_hash": ""
   },
   "packages/backend/src/modules/facts/domain/draft-sources.ts": {
@@ -7200,9 +7200,9 @@
     "semantic_hash": ""
   },
   "packages/backend/src/modules/facts/questions.ts": {
-    "mtime": 1798331198.9368513,
-    "seen": 1798335509.18112,
-    "ast_hash": "460c83b978e2af9fc5e5ee7c0e9fd0b0",
+    "mtime": 1798335897.7194364,
+    "seen": 1798335965.3530738,
+    "ast_hash": "e9b27e71a79779211ab3ca08f8532204",
     "semantic_hash": ""
   },
   "packages/backend/src/modules/facts/revisions.ts": {
