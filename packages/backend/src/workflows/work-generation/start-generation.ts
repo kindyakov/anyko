@@ -3,6 +3,7 @@ import {
   submittedAttachmentRows,
 } from '@anyko/document-values/attachments';
 
+import type { AuditModule } from '../../modules/audit';
 import { WorkError } from '../../modules/works';
 import type { Clock } from '../../platform/clock';
 import type { GenerationId, WorkId } from '../../platform/ids';
@@ -26,9 +27,9 @@ export const startGeneration =
       | 'processing'
       | 'connections'
       | 'generation'
-      | 'audit'
       | 'locks'
     > & {
+      audit: AuditModule;
       clock: Clock;
       replayLegacyGeneration(
         workspaceId: string,
