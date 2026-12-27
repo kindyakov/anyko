@@ -6,6 +6,8 @@ import {
   fieldValueSchema,
 } from '../../profiles/fields';
 
+import { obligationId } from './obligation-schema';
+
 const evidenceRef = z.strictObject({
   documentId: z.uuid(),
   fragmentId: z.string().regex(/^[a-z][a-z0-9.]{0,63}$/u),
@@ -31,11 +33,16 @@ const writeCell = change.strict().extend({
   column: columnKeySchema,
   value: z.string().max(4000).nullable(),
 });
-const question = change.strict().extend({
-  question: z.string().trim().min(1).max(2000),
-  proposed: z.string().min(1).max(12000).optional(),
-  relatedFields: z.array(fieldKeySchema).max(7).default([]),
-});
+const question = change
+  .strict()
+  .extend({
+    question: z.string().trim().min(1).max(2000),
+    rowId: obligationId.optional(),
+    column: columnKeySchema.optional(),
+    proposed: z.string().min(1).max(12000).optional(),
+    relatedFields: z.array(fieldKeySchema).max(7).default([]),
+  })
+  .refine(({ rowId, column }) => !column || Boolean(rowId));
 export const agentDraftOperationSchema = z.strictObject({
   materialFindings: z.unknown().optional(),
   changes: z

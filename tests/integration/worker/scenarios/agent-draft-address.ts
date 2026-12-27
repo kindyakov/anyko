@@ -161,6 +161,54 @@ export async function verifyAddressedDraftDetachment(
     const unchanged = await read();
     expect(unchanged.work.revision).toBe(after.work.revision);
     expect(unchanged.facts.values.debts).toEqual(after.facts.values.debts);
+
+    const question = {
+      field: 'debts',
+      rowId: rowB,
+      column: 'amount',
+      question: 'Уточнить остаток по договору B.',
+    };
+    input.configure(
+      [
+        { changes: [question] },
+        {
+          changes: [
+            { ...question, rowId: rowA, question: 'Посторонний договор.' },
+          ],
+        },
+        {
+          changes: [
+            { ...question, column: 'name', question: 'Посторонняя колонка.' },
+          ],
+        },
+        {
+          changes: [
+            {
+              ...question,
+              relatedFields: ['firstName'],
+              question: 'Постороннее поле.',
+            },
+          ],
+        },
+      ],
+      [
+        'applied',
+        'ADDRESS_NOT_ALLOWED',
+        'ADDRESS_NOT_ALLOWED',
+        'ADDRESS_NOT_ALLOWED',
+      ],
+    );
+    expect((await send(false, unchanged.work.revision)).status).toBe('partial');
+    const withQuestion = await read();
+    expect(withQuestion.facts.questions).toMatchObject([
+      {
+        field: 'debts',
+        rowId: rowB,
+        column: 'amount',
+        explanation: question.question,
+      },
+    ]);
+    expect(withQuestion.facts.values.debts).toEqual(after.facts.values.debts);
   }
   const questioned =
     input.followUp === 'question' ? await askForUnsupportedBalance() : after;

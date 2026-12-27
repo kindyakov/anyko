@@ -1,9 +1,6 @@
 import { isAppError } from '../../../platform/errors';
 import type { AgentDraftTarget } from '../../../profiles/agent-draft-target';
-import {
-  type AnalysisDiscrepancy,
-  validateDiscrepancyProposal,
-} from '../../../profiles/analysis-discrepancy';
+import { validateDiscrepancyProposal } from '../../../profiles/analysis-discrepancy';
 import {
   type FieldDefinition,
   type FieldValue,
@@ -17,6 +14,7 @@ import {
   type AgentEvidenceRef,
 } from '../agent-draft-input';
 import type { ObligationField } from '../obligation-schema';
+import type { DraftQuestion } from '../questions';
 import type { WorkFacts } from '../schemas';
 
 import { draftAgentObligations } from './agent-draft-obligations';
@@ -50,6 +48,12 @@ interface EditContext {
   revision: number;
   newId(): string;
   verifyEvidence: VerifyEvidence;
+}
+
+function isCellChange(
+  change: AgentDraftChange,
+): change is Extract<AgentDraftChange, { rowId: string }> {
+  return 'rowId' in change && 'value' in change;
 }
 
 function targetMatches(target: AgentDraftTarget, change: AgentDraftChange) {
@@ -93,13 +97,18 @@ function addQuestion(
   explanation: string,
   evidence: Evidence[],
   context: EditContext,
-  proposal: Pick<AnalysisDiscrepancy, 'proposed' | 'proposalRejection'> = {},
+  details: Pick<
+    DraftQuestion,
+    'rowId' | 'column' | 'proposed' | 'proposalRejection'
+  > = {},
 ) {
   if (
     facts.questions?.some(
       (question) =>
         !question.resolved &&
         question.field === field &&
+        question.rowId === details.rowId &&
+        question.column === details.column &&
         question.explanation === explanation,
     )
   )
@@ -126,7 +135,7 @@ function addQuestion(
           ...previousEvidence,
           ...obligationFieldEvidence(facts, field),
         ],
-        ...proposal,
+        ...details,
       },
     ],
   };
@@ -175,11 +184,17 @@ export async function applyAgentDraftOperation(
   const obligations = draftAgentObligations(base, context);
   const changed = new Set<string>();
   const candidates: WorkFacts['candidates'] = [];
-  let proposalRejection: AnalysisDiscrepancy['proposalRejection'];
+  let proposalRejection: DraftQuestion['proposalRejection'];
   for (const item of operation.data.changes) {
     const { field } = item;
-    const isCell = 'rowId' in item;
     const isQuestion = 'question' in item;
+    const isCell = isCellChange(item);
+    const rowId = 'rowId' in item ? item.rowId : undefined;
+    const columnKey = 'column' in item ? item.column : undefined;
+    const address = {
+      ...(rowId && { rowId }),
+      ...(columnKey && { column: columnKey }),
+    };
     const definition = (
       isQuestion ? context.readableFields : context.fields
     ).find(({ key }) => key === field);
@@ -193,6 +208,13 @@ export async function applyAgentDraftOperation(
     if (!isCell && !isQuestion && tracked.has(field))
       return { errorCode: 'ROW_ADDRESS_REQUIRED', field } as const;
     const rowField = field as ObligationField;
+    if (
+      isQuestion &&
+      rowId &&
+      (!base.obligations?.[rowField]?.rows.some(({ id }) => id === rowId) ||
+        (columnKey && !definition.columns.some(({ key }) => key === columnKey)))
+    )
+      return { errorCode: 'ADDRESS_NOT_ALLOWED', field } as const;
     const isNew = isCell && item.rowId.startsWith('new:');
     const previousRow =
       isCell &&
@@ -240,7 +262,7 @@ export async function applyAgentDraftOperation(
               ({ key: available }) => key === available,
             ),
         ) ||
-        (context.target && affected.length > 1)
+        ((context.target || rowId) && affected.length > 1)
       )
         return { errorCode: 'ADDRESS_NOT_ALLOWED', field } as const;
       const proposal = validateDiscrepancyProposal(
@@ -251,14 +273,10 @@ export async function applyAgentDraftOperation(
       if (proposal.proposalRejection)
         proposalRejection = proposal.proposalRejection;
       for (const key of affected) {
-        next = addQuestion(
-          next,
-          key,
-          item.question,
-          evidence,
-          context,
-          proposal,
-        );
+        next = addQuestion(next, key, item.question, evidence, context, {
+          ...address,
+          ...proposal,
+        });
         changed.add(key);
       }
       continue;
@@ -281,6 +299,7 @@ export async function applyAgentDraftOperation(
           questionReason[missing],
           evidence,
           context,
+          address,
         ),
       } as const;
     }

@@ -5,11 +5,19 @@ import {
   proposalRejectionSchema,
 } from '../../profiles/analysis-discrepancy';
 import { candidateSchema } from '../../profiles/candidate';
-import { fieldKeySchema, fieldValueSchema } from '../../profiles/fields';
+import {
+  columnKeySchema,
+  fieldKeySchema,
+  fieldValueSchema,
+} from '../../profiles/fields';
+
+import { obligationId } from './obligation-schema';
 
 export const draftQuestionSchema = z.strictObject({
   id: z.uuid(),
   field: fieldKeySchema,
+  rowId: obligationId.optional(),
+  column: columnKeySchema.optional(),
   runId: z.uuid(),
   explanation: z.string().min(1).max(2000),
   evidence: z.array(candidateSchema.shape.evidence.element).max(12),

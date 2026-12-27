@@ -13,6 +13,7 @@ import { documentSchema } from '../documents';
 import { agentSessionSchema } from './agent-session';
 import {
   obligationEditsSchema,
+  obligationId,
   obligationStateSchema,
 } from './obligation-draft';
 export type {
@@ -91,6 +92,8 @@ export const factsSchema = z
         z.strictObject({
           id: z.uuid(),
           field: fieldKeySchema,
+          rowId: obligationId.optional(),
+          column: fieldKeySchema.optional(),
           runId: z.uuid(),
           explanation: z.string().min(1).max(2000),
           evidence: z.array(evidenceSchema).max(12),
