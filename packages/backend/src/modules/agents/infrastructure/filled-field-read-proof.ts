@@ -1,12 +1,10 @@
 import { literalSourceQuote } from '../../../platform/source-quote';
 
-import type { createWorkContextBudget } from './context-budget';
+import { observeToolResponses } from './observe-tool-responses';
 
-type BudgetProcessor = ReturnType<typeof createWorkContextBudget>['processor'];
-
-export function createFilledFieldReadProof(budget: BudgetProcessor) {
-  const pending = new Map<string, () => void>();
-  const issued = new Set<string>();
+export function createFilledFieldReadProof(
+  budget: Parameters<typeof observeToolResponses>[0],
+) {
   const nextFieldOffset = new Map<string, number>();
   const fields = new Set<string>();
   const sources: {
@@ -15,33 +13,9 @@ export function createFilledFieldReadProof(budget: BudgetProcessor) {
     text: string;
   }[] = [];
 
-  const record = (toolCallId: string | undefined, apply: () => void) => {
-    if (!toolCallId) return;
-    if (issued.has(toolCallId)) {
-      pending.delete(toolCallId);
-      return;
-    }
-    issued.add(toolCallId);
-    pending.set(toolCallId, apply);
-  };
+  const { processor, record } = observeToolResponses(budget);
   return {
-    processor: {
-      ...budget,
-      async processLLMRequest(
-        args: Parameters<BudgetProcessor['processLLMRequest']>[0],
-      ) {
-        const result = await budget.processLLMRequest(args);
-        // Tool execution alone does not count: an oversized result can be removed from the request.
-        for (const message of result?.prompt ?? args.prompt) {
-          if (message.role !== 'tool') continue;
-          for (const part of message.content) {
-            pending.get(part.toolCallId)?.();
-            pending.delete(part.toolCallId);
-          }
-        }
-        return result;
-      },
-    },
+    processor,
     onFieldPage: (
       field: string,
       offset: number,

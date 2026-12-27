@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { z } from 'zod';
 
+import { workResponseSchema } from '@anyko/contracts/works';
 import { createDatabase, createDatabasePool } from '@anyko/database';
 import { createLogger } from '@anyko/logger';
 import { startJobWorker } from '@anyko/worker/queues';
@@ -13,10 +14,12 @@ import {
   brandGenerationId,
 } from '../../../packages/backend/src/platform/ids';
 import { createBackend } from '../../../packages/backend/src/runtime';
+import { publishRegisteredPackages } from '../../../packages/backend/src/runtime/publish-packages';
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
 import { integrationConfig } from './support/composition';
+import { fixtureWorkApp } from './support/work-app';
 
 const requestSchema = z.object({
   max_tokens: z.number(),
@@ -32,6 +35,11 @@ const requestSchema = z.object({
 
 test.each([
   { scenario: 'generates three DOCX', exhaustedStep: null },
+  {
+    scenario: 'marks only the locations read on the current pilot',
+    exhaustedStep: null,
+    pilotIndicator: true,
+  },
   {
     scenario: 'retains its first draft at the model call limit',
     exhaustedStep: 'identity',
@@ -55,7 +63,7 @@ test.each([
   },
 ])(
   'stepwise analysis $scenario',
-  async ({ exhaustedStep }) => {
+  async ({ exhaustedStep, pilotIndicator = false }) => {
     const completionLimit = exhaustedStep === 'review-completion';
     const incompleteReview =
       exhaustedStep === 'review-coverage' || completionLimit;
@@ -86,6 +94,9 @@ test.each([
     const regionQuote = 'Субъект места жительства: Московская область.';
     const districtQuote = 'Район: Задонский район.';
     const cash = 'Наличные денежные средства: 2 300,00 руб.';
+    const surname = 'Фамилия: Петрова';
+    const anotherSurname = 'Фамилия: Сидорова';
+    const anotherCash = 'Наличные денежные средства: 15 000 руб.';
     const document = [
       quote,
       otherQuote,
@@ -93,6 +104,7 @@ test.each([
       cash,
       regionQuote,
       districtQuote,
+      ...(pilotIndicator ? [surname, anotherSurname, anotherCash] : []),
     ].join('\n');
     const steps: string[] = [];
     const systemMessages = new Set<string>();
@@ -101,6 +113,8 @@ test.each([
     let observedQuoteRejection = false;
     let proposedCourt = false;
     let proposedDistrict = false;
+    let pilotReports = 0;
+    const pilotFeedback: string[] = [];
     let triedDistrictRewrite = false;
     let recordedReasons = false;
     let finishRequested = false;
@@ -109,6 +123,7 @@ test.each([
     let stoppedBeforeReasons = false;
     let documentId: string | undefined;
     let exhaustedStepCalls = 0;
+    let providerCalls = 0;
     const call = (name: string, args: object) => ({
       id: crypto.randomUUID(),
       type: 'function',
@@ -157,6 +172,7 @@ test.each([
               context_length: completionLimit ? 131072 : 262144,
               max_completion_tokens: advertisedLimit,
             });
+          providerCalls++;
           const body = requestSchema.parse(await request.json());
           expect(body.max_tokens).toBe(advertisedLimit ?? 64000);
           const userMessages = body.messages.filter(
@@ -177,6 +193,9 @@ test.each([
                 ),
               }),
               documents: z.array(z.object({ id: z.uuid() })),
+              completedSteps: z.array(
+                z.object({ key: z.string(), summary: z.string() }),
+              ),
               review: z
                 .object({ fields: z.array(z.object({ key: z.string() })) })
                 .optional(),
@@ -197,6 +216,12 @@ test.each([
           if (key === limitedStep) exhaustedStepCalls++;
           const start = steps.at(-1) !== key;
           if (start) steps.push(key);
+          if (start && key === 'registration' && !limitedStep) {
+            expect(input.completedSteps).toContainEqual({
+              key: 'identity',
+              summary: 'Шаг завершён.',
+            });
+          }
           const system = body.messages.find(({ role }) => role === 'system');
           systemMessages.add(String(system?.content));
           const tools = body.tools?.map(({ function: fn }) => fn.name) ?? [];
@@ -288,6 +313,28 @@ test.each([
           ) {
             observedSource = true;
             toolCall = call('proposeFacts', {
+              ...(pilotIndicator && {
+                materialFindings: [
+                  {
+                    requirementKey: 'snils',
+                    documentId: source,
+                    fragmentId: 'pdf.2.snils',
+                  },
+                  { requirementKey: 'snils', documentId: source, page: 30 },
+                  {
+                    requirementKey: 'passport',
+                    documentId: source,
+                    fragmentId: 'pdf.30.passport',
+                  },
+                  { requirementKey: 'passport', documentId: source, page: -1 },
+                  {
+                    requirementKey: 'passport',
+                    documentId: source,
+                    fragmentId: 'pdf.2.snils',
+                    page: 30,
+                  },
+                ],
+              }),
               candidates: [
                 {
                   field: 'lastName',
@@ -329,6 +376,73 @@ test.each([
             }
             if (exhaustedStep === 'identity')
               toolCall = call('readField', { field: 'middleName', offset: 0 });
+          } else if (pilotIndicator) {
+            if (key === 'consistency') {
+              const evidenceForReport = [
+                ...evidence(quote),
+                ...evidence(otherQuote),
+              ];
+              if (pilotReports > 0) pilotFeedback.push(resultText);
+              const reports = [
+                {
+                  fields: ['middleName'],
+                  explanation: 'Есть конкретный вариант из другой цитаты.',
+                  evidence: evidenceForReport,
+                  proposed: 'Лабораторович',
+                },
+                {
+                  fields: ['middleName'],
+                  explanation: 'Модель указала вариант без основания.',
+                  evidence: evidenceForReport,
+                  proposed: 'Выдуманович',
+                },
+                {
+                  fields: ['middleName', 'lastName'],
+                  explanation: 'Вопрос затрагивает два поля.',
+                  evidence: evidenceForReport,
+                  proposed: 'Лабораторович',
+                },
+                {
+                  fields: ['lastName'],
+                  explanation: 'Вариант совпадает только с частью фамилии.',
+                  evidence: [...evidence(surname), ...evidence(anotherSurname)],
+                  proposed: 'Петров',
+                },
+                {
+                  fields: ['cashOnHand'],
+                  explanation: 'Вариант содержит только единицу денег.',
+                  evidence: [...evidence(cash), ...evidence(anotherCash)],
+                  proposed: 'руб.',
+                },
+                {
+                  fields: ['cashOnHand'],
+                  explanation: 'Цифры взяты из середины суммы.',
+                  evidence: [...evidence(cash), ...evidence(anotherCash)],
+                  proposed: '000',
+                },
+                {
+                  fields: ['cashOnHand'],
+                  explanation: 'Целая сумма из второй цитаты.',
+                  evidence: [...evidence(cash), ...evidence(anotherCash)],
+                  proposed: '15 000 руб.',
+                },
+              ];
+              const report = reports[pilotReports++];
+              if (report) {
+                toolCall = call('reportDiscrepancy', report);
+              } else if (!recordedReasons) {
+                recordedReasons = true;
+                toolCall = call('recordMissingFields', {
+                  fields: input.review?.fields.map(({ key }) => ({
+                    field: key,
+                    reason: 'not_in_sources',
+                  })),
+                });
+              } else if (!finishRequested) {
+                finishRequested = true;
+                toolCall = call('finishReview', {});
+              }
+            }
           } else if (start && key === 'obligations') {
             expect(input.step.instructions).toContain(
               '«Кредитный договор» и «Договор потребительского кредита»',
@@ -554,7 +668,10 @@ test.each([
                 index: 0,
                 message: toolCall
                   ? { role: 'assistant', content: null, tool_calls: [toolCall] }
-                  : { role: 'assistant', content: 'Шаг завершён.' },
+                  : {
+                      role: 'assistant',
+                      content: 'Шаг завершён.',
+                    },
                 finish_reason: toolCall
                   ? 'tool_calls'
                   : key === 'consistency' && completionLimit
@@ -621,6 +738,28 @@ test.each([
                 markdown: document,
                 processorVersion: 'fixture',
                 images: [],
+                ...(pilotIndicator && {
+                  fragmentCatalog: {
+                    version: 1,
+                    truncated: false,
+                    fragments: [
+                      {
+                        id: 'pdf.2.snils',
+                        position: { type: 'pdf', page: 2 },
+                        kind: 'text',
+                        origin: 'native',
+                        text: quote,
+                      },
+                      {
+                        id: 'pdf.30.passport',
+                        position: { type: 'pdf', page: 30 },
+                        kind: 'text',
+                        origin: 'native',
+                        text: 'Текст страницы 30, который не вернул инструмент.',
+                      },
+                    ],
+                  },
+                }),
               }),
             eraseAttempt: () => Promise.resolve(),
           },
@@ -639,8 +778,11 @@ test.each([
         visionModel: 'fixture',
         apiKey: crypto.randomUUID(),
       });
+      if (pilotIndicator) await publishRegisteredPackages(db);
       const workId = await api.workHttp.intake.createWork(scope, {
-        packageVersion: 'bfl-bankruptcy-v13',
+        packageVersion: pilotIndicator
+          ? 'bfl-bankruptcy-v16'
+          : 'bfl-bankruptcy-v13',
         title: 'Пилот БФЛ',
       });
       const source = await api.workHttp.intake.uploadDocument(scope, {
@@ -676,6 +818,127 @@ test.each([
         ),
       );
       expect(observedQuoteRejection).toBe(true);
+      if (pilotIndicator) {
+        const beforeChecklist = providerCalls;
+        for (let retry = 0; retry < 250; retry++) {
+          const { checklist, indicatorOnly } =
+            await api.workHttp.views.checklist(scope, workId);
+          const snils = checklist.find(({ key }) => key === 'snils');
+          if (snils?.status === 'found') {
+            expect(indicatorOnly).toBe(true);
+            expect(snils.sources).toHaveLength(1);
+            expect(snils.sources[0]).toMatchObject({
+              documentId: source.id,
+              fragmentId: 'pdf.2.snils',
+              page: 2,
+              quote: null,
+            });
+            expect(
+              checklist.find(({ key }) => key === 'passport')?.sources,
+            ).toEqual([]);
+            break;
+          }
+          if (retry === 249) throw new Error('PILOT_CHECKLIST_TIMEOUT');
+          await Bun.sleep(40);
+        }
+        expect(providerCalls).toBe(beforeChecklist);
+        expect(draft.runs[0]?.status).toBe('succeeded');
+        expect(draft.facts.values.middleName).toBeNull();
+        const app = fixtureWorkApp(api, logger, workspaceId, 'fixture');
+        const response = await app.handle(
+          new Request(
+            'http://localhost/api/v1/workspaces/' +
+              workspaceId +
+              '/works/' +
+              workId,
+          ),
+        );
+        expect(response.status).toBe(200);
+        const questions =
+          workResponseSchema.parse(await response.json()).facts.questions ?? [];
+        expect(
+          questions.find(
+            ({ explanation }) =>
+              explanation === 'Есть конкретный вариант из другой цитаты.',
+          ),
+        ).toMatchObject({
+          field: 'middleName',
+          previous: null,
+          proposed: 'Лабораторович',
+        });
+        expect(
+          questions.find(
+            ({ explanation }) =>
+              explanation === 'Модель указала вариант без основания.',
+          ),
+        ).toMatchObject({
+          field: 'middleName',
+          previous: null,
+        });
+        expect(
+          questions.find(
+            ({ explanation }) =>
+              explanation === 'Модель указала вариант без основания.',
+          ),
+        ).not.toHaveProperty('proposed');
+        const rejected = [
+          {
+            explanation: 'Вариант совпадает только с частью фамилии.',
+            reason: 'not_in_evidence',
+            feedback: 3,
+          },
+          {
+            explanation: 'Вариант содержит только единицу денег.',
+            reason: 'invalid_value',
+            feedback: 4,
+          },
+          {
+            explanation: 'Цифры взяты из середины суммы.',
+            reason: 'not_in_evidence',
+            feedback: 5,
+          },
+        ];
+        for (const { explanation, reason, feedback } of rejected) {
+          const question = questions.find(
+            (entry) => entry.explanation === explanation,
+          );
+          expect(question).not.toHaveProperty('proposed');
+          expect(question).toMatchObject({ proposalRejection: reason });
+          expect(pilotFeedback[feedback]).toContain(reason);
+        }
+        expect(
+          questions.find(
+            ({ explanation }) =>
+              explanation === 'Целая сумма из второй цитаты.',
+          ),
+        ).toMatchObject({
+          proposed: '15 000 руб.',
+        });
+        const sharedQuestions = questions.filter(
+          ({ explanation }) => explanation === 'Вопрос затрагивает два поля.',
+        );
+        expect(sharedQuestions.map(({ field }) => field)).toEqual([
+          'middleName',
+          'lastName',
+        ]);
+        expect(
+          sharedQuestions.every(
+            ({ proposed, proposalRejection }) =>
+              proposed === undefined && proposalRejection === 'multiple_fields',
+          ),
+        ).toBe(true);
+        return;
+      }
+      if (!limitedStep) {
+        const { checklist, indicatorOnly } = await api.workHttp.views.checklist(
+          scope,
+          workId,
+        );
+        expect(indicatorOnly).toBeUndefined();
+        expect(checklist.every(({ sources }) => sources.length === 0)).toBe(
+          true,
+        );
+      }
       if (limitedStep) {
         const reviewReadLimit = exhaustedStep === 'consistency';
         const firstStep = exhaustedStep === 'identity';

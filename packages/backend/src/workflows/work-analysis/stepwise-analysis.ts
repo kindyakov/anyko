@@ -1,15 +1,17 @@
 import { LlmError } from '@anyko/llm';
 
-import type {
-  AnalysisStepInput,
-  DocumentAgents,
-  WorkFacts,
+import {
+  type AnalysisStepInput,
+  type DocumentAgents,
+  parseMaterialFindings,
+  type WorkFacts,
 } from '../../modules/agents';
 import { markSelectedCandidates } from '../../modules/facts';
 import type { AnalysisCheckpoint, WorkAttempt } from '../../modules/processing';
 import { isAppError } from '../../platform/errors';
 import type { AnalysisPlan } from '../../profiles/analysis-plan';
 import type { FactPolicy } from '../../profiles/fact-policy';
+import { maxMaterialFindings } from '../../profiles/material-findings';
 
 import { addUsage } from './model-call';
 
@@ -105,6 +107,7 @@ export async function runStepwiseAnalysis(input: {
   ): Promise<void>;
 }) {
   const { plan, attempt, turn } = input;
+  const materialFindings: ReturnType<typeof parseMaterialFindings> = [];
   const stored = await attempt.analysisCheckpoint();
   const saved = stored?.analysisCheckpoint;
   type Checkpoint = AnalysisCheckpoint;
@@ -404,6 +407,15 @@ export async function runStepwiseAnalysis(input: {
               error instanceof LlmError ? error.code : 'ANALYSIS_STEP_FAILED',
           };
         });
+      if (
+        'materialFindings' in result &&
+        materialFindings.length < maxMaterialFindings
+      ) {
+        const observed = parseMaterialFindings(result.materialFindings);
+        materialFindings.push(
+          ...observed.slice(0, maxMaterialFindings - materialFindings.length),
+        );
+      }
       const candidates = appendProposals(
         completed,
         checkpoint.pendingCandidates,
@@ -478,6 +490,7 @@ export async function runStepwiseAnalysis(input: {
       .join('\n')
       .slice(0, 4000),
     candidates: completed,
+    materialFindings,
     usage: {
       inputTokens: checkpoint.inputTokens,
       outputTokens: checkpoint.outputTokens,

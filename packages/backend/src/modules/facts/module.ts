@@ -4,13 +4,20 @@ import type { Tx } from '../../platform/transactions';
 
 import { acceptRunCandidates } from './application/accept-run-candidates';
 import { confirmValues } from './application/confirm-facts';
+import {
+  draftRevisionStore,
+  readDraftHistory,
+  saveDraftRevision,
+} from './application/draft-history';
 import { editValues } from './application/edit-values';
 import { readAnalysisFacts } from './application/read-analysis-facts';
 import { readFacts } from './application/read-facts';
+import { resolveQuestion } from './application/resolve-question';
 import { filterObligationEvidence } from './domain/obligation-draft';
+import { restoreDraft } from './domain/restore-draft';
 import { packageFacts, refreshFactEvidence } from './domain/values';
 
-import type { FactsModule, FactsPorts, FactsStore } from './index';
+import type { FactsModule, FactsPorts, FactsStore, WorkFacts } from './index';
 
 export interface FactsDeps {
   store: FactsStore;
@@ -21,8 +28,38 @@ export interface FactsDeps {
 
 export function createFactsModule(deps: FactsDeps): FactsModule {
   const bind = (store: FactsStore): FactsPorts => ({
+    revisions: {
+      read: (ref, fields, policy, page, pageSize) =>
+        readDraftHistory(store, ref, fields, policy, page, pageSize),
+      recorded: (ref, revision) =>
+        draftRevisionStore(store).recorded(ref, revision),
+      async accept(ref, revision) {
+        const facts = await store.get(ref.workspaceId, ref.workId);
+        await draftRevisionStore(store).accept(ref, revision, facts);
+      },
+      resolveQuestion: resolveQuestion(store),
+      async restore(ref, origin, fields) {
+        const previous = await draftRevisionStore(store).find(
+          ref,
+          origin.restoredFrom,
+        );
+        if (!previous) return false;
+        const current = await store.get(ref.workspaceId, ref.workId);
+        await saveDraftRevision(
+          store,
+          ref,
+          current,
+          restoreDraft(current, previous, fields, origin),
+          origin,
+        );
+        return true;
+      },
+    },
     internal: {
       erase: (workspaceId, workId) => store.erase(workspaceId, workId),
+      async purgeSourceHistory(workspaceId, workId, documentId) {
+        await store.revisions?.purgeSource({ workspaceId, workId }, documentId);
+      },
       async removeSubmittedAttachment(workspaceId, workId, documentId, fields) {
         if (!hasSubmittedAttachments(fields)) return;
         const facts = await store.get(workspaceId, workId);
@@ -50,6 +87,7 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
         fields,
         factPolicy,
       ) {
+        await store.revisions?.purgeSource({ workspaceId, workId }, documentId);
         const allows = (id: string) => id !== documentId;
         const facts = refreshFactEvidence(
           await store.get(workspaceId, workId),
@@ -66,13 +104,22 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
         await store.save(workspaceId, workId, facts);
         return packageFacts(facts, fields);
       },
-      async refreshEvidence(workspaceId, workId, refresh, fields, factPolicy) {
-        const facts = refreshFactEvidence(
-          await store.get(workspaceId, workId),
-          refresh,
-          fields,
-          factPolicy,
+      async refreshEvidence(
+        workspaceId,
+        workId,
+        documentId,
+        refresh,
+        fields,
+        factPolicy,
+      ) {
+        const refreshSnapshot = (snapshot: WorkFacts) =>
+          refreshFactEvidence(snapshot, refresh, fields, factPolicy);
+        await store.revisions?.rewriteSource(
+          { workspaceId, workId },
+          documentId,
+          refreshSnapshot,
         );
+        const facts = refreshSnapshot(await store.get(workspaceId, workId));
         await store.save(workspaceId, workId, facts);
         return packageFacts(facts, fields);
       },

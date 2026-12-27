@@ -279,6 +279,12 @@ function collectionSlots(
   return repeating;
 }
 
+export interface TemplateContext {
+  referenceDate: string;
+  defaultDocumentDate?: string | null;
+  needsReview?: readonly string[] | undefined;
+}
+
 export function prepareTemplate(
   {
     filling,
@@ -287,15 +293,14 @@ export function prepareTemplate(
     placeholders = [],
   }: Definition,
   input: Values,
-  context: {
-    referenceDate: string;
-    needsReview?: readonly string[] | undefined;
-  },
+  context: TemplateContext,
 ) {
   const layout = filling?.layout;
   const statement = bankruptcyStatement(layout);
   const modern = usesBankruptcyProjection(layout);
   const values = { ...input };
+  if (values.documentDate == null && context.defaultDocumentDate)
+    values.documentDate = context.defaultDocumentDate;
   const defaults: Record<string, string> =
     statement && filling?.functionId === 'bfl-v1'
       ? statementDefaults(values)

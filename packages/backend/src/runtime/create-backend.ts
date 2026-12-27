@@ -8,7 +8,11 @@ import {
 } from '@anyko/database';
 import type { Logger } from '@anyko/logger';
 
-import { createAccess, createWorkspaceActorScope } from '../modules/access';
+import {
+  createAccess,
+  createWorkspaceActorNames,
+  createWorkspaceActorScope,
+} from '../modules/access';
 import type { DocumentAgents } from '../modules/agents';
 import { createDocumentAgents } from '../modules/agents/infrastructure/mastra';
 import {
@@ -54,6 +58,7 @@ import {
   createIdempotencyMaintenance,
   type IdempotencyApi,
 } from '../modules/idempotency';
+import { createLegacyGenerationReplay } from '../modules/idempotency/infrastructure/legacy-generation';
 import { createIdempotencyMaintenanceStore } from '../modules/idempotency/infrastructure/maintenance-store';
 import {
   claimDocumentAttempt,
@@ -428,6 +433,7 @@ export function createBackend(
       logger,
     });
     const workflows = {
+      clock: systemClock,
       resolvePackage: profiles.resolve,
       uow,
       works,
@@ -464,13 +470,18 @@ export function createBackend(
         deletion: workDeletion,
         review: createWorkReview({
           ...workflows,
+          actorScope: createWorkspaceActorScope(db),
+          actorNames: createWorkspaceActorNames(db),
           postalCodeLookup: createPostalCodeLookup(
             validated.postalCode,
             fetch,
             logger,
           ),
         }),
-        generation: createWorkGeneration({ ...workflows, clock: systemClock }),
+        generation: createWorkGeneration({
+          ...workflows,
+          replayLegacyGeneration: createLegacyGenerationReplay(db, systemClock),
+        }),
         settings: { ...connections.queries, ...connections.commands },
         documents,
         access,

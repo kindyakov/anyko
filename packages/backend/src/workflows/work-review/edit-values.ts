@@ -5,7 +5,11 @@ import {
   packageAttachment,
 } from '@anyko/document-values/attachments';
 
-import { obligationEditsSchema } from '../../modules/facts';
+import {
+  type DraftRevisionOrigin,
+  obligationEditsSchema,
+  usesDraftHistory,
+} from '../../modules/facts';
 import type { DocumentPackage } from '../../modules/templates';
 import { WorkError, type WorkSourceRow } from '../../modules/works';
 import { AppError, fieldErrors } from '../../platform/errors';
@@ -24,6 +28,7 @@ import { workCommandPolicy } from '../work-command-guards';
 import type { WorkDependencies } from '../work-dependencies';
 import type { WorkPackage } from '../work-package';
 
+import { type DraftReviewAccess, requireDraftActor } from './draft-revisions';
 import { validateObligationEvidence } from './obligation-evidence';
 
 type EditDeps = Pick<
@@ -32,6 +37,23 @@ type EditDeps = Pick<
 >;
 type EditRequest = { workId: WorkId; revision: number };
 type FieldEdit = { field: FieldKey; value: FieldValue };
+function revisionOrigin(
+  scope: WorkspaceScope,
+  input: EditRequest,
+  packageVersion: string,
+  authorKind: DraftRevisionOrigin['authorKind'] = 'lawyer',
+) {
+  return usesDraftHistory(packageVersion)
+    ? {
+        revisionOrigin: {
+          previousRevision: input.revision,
+          packageVersion,
+          actorId: scope.userId,
+          authorKind,
+        },
+      }
+    : {};
+}
 type FieldChange = {
   field: FieldKey;
   before: FieldValue;
@@ -164,6 +186,7 @@ export const editValues =
           workId: input.workId,
           values,
           fields,
+          ...revisionOrigin(scope, input, version),
           ...(edits && {
             obligations: { edits, revision: input.revision + 1, quotes },
           }),
@@ -185,14 +208,15 @@ async function saveFieldEdit(
   deps: EditDeps,
   scope: WorkspaceScope,
   input: EditRequest,
-  resolve: (tx: Tx) => FieldEdit | Promise<FieldEdit>,
+  resolve: (tx: Tx, pack: DocumentPackage) => FieldEdit | Promise<FieldEdit>,
   afterEdit?: (tx: Tx, change: FieldChange) => Promise<void>,
+  authorKind?: DraftRevisionOrigin['authorKind'],
 ) {
   scope.require(workCommandPolicy.edit.right);
   const result: { change?: FieldChange } = {};
   await saveWorkEdit(deps, scope, input, async (tx, { description: pack }) => {
     const { fields } = pack;
-    const { field, value } = await resolve(tx);
+    const { field, value } = await resolve(tx, pack);
     if (!fields.some(({ key }) => key === field))
       throw new WorkError('INVALID_WORK_INPUT');
     const values = parseValues({ [field]: value }, fields);
@@ -208,6 +232,7 @@ async function saveFieldEdit(
       workId: input.workId,
       values,
       fields,
+      ...revisionOrigin(scope, input, pack.version, authorKind),
     });
     result.change = {
       field,
@@ -226,18 +251,34 @@ export const editWorkField =
   (
     scope: WorkspaceScope,
     input: EditRequest & FieldEdit,
-    options?: { afterEdit?: (tx: Tx, change: FieldChange) => Promise<void> },
+    options?: {
+      afterEdit?: (tx: Tx, change: FieldChange) => Promise<void>;
+      authorKind?: DraftRevisionOrigin['authorKind'];
+    },
   ) =>
-    saveFieldEdit(deps, scope, input, () => input, options?.afterEdit);
+    saveFieldEdit(
+      deps,
+      scope,
+      input,
+      () => input,
+      options?.afterEdit,
+      options?.authorKind,
+    );
 
 export const restoreField =
-  (deps: EditDeps & Pick<WorkDependencies, 'agents'>) =>
+  (
+    deps: EditDeps &
+      Pick<WorkDependencies, 'agents'> &
+      Pick<DraftReviewAccess, 'actorScope'>,
+  ) =>
   async (
     scope: WorkspaceScope,
     input: EditRequest & { runId: string; eventId: string },
   ) => {
     const { workId, runId, eventId } = input;
-    await saveFieldEdit(deps, scope, input, async (tx) => {
+    await saveFieldEdit(deps, scope, input, async (tx, pack) => {
+      if (usesDraftHistory(pack.version))
+        await requireDraftActor(deps, scope, 'works.edit', tx);
       const change = await deps.agents.in(tx).internal.history.fieldChange({
         workspaceId: scope.workspaceId,
         workId,
@@ -245,6 +286,18 @@ export const restoreField =
         eventId,
       });
       if (!change) throw new WorkError('NOT_FOUND');
+      if (
+        usesDraftHistory(pack.version) &&
+        !(await deps.facts.in(tx).revisions.recorded(
+          {
+            workspaceId: scope.workspaceId,
+            workId,
+            packageVersion: pack.version,
+          },
+          change.revision,
+        ))
+      )
+        throw new WorkError('NOT_FOUND');
       return { field: change.field, value: change.before };
     });
   };

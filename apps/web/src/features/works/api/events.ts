@@ -51,7 +51,7 @@ export function useWorkEvents(
         query: { after },
       }),
       () => {
-        refresh(['work-detail', 'chat', 'history', 'runs']);
+        refresh(['work-detail', 'chat', 'history', 'runs', 'checklist']);
       },
       (online) => {
         setLive(online ? 'live' : 'reconnecting');
@@ -79,6 +79,7 @@ export function useWorkEvents(
       }
       if (change?.kind === 'chat.checkpoint') refresh(['chat']);
       else if (change?.kind === 'agent.history') refresh(['history']);
+      else if (change?.kind === 'checklist.changed') refresh(['checklist']);
       else if (change) {
         if (change.kind.startsWith('processing.'))
           refresh(['work-detail', 'chat', 'history', 'runs']);

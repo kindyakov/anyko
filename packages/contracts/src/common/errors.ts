@@ -7,6 +7,7 @@ export const errorCodeSchema = z.enum([
   'FORBIDDEN',
   'INVALID_WORK_INPUT',
   'REVISION_CONFLICT',
+  'FILLING_DATE_CHANGED',
   'WORK_BUSY',
   'LLM_NOT_CONFIGURED',
   'CONNECTION_REVOKED',

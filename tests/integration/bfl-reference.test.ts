@@ -126,6 +126,52 @@ function docxTextAndTables(bytes: Uint8Array): string {
     .join('\n');
 }
 
+test('the BFL pilot previews the same filing date in all four places filled in the real forms', () => {
+  const resolved =
+    createProcessingProfiles(false).resolve('bfl-bankruptcy-v16');
+  const context = {
+    referenceDate: '2026-12-27',
+    defaultDocumentDate: '27.12.2026',
+  };
+  const expectedPlaces: Record<string, number> = {
+    statement: 2,
+    inventory: 1,
+    creditors: 1,
+  };
+  for (const form of resolved.description.documents) {
+    for (const amountDate of ['01.03.2025', '12.02.2025']) {
+      const values = {
+        ...facts,
+        documentDate: null,
+        debts: [
+          {
+            name: 'Тестовый банк',
+            contractNumber: 'DATE-01',
+            contractDate: '11.01.2025',
+            amountDate,
+            amount: '12000.50',
+          },
+        ],
+      };
+      const preview = prepareTemplate(
+        { ...form, fields: resolved.description.fields },
+        values,
+        context,
+      );
+      expect(preview.scalars.documentDate).toBe('27.12.2026 г.');
+      const text = docxTextAndTables(
+        generateDocument(
+          resolved.templateBytes(form.version),
+          resolved.templateData(values, form, context),
+        ),
+      );
+      expect(text.match(/27\.12\.2026 г\./gu)).toHaveLength(
+        expectedPlaces[form.id] ?? 0,
+      );
+    }
+  }
+});
+
 test('the BFL pilot fills registration in all three forms and leaves unknown transactions unanswered', () => {
   const resolved =
     createProcessingProfiles(false).resolve('bfl-bankruptcy-v16');
@@ -246,6 +292,15 @@ test('all pilot forms preserve their source styles and populate long multi-row s
       ({ id }) => id === form.id,
     );
     if (!earlier) throw new Error(`Missing reference for ${form.id}`);
+    const preview = prepareTemplate(
+      { ...form, fields: pilot.description.fields },
+      values,
+      { referenceDate },
+    );
+    expect(preview.scalars.registrationAddress).toBe(
+      values.registrationAddress,
+    );
+    expect(preview.scalars.inn).toBe('[не заполнено]');
     const baseline = unzipSync(previous.templateBytes(earlier.version));
     const source = pilot.templateBytes(form.version);
     const filled = generateDocument(
@@ -273,8 +328,18 @@ test('all pilot forms preserve their source styles and populate long multi-row s
         text.split('\n').filter((line) => /CHECK-\d{2}/u.test(line)),
       ).toHaveLength(42);
     }
-    if (form.id === 'creditors')
+    if (form.id === 'creditors') {
+      expect(preview.scalars.debtTotal).toBe('4 200,00');
+      expect(
+        preview.repeating.debts?.map(
+          ({ basis }) => basis?.match(/CHECK-\d{2}/u)?.[0],
+        ),
+      ).toEqual(values.debts.map(({ contractNumber }) => contractNumber));
+      expect(
+        [...text.matchAll(/CHECK-\d{2}/gu)].map(([number]) => number),
+      ).toEqual(values.debts.map(({ contractNumber }) => contractNumber));
       expect(text).toContain('Итого по договорам: 4 200,00 руб.');
+    }
     if (form.id === 'statement')
       expect(text).toContain(
         'О ПРИЗНАНИИ ГРАЖДАНИНА НЕСОСТОЯТЕЛЬНЫМ (БАНКРОТОМ)',

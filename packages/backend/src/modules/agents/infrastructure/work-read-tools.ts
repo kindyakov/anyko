@@ -8,7 +8,9 @@ import {
 
 import type { WorkReadContext } from '..';
 import { fieldKeySchema } from '../../../profiles/fields';
+import type { MaterialLocation } from '../application/material-findings';
 
+import type { createMaterialReadProof } from './material-read-proof';
 import type { encodeModelFieldValue } from './model-field-value';
 
 const defaultMaxReads = 24;
@@ -20,6 +22,18 @@ const textPageSchema = z.object({
   text: z.string(),
   nextOffset: z.number().nullable(),
 });
+const sourcePageSchema = textPageSchema.extend({
+  locations: z
+    .array(
+      z.object({
+        fragmentId: z.string(),
+        page: z.number().optional(),
+        block: z.number().optional(),
+        excerpt: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
 
 type SourceInput = Pick<
   WorkReadContext,
@@ -29,9 +43,15 @@ type SourceInput = Pick<
   pageCharacters: number;
   maxReads?: number | undefined;
   reserveRead?(limit: number): Promise<boolean>;
-  documents: { id: string; filename?: string; images?: string[] }[];
+  documents: {
+    id: string;
+    filename?: string;
+    images?: string[];
+    materialLocations?: readonly MaterialLocation[];
+  }[];
   listSourceMetadata?: boolean;
   listSourceImages?(documentId: string): Promise<string[]>;
+  material?: ReturnType<typeof createMaterialReadProof>;
   onSourcePage?(
     documentId: string,
     text: string,
@@ -88,10 +108,12 @@ function createWorkSourceTools(input: SourceInput) {
       documentId: z.uuid(),
       imagePath: z.string().max(240).nullable().default(null),
       offset: z.number().int().min(0).max(2_000_000).default(0),
+      ...input.material?.input,
     }),
-    outputSchema: z.union([textPageSchema, readLimitSchema]),
-    execute: ({ documentId, imagePath, offset }, context) =>
-      withHistory(
+    outputSchema: z.union([sourcePageSchema, readLimitSchema]),
+    execute: (args, context) => {
+      const { documentId, imagePath, offset } = args;
+      return withHistory(
         'read-work-source',
         { documentId, imagePath, offset },
         async () => {
@@ -104,9 +126,53 @@ function createWorkSourceTools(input: SourceInput) {
             imagePath,
             context.agent?.toolCallId,
           );
-          return { text, nextOffset: end < source.length ? end : null };
+          const fragments =
+            input.documents.find(({ id }) => id === documentId)
+              ?.materialLocations ?? [];
+          const unique = new Map<string, MaterialLocation | null>();
+          for (const fragment of fragments) {
+            const anchor =
+              imagePath === null ? fragment.excerpt : fragment.imagePath;
+            if (
+              !anchor ||
+              (imagePath === null
+                ? !text.includes(anchor) ||
+                  source.indexOf(anchor) !== source.lastIndexOf(anchor)
+                : anchor !== imagePath)
+            )
+              continue;
+            unique.set(anchor, unique.has(anchor) ? null : fragment);
+          }
+          const locations = [...unique.values()]
+            .flatMap((fragment) =>
+              fragment
+                ? [
+                    {
+                      fragmentId: fragment.id,
+                      page: fragment.page,
+                      block: fragment.block,
+                      excerpt: fragment.excerpt,
+                    },
+                  ]
+                : [],
+            )
+            .slice(0, 6);
+          if ('materialFindings' in args)
+            input.material?.accept(args.materialFindings);
+          input.material?.recordRead(
+            context.agent?.toolCallId,
+            documentId,
+            text,
+            locations,
+          );
+          return {
+            text,
+            nextOffset: end < source.length ? end : null,
+            ...(locations.length && { locations }),
+          };
         },
-      ),
+      );
+    },
   });
   const listImages = createTool({
     id: 'list-work-source-images',
@@ -180,10 +246,12 @@ export function createWorkReadTools(
     inputSchema: z.object({
       field: fieldKeySchema,
       offset: z.number().int().min(0).max(2_000_000).default(0),
+      ...input.material?.input,
     }),
     outputSchema: z.union([textPageSchema, readLimitSchema]),
-    execute: ({ field, offset }, context) =>
-      withHistory('read-work-field', { field, offset }, async () => {
+    execute: (args, context) => {
+      const { field, offset } = args;
+      return withHistory('read-work-field', { field, offset }, async () => {
         const definition = input.fields.find(({ key }) => key === field);
         if (!definition) throw new Error('FIELD_NOT_ALLOWED');
         const facts = (await input.currentFacts?.()) ?? input.facts;
@@ -225,8 +293,11 @@ export function createWorkReadTools(
           nextOffset,
           context.agent?.toolCallId,
         );
+        if ('materialFindings' in args)
+          input.material?.accept(args.materialFindings);
         return { text: text.slice(offset, end), nextOffset };
-      }),
+      });
+    },
   });
   return {
     tools: { readField, ...tools },

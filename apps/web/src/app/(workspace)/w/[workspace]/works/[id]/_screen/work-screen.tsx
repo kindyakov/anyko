@@ -15,6 +15,7 @@ import {
   type ViewedDocument,
 } from '@/features/document-recognition';
 import {
+  ReleasePreview,
   reviewSummary,
   UnsavedFactsBar,
   useFactsForm,
@@ -119,6 +120,7 @@ function WorkBody({
   const [step, setStep] = useState<StepKey>();
   const [viewing, setViewing] = useState<ViewedDocument>();
   const [agentOpen, setAgentOpen] = useState(false);
+  const [releasePreview, setReleasePreview] = useState(false);
   const [agentTab, setAgentTab] = useState<AgentTab>('chat');
   const checklist = useWorkChecklist(workspaceId, view);
   const [checklistOpen, setChecklistOpen] = useState(false);
@@ -148,10 +150,20 @@ function WorkBody({
   const analyze = () => {
     commands.analyze(showAnalysis);
   };
-  const generate = () => {
+  const startRelease = () => {
     commands.generate(() => {
+      setReleasePreview(false);
       setStep('documents');
     });
+  };
+  async function previewRelease() {
+    if (facts.hasEdits && !(await facts.save())) return;
+    setReleasePreview(true);
+  }
+  const generate = () => {
+    if (view.fillingContext && commands.generationRetryRevision === undefined)
+      void previewRelease();
+    else startRelease();
   };
   async function deleteDocument(document: Document) {
     facts.discard();
@@ -272,6 +284,7 @@ function WorkBody({
                 onStep={setStep}
                 onAnalyze={analyze}
                 onGenerate={generate}
+                requiresPreview={Boolean(view.fillingContext)}
               />
             </div>
             <div className="mt-6">
@@ -331,10 +344,24 @@ function WorkBody({
                   }}
                   onConfirm={commands.confirm}
                   onGenerate={generate}
+                  retryGeneration={
+                    commands.generationRetryRevision !== undefined
+                  }
                 />
               </Tabs.Panel>
             </div>
           </Tabs.Root>
+          <ReleasePreview
+            view={view}
+            open={releasePreview}
+            onOpenChange={setReleasePreview}
+            disabled={commands.disabled.generate}
+            hasDraft={facts.hasEdits}
+            pending={commands.generationPending}
+            retryRevision={commands.generationRetryRevision}
+            error={commands.generationError}
+            onGenerate={startRelease}
+          />
         </div>
         <WorkAgentPanel
           workspaceId={workspaceId}

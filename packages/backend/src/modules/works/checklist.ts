@@ -1,3 +1,22 @@
+import { z } from 'zod';
+
+import {
+  materialFindingSchema,
+  readMaterialFindingList,
+} from '../../profiles/material-findings';
+
+const findingSchema = materialFindingSchema.extend({
+  ocrRevision: z.number().int().positive(),
+  uploadGroupId: z.string().regex(/^\d+$/u).nullable(),
+  block: z.number().int().positive().optional(),
+});
+
+export type ChecklistFinding = z.infer<typeof findingSchema>;
+
+export function readChecklistFindings(input: unknown): ChecklistFinding[] {
+  return readMaterialFindingList(input, findingSchema);
+}
+
 export interface ChecklistRequirement {
   key: string;
   documentKind: string;
@@ -18,6 +37,9 @@ export interface ChecklistLink {
 
 type ChecklistSource = Pick<ChecklistLink, 'documentId' | 'quote' | 'page'> & {
   status: SourceStatus;
+  fragmentId?: string;
+  block?: number;
+  revision?: number;
 };
 
 export interface ChecklistItem extends ChecklistRequirement {
@@ -32,7 +54,9 @@ export function projectChecklist(
     id: string;
     deleted: boolean;
     ocrRevision: number | null;
+    uploadGroupId?: string | null;
   }[],
+  findings: readonly ChecklistFinding[] = [],
 ): ChecklistItem[] {
   const active = new Map(
     attached.filter(({ deleted }) => !deleted).map((row) => [row.id, row]),
@@ -57,6 +81,57 @@ export function projectChecklist(
       status: current ? link.decision : 'review',
       page: current ? link.page : null,
       quote: current ? link.quote : null,
+    });
+  }
+  const projected = new Set<string>();
+  for (const {
+    requirementKey,
+    documentId,
+    ocrRevision,
+    uploadGroupId,
+    page,
+    block,
+    fragmentId,
+  } of findings) {
+    const item = items.get(requirementKey);
+    const document = active.get(documentId);
+    const identity = JSON.stringify([
+      requirementKey,
+      documentId,
+      page,
+      fragmentId,
+    ]);
+    if (
+      !item ||
+      document?.ocrRevision !== ocrRevision ||
+      (document.uploadGroupId ?? null) !== uploadGroupId ||
+      projected.has(identity) ||
+      (!fragmentId &&
+        item.sources.some(
+          (source) =>
+            source.documentId === documentId &&
+            source.status !== 'review' &&
+            source.page === (page ?? null) &&
+            !source.fragmentId,
+        )) ||
+      links.some(
+        (link) =>
+          link.requirementKey === requirementKey &&
+          link.documentId === documentId &&
+          link.ocrRevision === ocrRevision &&
+          link.decision === 'rejected',
+      )
+    )
+      continue;
+    projected.add(identity);
+    item.sources.push({
+      documentId,
+      status: 'found',
+      page: page ?? null,
+      quote: null,
+      revision: ocrRevision,
+      ...(fragmentId && { fragmentId }),
+      ...(block && { block }),
     });
   }
   const statusPriority = ['confirmed', 'found', 'review'] as const;

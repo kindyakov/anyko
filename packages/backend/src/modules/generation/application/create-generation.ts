@@ -13,6 +13,9 @@ export const createGeneration =
       confirmed: boolean;
       values: FieldValues;
       packageVersion: string;
+      referenceDate: string | null;
+      defaultDocumentDate: string | null;
+      needsReview: string[];
       templates: GenerationTemplate[];
     },
   ) => {
@@ -25,6 +28,9 @@ export const createGeneration =
       confirmed: input.confirmed,
       values: input.values,
       packageVersion: input.packageVersion,
+      referenceDate: input.referenceDate,
+      defaultDocumentDate: input.defaultDocumentDate,
+      needsReview: input.needsReview,
       files: input.templates.map((template) => ({
         id: deps.newId(),
         templateVersion: template.templateVersion,

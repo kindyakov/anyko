@@ -1,0 +1,210 @@
+import { expect, setSystemTime } from 'bun:test';
+
+import { workResponseSchema, type WorkView } from '@anyko/contracts/works';
+import { createDatabase, createDatabasePool } from '@anyko/database';
+import { createLogger } from '@anyko/logger';
+import { startJobWorker } from '@anyko/worker/queues';
+
+import type { SourceStorage } from '../../../../packages/backend/src/modules/documents';
+import { createBackend } from '../../../../packages/backend/src/runtime';
+import { publishRegisteredPackages } from '../../../../packages/backend/src/runtime/publish-packages';
+import { memberScope } from '../../../../packages/backend/tests/support/scope';
+
+import { integrationConfig } from './composition';
+import { withWorkerTestDatabase } from './isolated-database';
+import { fixtureWorkApp } from './work-app';
+
+function workClient(
+  app: ReturnType<typeof fixtureWorkApp>,
+  url: string,
+  origin: string,
+) {
+  function request(path: string, method = 'GET', body?: unknown, key?: string) {
+    return app.handle(
+      new Request(`${url}${path}`, {
+        method,
+        headers: {
+          origin,
+          ...(body !== undefined && { 'content-type': 'application/json' }),
+          ...(key && { 'idempotency-key': key }),
+        },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      }),
+    );
+  }
+  return {
+    request,
+    read: async () => {
+      const response = await request('');
+      expect(response.status).toBe(200);
+      return workResponseSchema.parse(await response.json());
+    },
+    uploadSource: (file: File) => {
+      const body = new FormData();
+      body.append('file', file);
+      return app.handle(
+        new Request(`${url}/documents`, {
+          method: 'POST',
+          headers: { origin, 'idempotency-key': crypto.randomUUID() },
+          body,
+        }),
+      );
+    },
+    release(preview: WorkView, key = crypto.randomUUID()) {
+      return request(
+        '/generate',
+        'POST',
+        {
+          revision: preview.work.revision,
+          referenceDate: preview.fillingContext?.referenceDate,
+        },
+        key,
+      );
+    },
+  };
+}
+
+interface StorageHooks {
+  beforeWrite?: (key: string) => Promise<void>;
+  beforeRead?: (key: string) => Uint8Array | undefined;
+}
+
+export async function withPilotRelease(
+  run: (fixture: Awaited<ReturnType<typeof pilotWork>>) => Promise<void>,
+  hooks: StorageHooks = {},
+) {
+  await withWorkerTestDatabase(
+    process.env.TEST_DATABASE_URL,
+    'bfl_release',
+    async (databaseUrl) => {
+      const fixture = await pilotWork(databaseUrl, hooks);
+      try {
+        await run(fixture);
+      } finally {
+        await fixture.stop();
+      }
+    },
+  );
+}
+
+async function pilotWork(
+  databaseUrl: string,
+  { beforeRead, beforeWrite }: StorageHooks,
+) {
+  const redisUrl = process.env.TEST_REDIS_URL;
+  if (!redisUrl) throw new Error('TEST_REDIS_URL required');
+  const pool = createDatabasePool(databaseUrl);
+  const db = createDatabase(pool);
+  const logger = createLogger(
+    {
+      service: 'api',
+      environment: 'test',
+      release: 'bfl-release',
+      level: 'error',
+    },
+    { write: () => {} },
+  );
+  const reads: string[] = [];
+  const files = new Map<string, Uint8Array>();
+  const storage: SourceStorage = {
+    exists: (key) => Promise.resolve(files.has(key)),
+    get: (key) => {
+      reads.push(key);
+      const bytes = beforeRead?.(key) ?? files.get(key);
+      if (!bytes) throw new Error('MISSING_OBJECT');
+      return Promise.resolve(bytes);
+    },
+    put: async (key, bytes) => {
+      await beforeWrite?.(key);
+      files.set(key, bytes);
+    },
+    delete: (key) => {
+      files.delete(key);
+      return Promise.resolve();
+    },
+  };
+  const config = integrationConfig({ databaseUrl, redisUrl });
+  const api = createBackend(config, {
+    logger,
+    role: 'api',
+    packageCatalog: 'published',
+    dependencies: { storage },
+  });
+  const worker = createBackend(config, {
+    logger,
+    role: 'worker',
+    packageCatalog: 'published',
+    dependencies: {
+      storage,
+      parser: {
+        parseDocument: () =>
+          Promise.resolve({
+            markdown: 'Контрольный источник.',
+            processorVersion: 'fixture',
+          }),
+        eraseAttempt: () => Promise.resolve(),
+      },
+    },
+  });
+  let jobs: Awaited<ReturnType<typeof startJobWorker>> | undefined;
+  async function stop() {
+    setSystemTime();
+    await jobs?.stop();
+    await worker.stop();
+    await api.stop();
+    await db.$disconnect();
+    await pool.end();
+  }
+  try {
+    await publishRegisteredPackages(db);
+    await api.ready();
+    const workspaceId = crypto.randomUUID();
+    const userId = crypto.randomUUID();
+    await db.anykoWorkspace.create({
+      data: { id: workspaceId, name: 'Проверка выпуска БФЛ' },
+    });
+    await db.user.create({
+      data: {
+        id: userId,
+        name: 'Fixture',
+        email: 'release@example.test',
+        emailVerified: true,
+      },
+    });
+    await db.membership.create({
+      data: { userId, workspaceId, role: 'owner' },
+    });
+    const scope = memberScope(workspaceId, userId);
+    const createWork = async () => {
+      const workId = await api.workHttp.intake.createWork(scope, {
+        packageVersion: 'bfl-bankruptcy-v16',
+        title: 'Проверка выпуска БФЛ',
+      });
+      const url = `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}`;
+      const app = fixtureWorkApp(api, logger, workspaceId, userId);
+      const restricted = fixtureWorkApp(api, logger, workspaceId, userId, [
+        'works.generate',
+      ]);
+      return {
+        ...workClient(app, url, api.workHttp.origin),
+        restricted: workClient(restricted, url, api.workHttp.origin),
+      };
+    };
+    return {
+      db,
+      reads,
+      createWork,
+      startWorker: async () => {
+        await worker.ready();
+        jobs = await startJobWorker(worker.jobs, {
+          prefix: `bfl-release-${crypto.randomUUID()}`,
+        });
+      },
+      reconcile: () => worker.jobs.reconcile(),
+      stop,
+    };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}

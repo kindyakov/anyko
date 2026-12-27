@@ -504,6 +504,7 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
     .parse(process.env.TEST_DATABASE_URL);
   const pool = createDatabasePool(databaseUrl);
   const documentId = crypto.randomUUID();
+  const photoId = crypto.randomUUID();
   const extracted = {
     field: 'personName',
     value: 'Анна',
@@ -527,6 +528,10 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
   let returnMixedCandidates = false;
   let responseFormats: ((body: string) => string)[] = [];
   let calls = 0;
+  const summary = 'Сопоставлены сведения';
+  let responseSummary = summary;
+  let finishReason: 'stop' | 'length' = 'stop';
+  let toolTurns: { name: string; args: object }[] = [];
   let source =
     'Имя: Анна. В другом фрагменте: Анна Мария. Место рождения: Тула.';
   let quote = 'Анна',
@@ -552,6 +557,7 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
           .parse(await request.json());
         firstOutputLimit ??= max_tokens;
         calls++;
+        const toolTurn = toolTurns.shift();
         const formatResponse =
           responseFormats.shift() ?? ((body: string) => body);
         return completionStream({
@@ -562,47 +568,62 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
           choices: [
             {
               index: 0,
-              message: {
-                role: 'assistant',
-                content: formatResponse(
-                  JSON.stringify({
-                    summary: 'Сопоставлены сведения',
-                    candidates: [
+              message: toolTurn
+                ? {
+                    role: 'assistant',
+                    content: null,
+                    tool_calls: [
                       {
-                        origin,
-                        field: 'personName',
-                        value: 'Анна',
-                        explanation: null,
-                        evidence: [
-                          {
-                            documentId: referencedId,
-                            imagePath: null,
-                            quote,
-                          },
-                        ],
+                        id: crypto.randomUUID(),
+                        type: 'function',
+                        function: {
+                          name: toolTurn.name,
+                          arguments: JSON.stringify(toolTurn.args),
+                        },
                       },
-                      ...(returnMixedCandidates
-                        ? [
-                            {
-                              origin: 'inference',
-                              field: 'postalCode',
-                              value: null,
-                              explanation: 'Индекс неизвестен',
-                              evidence: [
-                                {
-                                  documentId,
-                                  imagePath: null,
-                                  quote: 'Анна',
-                                },
-                              ],
-                            },
-                          ]
-                        : []),
                     ],
-                  }),
-                ),
-              },
-              finish_reason: 'stop',
+                  }
+                : {
+                    role: 'assistant',
+                    content: formatResponse(
+                      JSON.stringify({
+                        summary: responseSummary,
+                        candidates: [
+                          {
+                            origin,
+                            field: 'personName',
+                            value: 'Анна',
+                            explanation: null,
+                            evidence: [
+                              {
+                                documentId: referencedId,
+                                imagePath: null,
+                                quote,
+                              },
+                            ],
+                          },
+                          ...(returnMixedCandidates
+                            ? [
+                                {
+                                  origin: 'inference',
+                                  field: 'postalCode',
+                                  value: null,
+                                  explanation: 'Индекс неизвестен',
+                                  evidence: [
+                                    {
+                                      documentId,
+                                      imagePath: null,
+                                      quote: 'Анна',
+                                    },
+                                  ],
+                                },
+                              ]
+                            : []),
+                        ],
+                      }),
+                    ),
+                  },
+              finish_reason: toolTurn ? 'tool_calls' : finishReason,
             },
           ],
           usage: {
@@ -621,6 +642,7 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
     threads.push(threadId);
     return agents.reconcile({
       policy: bflAgentPolicy,
+      materialTypes: [{ key: 'snils', label: 'СНИЛС' }],
       connection: {
         id: 'routerai',
         baseURL: 'https://routerai.ru/api/v1',
@@ -675,6 +697,19 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
           filename: 'source.pdf',
           digest: 'fixture',
           images: [],
+          materialLocations: [
+            { id: 'pdf.2.snils', page: 2, excerpt: 'Имя: Анна.' },
+            { id: 'pdf.30.snils', page: 30, excerpt: 'Невидимый фрагмент.' },
+            { id: 'pdf.31.header', page: 31, excerpt: 'Место рождения: Тула.' },
+            { id: 'pdf.32.header', page: 32, excerpt: 'Место рождения: Тула.' },
+          ],
+        },
+        {
+          id: photoId,
+          filename: 'Scan',
+          digest: 'photo',
+          images: [],
+          materialRaster: true,
         },
       ],
       signal: AbortSignal.timeout(10000),
@@ -686,7 +721,9 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
       readSource: (id, image) =>
         id === documentId && image === null
           ? Promise.resolve(source)
-          : Promise.reject(new Error('SOURCE_NOT_ALLOWED')),
+          : id === photoId && image === null
+            ? Promise.resolve('Фотография СНИЛС')
+            : Promise.reject(new Error('SOURCE_NOT_ALLOWED')),
     });
   };
   const failure = (operation: ReturnType<typeof invoke>) =>
@@ -712,6 +749,76 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
       alternative,
     ]);
     expect(result.candidates[0]?.origin).toBe('document');
+    const beforeFindings = calls;
+    const finding = { requirementKey: 'snils', documentId, page: 2 };
+    const photoFinding = { requirementKey: 'snils', documentId: photoId };
+    const readMaterials = (materialFindings: unknown) => [
+      {
+        name: 'readSource',
+        args: {
+          documentId,
+          imagePath: null,
+          offset: 0,
+          materialFindings: [{ ...finding, fragmentId: 'pdf.2.snils' }],
+        },
+      },
+      {
+        name: 'readSource',
+        args: {
+          documentId: photoId,
+          imagePath: null,
+          offset: 0,
+          materialFindings,
+        },
+      },
+      {
+        name: 'readField',
+        args: {
+          field: 'personName',
+          offset: 0,
+          materialFindings: [photoFinding],
+        },
+      },
+    ];
+    toolTurns = readMaterials([
+      finding,
+      { ...finding, page: -1 },
+      { ...finding, page: 30 },
+      { ...finding, page: 30, fragmentId: 'pdf.30.snils' },
+      { ...finding, page: 31, fragmentId: 'pdf.31.header' },
+      { ...finding, page: 32, fragmentId: 'pdf.32.header' },
+      { ...finding, requirementKey: 'passport' },
+    ]);
+    const withFindings = await invoke();
+    expect(withFindings).toMatchObject({
+      summary,
+      candidates: result.candidates,
+      materialFindings: [finding, photoFinding],
+    });
+    expect(calls - beforeFindings).toBe(4);
+    toolTurns = readMaterials('повреждённые отметки');
+    const withInvalidFindings = await invoke();
+    expect(withInvalidFindings).toMatchObject({
+      summary,
+      candidates: result.candidates,
+      materialFindings: [photoFinding],
+    });
+    expect(calls - beforeFindings).toBe(8);
+    finishReason = 'length';
+    toolTurns = readMaterials([finding]);
+    expect(await failure(invoke())).toBe('LLM_COMPLETION_LIMIT');
+    expect(calls - beforeFindings).toBe(12);
+    finishReason = 'stop';
+    for (const prose of [
+      'В тексте упомянут <material-findings> как пример тега.',
+      'Пример разметки:\n<material-findings>[]</material-findings>\nКонец примера.',
+    ]) {
+      responseSummary = prose;
+      expect(await invoke()).toEqual({ ...result, summary: prose });
+    }
+    responseSummary = 'А'.repeat(4_001);
+    expect(await failure(invoke())).toBe('LLM_INVALID_RESPONSE');
+    responseSummary = summary;
     for (const table of [
       '<table><tr><td>Имя</td><td>Анна</td></tr></table>',
       '| Поле | Значение |\n| --- | --- |\n| Имя | Анна |',

@@ -64,6 +64,7 @@ export function NextStep({
   onStep,
   onAnalyze,
   onGenerate,
+  requiresPreview,
 }: {
   stage: WorkStage;
   step: StepKey;
@@ -73,6 +74,7 @@ export function NextStep({
   onStep: (step: StepKey) => void;
   onAnalyze: () => void;
   onGenerate: () => void;
+  requiresPreview: boolean;
 }) {
   const go = (target: StepKey, label: ReactNode, primary = true) => (
     <Button
@@ -185,7 +187,9 @@ export function NextStep({
                   onClick={onGenerate}
                 >
                   <PackageCheck size={15} />
-                  Сформировать комплект
+                  {requiresPreview
+                    ? 'Предпросмотр комплекта'
+                    : 'Сформировать комплект'}
                 </Button>
               ),
             };
@@ -195,14 +199,18 @@ export function NextStep({
           title: 'Формируем документы',
           text: 'Файлы появятся на шаге «Документы» автоматически.',
         };
-      case 'generated':
+      case 'generated': {
+        const partial = stage.files < stage.total;
         return step === 'documents'
           ? null
           : {
-              tone: 'success',
-              title: `Комплект готов · документов: ${String(stage.files)}`,
+              tone: partial ? 'warning' : 'success',
+              title: partial
+                ? `Сформировано ${String(stage.files)} из ${String(stage.total)}`
+                : `Комплект готов · документов: ${String(stage.files)}`,
               actions: go('documents', 'К документам'),
             };
+      }
     }
   })();
   if (!content) return null;

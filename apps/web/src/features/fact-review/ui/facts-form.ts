@@ -73,23 +73,6 @@ export function useFactsForm(view: WorkView) {
   // поэтому после сохранения и синхронизации они совпадают с ответом сервера (см. сохранение ниже).
   const form = useAppForm({
     defaultValues: { fields: view.facts.values },
-    onSubmit: async ({ value }) => {
-      const input = draftForSave(sync.draft, value.fields);
-      if (!input) return;
-      setNotice('');
-      setErrors(undefined);
-      try {
-        const saved = await save.mutateAsync(input);
-        dispatch({ type: 'saved', snapshot: readRevision(saved) });
-      } catch (failure) {
-        if (isUnauthorized(failure)) return;
-        if (failure instanceof ApiError) setErrors(failure.fields);
-        setNotice(describeFactsSaveError(failure));
-        // Работа изменилась после нашей ревизии: запрашиваем её заново, перенос выполнит синхронизация ниже.
-        if (failure instanceof ApiError && failure.code === 'REVISION_CONFLICT')
-          await invalidateWork(client, workspaceId, workId);
-      }
-    },
   });
   const values = useFormSelector(form.store, (state) => state.values.fields);
   const update = transitionFactsDraft(sync.draft, values, {
@@ -156,8 +139,23 @@ export function useFactsForm(view: WorkView) {
       setNotice('');
       dispatch({ type: 'discard' });
     },
-    save() {
-      void form.handleSubmit();
+    async save() {
+      const input = draftForSave(sync.draft, form.state.values.fields);
+      if (!input || save.isPending) return false;
+      setNotice('');
+      setErrors(undefined);
+      try {
+        const saved = await save.mutateAsync(input);
+        dispatch({ type: 'saved', snapshot: readRevision(saved) });
+        return true;
+      } catch (failure) {
+        if (isUnauthorized(failure)) return false;
+        if (failure instanceof ApiError) setErrors(failure.fields);
+        setNotice(describeFactsSaveError(failure));
+        if (failure instanceof ApiError && failure.code === 'REVISION_CONFLICT')
+          await invalidateWork(client, workspaceId, workId);
+        return false;
+      }
     },
   };
 }

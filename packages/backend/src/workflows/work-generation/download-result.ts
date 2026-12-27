@@ -19,24 +19,27 @@ export const downloadResult =
     scope.require('works.read');
     await requireWork(deps.works.queries, scope, input.workId);
     await requireCleanSources(deps.works.queries, scope, input.workId);
-    const result = await deps.generation.queries.get(
+    const file = await deps.generation.queries.file(
       scope,
       input.workId,
       input.generationId,
+      input.fileId,
     );
-    if (!result) throw new WorkError('NOT_FOUND');
-    const file = input.fileId
-      ? result.files.find((entry) => entry.id === input.fileId)
-      : result.files[0];
     if (!file) throw new WorkError('NOT_FOUND');
     if (file.status !== 'succeeded' || !file.key || !file.checksum)
       throw new WorkError('NOT_READY');
     const bytes = await deps.storage.get(file.key);
     if ((await checksum(bytes)) !== file.checksum)
       throw new Error('INVALID_GENERATED_DOCUMENT');
+    await requireWork(deps.works.queries, scope, input.workId);
     await requireCleanSources(deps.works.queries, scope, input.workId);
+    // Только выпуски прежнего процесса носили префикс по состоянию подтверждения.
+    const { confirmed, referenceDate } = file.generation;
     return {
       bytes,
-      filename: `${result.confirmed ? '' : 'draft-'}${file.filename}`,
+      filename:
+        !confirmed && referenceDate === null
+          ? `draft-${file.filename}`
+          : file.filename,
     };
   };

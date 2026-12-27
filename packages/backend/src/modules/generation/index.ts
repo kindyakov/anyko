@@ -1,4 +1,4 @@
-import type { GenerationId, WorkId } from '../../platform/ids';
+import type { FileId, GenerationId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
 import type { FieldValues } from '../../profiles/fields';
@@ -16,6 +16,12 @@ interface GenerationFile {
   key: string | null;
   checksum: string | null;
 }
+interface GenerationDownload extends Pick<
+  GenerationFile,
+  'filename' | 'status' | 'key' | 'checksum'
+> {
+  generation: { confirmed: boolean; referenceDate: string | null };
+}
 interface GenerationRecord {
   id: string;
   workspaceId: string;
@@ -25,6 +31,9 @@ interface GenerationRecord {
   values: FieldValues;
   packageVersion: string;
   createdAt: Date;
+  referenceDate: string | null;
+  defaultDocumentDate: string | null;
+  needsReview: string[];
   files: GenerationFile[];
 }
 export interface GenerationStore {
@@ -41,7 +50,17 @@ export interface GenerationStore {
     workId: string,
     id: string,
   ): Promise<GenerationRecord | null>;
+  file(
+    workspaceId: string,
+    workId: string,
+    generationId: string,
+    fileId: string | undefined,
+  ): Promise<GenerationDownload | null>;
   list(workspaceId: string, workId: string): Promise<GenerationView[]>;
+  readDefaultDocumentDate(
+    workspaceId: string,
+    workId: string,
+  ): Promise<string | null>;
   publish(input: {
     workspaceId: string;
     workId: string;
@@ -54,12 +73,12 @@ export interface GenerationStore {
     workspaceId: string,
     generationId: string,
     fileId: string,
+    errorCode: string,
   ): Promise<void>;
   finish(
     workspaceId: string,
     generationId: string,
-    status: 'succeeded' | 'partial' | 'failed',
-  ): Promise<void>;
+  ): Promise<'succeeded' | 'partial' | 'failed'>;
   fail(workspaceId: string, id: string): Promise<void>;
   stage(workspaceId: string, workId: string, key: string): Promise<void>;
   keys(workspaceId: string, workId: string): Promise<string[]>;
@@ -81,17 +100,21 @@ interface GenerationCommands {
       confirmed: boolean;
       values: FieldValues;
       packageVersion: string;
+      referenceDate: string | null;
+      defaultDocumentDate: string | null;
+      needsReview: string[];
       templates: GenerationTemplate[];
     },
   ): Promise<GenerationId>;
 }
 // Внутренние запросы: право проверяет вызывающий сценарий.
 interface GenerationQueries {
-  get(
+  file(
     scope: WorkspaceScope,
     workId: WorkId,
     generationId: GenerationId,
-  ): Promise<GenerationRecord | null>;
+    fileId: FileId | undefined,
+  ): Promise<GenerationDownload | null>;
   list(scope: WorkspaceScope, workId: WorkId): Promise<GenerationView[]>;
 }
 export interface GenerationPorts {
@@ -101,6 +124,7 @@ export interface GenerationPorts {
   readonly internal: Pick<
     GenerationStore,
     | 'get'
+    | 'readDefaultDocumentDate'
     | 'keys'
     | 'stage'
     | 'failFile'

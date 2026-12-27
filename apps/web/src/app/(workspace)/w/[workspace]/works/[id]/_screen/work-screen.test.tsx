@@ -59,6 +59,220 @@ function renderWork() {
   );
 }
 
+const releaseForms = ['Заявление', 'Опись', 'Список кредиторов'];
+
+function pilotPreviewView(): WorkView {
+  const [template] = workView.package.documents;
+  if (!template) throw new Error('Missing fixture template');
+  const dateSlot = {
+    kind: 'paragraph' as const,
+    paragraph: {
+      text: '{documentDate}',
+      align: 'left' as const,
+      bold: false,
+      fontSize: 12,
+      indent: 0,
+      after: 0,
+    },
+  };
+  return {
+    ...workView,
+    package: {
+      ...workView.package,
+      fields: [
+        {
+          key: 'documentDate',
+          label: 'Дата заполнения комплекта',
+          multiline: false,
+          kind: 'text',
+          valueType: 'date',
+          limits: {},
+          columns: [],
+        },
+      ],
+      documents: releaseForms.map((name, index) => ({
+        ...template,
+        id: name,
+        version: String(index),
+        title: name,
+        blocks: index === 0 ? [dateSlot, dateSlot] : [dateSlot],
+      })),
+    },
+    fillingContext: {
+      referenceDate: '2026-12-27',
+      defaultDocumentDate: '27.12.2026',
+    },
+  };
+}
+
+test.each(['saved', 'conflict'] as const)(
+  'the preview is opened only when entered facts are %s',
+  async (outcome) => {
+    const initial = pilotPreviewView();
+    let view = initial;
+    const requests = serveApi(({ method, url }) => {
+      if (method === 'GET') return json(200, view);
+      if (url !== `${workAddress}/fields` || method !== 'PATCH')
+        throw new Error(`Unexpected request ${method} ${url}`);
+      if (outcome === 'conflict') {
+        return json(409, {
+          error: { code: 'REVISION_CONFLICT', requestId: 'stale-revision' },
+        });
+      }
+      view = {
+        ...initial,
+        work: { ...initial.work, revision: 2 },
+        facts: { ...initial.facts, values: { documentDate: '15.12.2026' } },
+      };
+      return json(200, view);
+    });
+    const user = userEvent.setup();
+    renderWork();
+    await user.click(await screen.findByRole('tab', { name: /Проверка/ }));
+    await user.click(screen.getByText('Черновики документов', { exact: true }));
+    const date = screen.getAllByRole('textbox', {
+      name: 'Дата заполнения комплекта',
+    })[0];
+    if (!date) throw new Error('Missing date editor');
+    await user.type(date, '15.12.2026');
+    await user.click(screen.getByRole('tab', { name: /Документы/ }));
+    await user.click(
+      screen.getByRole('button', { name: 'Предпросмотр комплекта' }),
+    );
+
+    if (outcome === 'saved') {
+      const preview = within(await screen.findByRole('dialog'));
+      expect(preview.getByText('Сохранённая редакция 2')).toBeTruthy();
+      expect(preview.getAllByText('15.12.2026')).toHaveLength(2);
+    } else {
+      const notice = within(
+        screen.getByRole('region', { name: 'Несохранённые правки' }),
+      );
+      expect(await notice.findByRole('alert')).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+    expect(requests.filter(({ method }) => method === 'POST')).toHaveLength(0);
+    expect(
+      requests.find(({ method }) => method === 'PATCH')?.body,
+    ).toMatchObject({
+      revision: 1,
+      values: { documentDate: '15.12.2026' },
+    });
+  },
+);
+
+test('retrying a lost release reply resends the original command while the work is busy', async () => {
+  const view = pilotPreviewView();
+  const generationId = crypto.randomUUID();
+  let attempts = 0;
+  const requests = serveApi(({ method, url }) => {
+    if (method === 'POST' && url === `${workAddress}/generate`) {
+      attempts++;
+      return attempts === 1
+        ? networkError
+        : json(202, { status: 'queued', generationId });
+    }
+    return json(
+      200,
+      attempts
+        ? {
+            ...view,
+            work: { ...view.work, revision: 2 },
+            fillingContext: {
+              referenceDate: '2026-12-28',
+              defaultDocumentDate: '27.12.2026',
+            },
+            availability: {
+              ...view.availability,
+              generate: { available: false, reason: 'WORK_BUSY' },
+            },
+          }
+        : view,
+    );
+  });
+  const user = userEvent.setup();
+  renderWork();
+  await user.click(await screen.findByRole('tab', { name: /Документы/ }));
+  await user.click(
+    screen.getByRole('button', { name: 'Предпросмотр комплекта' }),
+  );
+  const preview = within(await screen.findByRole('dialog'));
+  await user.click(
+    preview.getByRole('button', { name: 'Сформировать документы' }),
+  );
+  await user.click(
+    await preview.findByRole('button', {
+      name: 'Повторить отправку команды выпуска',
+    }),
+  );
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  const posts = requests.filter(({ method }) => method === 'POST');
+  expect(posts).toHaveLength(2);
+  expect(posts[0]?.idempotencyKey).toBeTruthy();
+  expect(posts[1]?.idempotencyKey).toBe(posts[0]?.idempotencyKey);
+  expect(posts.map(({ body }) => body)).toEqual([
+    { revision: 1, referenceDate: '2026-12-27' },
+    { revision: 1, referenceDate: '2026-12-27' },
+  ]);
+});
+
+test('the release preview refreshes the date and waits for a new click after midnight', async () => {
+  const initial = pilotPreviewView();
+  let view = initial;
+  const generate = `${workAddress}/generate`;
+  const requests = serveApi(({ method, url }) => {
+    if (method === 'GET') return json(200, view);
+    if (url !== generate) throw new Error(`Unexpected request ${url}`);
+    if (view === initial) {
+      view = {
+        ...initial,
+        fillingContext: {
+          referenceDate: '2026-12-28',
+          defaultDocumentDate: '28.12.2026',
+        },
+      };
+      return json(409, {
+        error: { code: 'FILLING_DATE_CHANGED', requestId: 'stale-date' },
+      });
+    }
+    return json(202, { status: 'queued', generationId: crypto.randomUUID() });
+  });
+  const commands = () => requests.filter(({ url }) => url === generate);
+  const user = userEvent.setup();
+  renderWork();
+  await user.click(await screen.findByRole('tab', { name: /Документы/ }));
+  await user.click(
+    screen.getByRole('button', { name: 'Предпросмотр комплекта' }),
+  );
+  const preview = within(await screen.findByRole('dialog'));
+  expect(preview.getAllByText('27.12.2026')).toHaveLength(2);
+  expect(commands()).toHaveLength(0);
+
+  const release = preview.getByRole('button', {
+    name: 'Сформировать документы',
+  });
+  await user.click(release);
+  expect((await preview.findByRole('alert')).textContent).toContain(
+    'Дата заполнения изменилась',
+  );
+  expect(await preview.findAllByText('28.12.2026')).toHaveLength(2);
+  for (const name of releaseForms.slice(1)) {
+    await user.click(preview.getByRole('tab', { name }));
+    expect(preview.getByText('28.12.2026')).toBeTruthy();
+  }
+  expect(commands()).toHaveLength(1);
+  await user.click(release);
+  await waitFor(() => {
+    expect(commands().map(({ body }) => body)).toEqual([
+      { revision: 1, referenceDate: '2026-12-27' },
+      { revision: 1, referenceDate: '2026-12-28' },
+    ]);
+  });
+  expect(commands()[0]?.idempotencyKey).not.toBe(commands()[1]?.idempotencyKey);
+});
+
 test('upload and fill retries the failed file with the same key before submitting the accepted batch', async () => {
   const first = { ...source, filename: 'first.pdf', status: 'queued' as const };
   const second = { ...first, id: crypto.randomUUID(), filename: 'second.pdf' };
@@ -214,6 +428,85 @@ test('the Files step links a source and separates conditional checklist requirem
   expect(
     reopened.getByRole('button', { name: document.filename }),
   ).toBeTruthy();
+});
+
+test('the material indicator collapses and opens the selected page of a combined PDF', async () => {
+  const document = { ...source, processingRevision: 4 };
+  const makeFinding = (page: number) => ({
+    documentId: document.id,
+    status: 'found',
+    quote: null,
+    page,
+    revision: 4,
+  });
+  const requests = serveApi(({ url }) => {
+    if (url === workAddress)
+      return json(200, { ...workView, documents: [document] });
+    if (url === `${workAddress}/checklist-items`)
+      return json(200, {
+        indicatorOnly: true,
+        canEditChecklist: false,
+        checklist: [
+          {
+            key: 'snils',
+            label: 'СНИЛС',
+            documentKind: 'identity',
+            applicability: 'usual',
+            status: 'found',
+            sources: [makeFinding(2), makeFinding(6)],
+          },
+          {
+            key: 'passport',
+            label: 'Паспорт',
+            documentKind: 'identity',
+            applicability: 'usual',
+            status: 'missing',
+            sources: [],
+          },
+        ],
+      });
+    return json(404, { error: { code: 'NOT_FOUND', requestId: 'fixture' } });
+  });
+  renderWork();
+  const user = userEvent.setup();
+  const toggle = await screen.findByRole('button', { name: 'Чек-лист' });
+  await user.click(toggle);
+  const panel = await screen.findByRole('dialog', {
+    name: 'Чек-лист документов',
+  });
+  const list = within(panel).getByRole('list', { name: 'Виды материалов' });
+  expect(within(list).getByText('Пока не отмечено')).toBeTruthy();
+  await user.click(
+    within(list).getByRole('button', { name: /СНИЛС.*Найдено/ }),
+  );
+  expect(
+    within(list).getByRole('button', { name: 'source.pdf, стр. 2' }),
+  ).toBeTruthy();
+  await user.keyboard('{Escape}');
+  await waitFor(() => {
+    expect(
+      screen.queryByRole('dialog', { name: 'Чек-лист документов' }),
+    ).toBeNull();
+  });
+  await user.click(toggle);
+  const reopened = await screen.findByRole('dialog', {
+    name: 'Чек-лист документов',
+  });
+  await user.click(
+    within(reopened).getByRole('button', { name: /СНИЛС.*Найдено/ }),
+  );
+  await user.click(
+    within(reopened).getByRole('button', { name: 'source.pdf, стр. 6' }),
+  );
+  const preview = await screen.findByRole('dialog', {
+    name: document.filename,
+  });
+  expect(
+    within(preview)
+      .getByRole('link', { name: 'Оригинал в новой вкладке' })
+      .getAttribute('href'),
+  ).toEndWith('#page=6');
+  expect(requests.every(({ method }) => method === 'GET')).toBe(true);
 });
 
 test('work history can open a retained analysis run outside the recent work view', async () => {

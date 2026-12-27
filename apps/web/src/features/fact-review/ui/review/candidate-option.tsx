@@ -4,9 +4,10 @@ import type { ReactNode } from 'react';
 import type { FieldValue } from '@anyko/contracts/catalog';
 import type { WorkView } from '@anyko/contracts/works';
 
+import type { Findings } from '../../model/candidate-findings';
 import { CandidateValue } from '../work-fields';
 
-import { type Findings, FindingSources } from './finding-sources';
+import { FindingSources } from './finding-sources';
 import type { OpenSource } from './source-fragments';
 
 export function CandidateOptionsIntro({

@@ -5,12 +5,13 @@ import type {
 } from '@anyko/contracts/catalog';
 import type { WorkView } from '@anyko/contracts/works';
 import { statementDefaultValue } from '@anyko/document-values/bankruptcy-projection';
-import {
-  canApplyCreditorRegistryCandidate,
-  containsCreditorRegistryCandidate,
-} from '@anyko/document-values/obligations';
+import { canApplyCreditorRegistryCandidate } from '@anyko/document-values/obligations';
 import { Button, StatusPill } from '@anyko/ui';
 
+import {
+  candidateFindingGroups,
+  type Findings,
+} from '@/features/fact-review/model/candidate-findings';
 import { courtOptions } from '@/features/fact-review/model/court-options';
 import { sameFieldValue } from '@/features/fact-review/model/field-value';
 import {
@@ -23,17 +24,14 @@ import {
   sameReviewValue,
 } from '@/features/fact-review/model/review';
 
+import { DraftQuestions } from '../revisions/questions';
+
 import { ReviewFieldActions } from './actions/review-field-actions';
 import { CandidateOption, CandidateOptionsIntro } from './candidate-option';
 import { CourtChoices } from './court-choices';
 import { CurrentCandidateValue } from './current-candidate-value';
 import { FieldCardHeader } from './field-card-header';
-import {
-  type CourtSources,
-  type CreditorSource,
-  type Findings,
-  FindingSources,
-} from './finding-sources';
+import { FindingSources } from './finding-sources';
 import type { OpenSource } from './source-fragments';
 
 export function CandidateList({
@@ -41,6 +39,7 @@ export function CandidateList({
   values,
   view,
   busy,
+  unsaved = false,
   managedCollections = [],
   jump,
   onApply,
@@ -50,6 +49,7 @@ export function CandidateList({
   values: FieldValues;
   view: WorkView;
   busy: boolean;
+  unsaved?: boolean;
   managedCollections?: readonly FieldKey[];
   jump: (key: FieldKey) => void;
   onApply: (patch: Partial<FieldValues>) => void;
@@ -60,6 +60,10 @@ export function CandidateList({
       {visible.map(
         ({ field, candidates, conflict, evidenceLost, attention }) => {
           const managed = managedCollections.includes(field.key);
+          const questions =
+            view.facts.questions?.filter(
+              (question) => question.field === field.key,
+            ) ?? [];
           const saved = view.facts.values[field.key];
           const current = values[field.key];
           const defaultText = view.package.documents.some(
@@ -75,48 +79,12 @@ export function CandidateList({
             comparable,
             normalizedReviewValue(field, saved),
           );
-          const groups: (Findings & {
-            value: FieldValue;
-            included: boolean;
-          })[] = [];
-
-          for (const candidate of candidates) {
-            const origin = candidate.origin ?? 'document';
-            const value = normalizedReviewValue(field, candidate.value);
-            const existing = groups.find(
-              (group) =>
-                group.origin === origin && sameReviewValue(group.value, value),
-            );
-            const group = existing ?? {
-              origin,
-              value,
-              included: false,
-              evidence: [],
-              explanations: new Set<string>(),
-              courtSources: new Map<string, CourtSources>(),
-              creditorSources: new Map<string, CreditorSource>(),
-            };
-            if (!existing) groups.push(group);
-            group.included ||= candidate.creditorSource
-              ? containsCreditorRegistryCandidate(comparable, value)
-              : isSelected({ ...candidate, value });
-            if (candidate.creditorSource)
-              group.creditorSources.set(
-                candidate.creditorSource.url,
-                candidate.creditorSource,
-              );
-            group.evidence.push(...candidate.evidence);
-            if (candidate.explanation)
-              group.explanations.add(candidate.explanation);
-            if (candidate.courtSources)
-              group.courtSources.set(
-                JSON.stringify([
-                  candidate.courtSources.contactUrl,
-                  candidate.courtSources.courtName,
-                ]),
-                candidate.courtSources,
-              );
-          }
+          const groups = candidateFindingGroups(
+            field,
+            candidates,
+            comparable,
+            isSelected,
+          );
           const choicesFor = (group: Findings & { value: FieldValue }) =>
             courtOptions(
               values,
@@ -211,6 +179,15 @@ export function CandidateList({
                     </div>
                   ))}
                 </CurrentCandidateValue>
+                {questions.length > 0 && (
+                  <DraftQuestions
+                    questions={questions}
+                    view={view}
+                    busy={busy || unsaved}
+                    allowApply={!managed && field.kind === 'text'}
+                    onOpen={onOpen}
+                  />
+                )}
                 <ReviewFieldActions
                   fieldKey={field.key}
                   values={values}

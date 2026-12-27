@@ -146,7 +146,7 @@ export type RunSourceRevision = z.infer<typeof sourceRevisionsSchema>[number];
 
 export interface WorkRunCommandKey {
   workspaceId: string;
-  kind: 'analysis' | 'chat';
+  kind: 'analysis' | 'chat' | 'generation';
   key: string;
 }
 
@@ -190,9 +190,13 @@ export interface WorkRunOutcome {
   errorCode?: string;
 }
 export interface WorkProcessingStore {
-  commandReceipt(
-    key: WorkRunCommandKey,
-  ): Promise<(WorkRunCommandReceipt & { runAvailable: boolean }) | null>;
+  commandReceipt(key: WorkRunCommandKey): Promise<
+    | (WorkRunCommandReceipt & {
+        runAvailable: boolean;
+        generationId: string | null;
+      })
+    | null
+  >;
   rememberCommand(receipt: WorkRunCommandReceipt): Promise<boolean>;
   waitingAnalyses(): Promise<
     Pick<

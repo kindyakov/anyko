@@ -60,6 +60,8 @@ export function stubHttpOptions(): {
       get: unused,
       documents: unused,
       checklistLinks: unused,
+      checklistFindings: unused,
+      saveChecklistFindings: unused,
       saveChecklistLink: unused,
       worksForDocument: unused,
       pinPending: unused,
@@ -122,6 +124,9 @@ export function stubHttpOptions(): {
     editValues: unused,
     restoreField: unused,
     confirmFacts: unused,
+    revisions: unused,
+    restoreRevision: unused,
+    resolveQuestion: unused,
     lookupPostalCode: unused,
     editChecklistLink: unused,
   };

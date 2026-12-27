@@ -1,7 +1,7 @@
 import { ApiError } from '@/lib/api/errors';
 import { isUnsettledOutcome } from '@/lib/api/idempotency';
 
-export function isUnsettledAnalysis(error: unknown): boolean {
+export function isUnsettledWorkCommand(error: unknown): boolean {
   return (
     isUnsettledOutcome(error) ||
     (error instanceof ApiError &&

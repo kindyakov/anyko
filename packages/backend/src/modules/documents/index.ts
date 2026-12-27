@@ -72,8 +72,10 @@ export interface DocumentImage {
 // Текст и изображения для анализа: читаются только из проверенного результата распознавания.
 export interface DocumentAnalysis {
   text: string;
+  raster: boolean;
   pdfOcr?: DocumentResult['pdfOcr'];
   tableImages?: DocumentResult['tableImages'];
+  fragmentCatalog?: DocumentResult['fragmentCatalog'];
   images: { path: string; bytes: Uint8Array; contentType: string }[];
   sourceDigest: string;
 }

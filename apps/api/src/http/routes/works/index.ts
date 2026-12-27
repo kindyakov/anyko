@@ -39,10 +39,13 @@ import {
   getWorkDocumentResult,
   getWorkDocumentSource,
   getWorkPostalCode,
+  listDraftRevisions,
   listWorkAnalysisRuns,
   listWorkChatMessages,
   listWorks,
   removeWorkDocument,
+  resolveDraftQuestion,
+  restoreDraftRevision,
   streamWorkEvents,
   streamWorkspaceEvents,
   uploadWorkDocument,
@@ -340,14 +343,45 @@ export function worksRoutes(
     await review.confirmFacts(scope, { ...body, workId });
     return presentWork(await views.get(scope, workId));
   });
-  route(app, generateWork, async ({ scope, params, body, correlationId }) => {
-    await generation.startGeneration(scope, {
-      ...body,
+  route(app, listDraftRevisions, ({ scope, params, query }) =>
+    review.revisions(scope, { workId: brandWorkId(params.workId), ...query }),
+  );
+  route(app, restoreDraftRevision, async ({ scope, params, body }) => {
+    await review.restoreRevision(scope, {
       workId: brandWorkId(params.workId),
-      correlationId,
+      targetRevision: params.draftRevisionId,
+      revision: body.revision,
     });
-    return { body: { status: 'queued' as const }, resource: null };
+    return { status: 'updated' as const };
   });
+  route(app, resolveDraftQuestion, async ({ scope, params, body }) => {
+    await review.resolveQuestion(scope, {
+      workId: brandWorkId(params.workId),
+      questionId: params.questionId,
+      ...body,
+    });
+    return { status: 'updated' as const };
+  });
+  route(
+    app,
+    generateWork,
+    async ({ scope, params, body, correlationId, headers }) => {
+      const generationId = await generation.startGeneration(scope, {
+        ...body,
+        workId: brandWorkId(params.workId),
+        correlationId,
+        requestKey: headers['idempotency-key'],
+      });
+      return {
+        body: {
+          status: 'queued' as const,
+          ...(generationId && { generationId }),
+        },
+        resource: null,
+      };
+    },
+    { idempotency: 'transactional' },
+  );
   route(app, downloadGeneratedFile, async ({ scope, params }) => {
     const result = await generation.downloadResult(scope, {
       workId: brandWorkId(params.workId),

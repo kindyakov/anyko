@@ -73,7 +73,7 @@ export function createWorkProcessingStore(
           workId: row.workId,
           id: row.runId,
         },
-        select: { id: true },
+        select: { generationId: true },
       });
       return {
         ...key,
@@ -81,6 +81,7 @@ export function createWorkProcessingStore(
         fingerprint: row.fingerprint,
         runId: row.runId,
         runAvailable: Boolean(run),
+        generationId: run?.generationId ?? null,
       };
     },
     async rememberCommand(receipt) {

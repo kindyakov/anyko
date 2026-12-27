@@ -3,33 +3,14 @@ import type { ReactNode } from 'react';
 
 import type { WorkView } from '@anyko/contracts/works';
 
-import type { ReviewField } from '@/features/fact-review/model/review';
+import type { Findings, Origin } from '../../model/candidate-findings';
 
-import {
-  type Evidence,
-  type OpenSource,
-  SourceFragments,
-} from './source-fragments';
+import { type OpenSource, SourceFragments } from './source-fragments';
 
-type Origin = NonNullable<ReviewField['candidates'][number]['origin']>;
-export type CourtSources = NonNullable<
-  ReviewField['candidates'][number]['courtSources']
->;
-export type CreditorSource = NonNullable<
-  ReviewField['candidates'][number]['creditorSource']
->;
 const formatSourceDate = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'medium',
   timeZone: 'UTC',
 });
-
-export type Findings = {
-  origin: Origin;
-  evidence: Evidence[];
-  explanations: Set<string>;
-  courtSources: Map<string, CourtSources>;
-  creditorSources: Map<string, CreditorSource>;
-};
 
 const origins: Record<
   Origin,

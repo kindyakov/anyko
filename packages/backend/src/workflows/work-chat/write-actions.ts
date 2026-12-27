@@ -111,6 +111,7 @@ export async function prepareChatWriter(
           scope,
           { workId: brandWorkId(workId), revision, ...args },
           {
+            authorKind: 'agent',
             afterEdit: (tx, applied) => recordChange(tx, payload, applied),
           },
         );

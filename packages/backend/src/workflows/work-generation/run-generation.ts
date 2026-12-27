@@ -1,12 +1,14 @@
 import { DiagnosticError } from '@anyko/logger';
 
-import { checksum } from '../../modules/documents';
+import { checksum, StorageWriteOutcomeUnknown } from '../../modules/documents';
 import { generateDocument } from '../../modules/generation';
 import type { WorkAttempt } from '../../modules/processing';
 import type { WorkDependencies } from '../work-dependencies';
 import { logWorkFailure } from '../work-execution/failure';
 import { createRunState } from '../work-execution/run-state';
 import { guardWorkRevision, workLockKey } from '../work-guards';
+
+import { readGenerationTemplate } from './read-generation-template';
 
 const DOCX =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -48,54 +50,27 @@ export function createWorkGenerationRun(deps: WorkDependencies) {
         operation: 'work.generation.load',
       });
     const resolved = deps.resolvePackage(record.packageVersion);
-    const pack = resolved.description;
-    let completed = 0;
     await step({ stage: 'generation', status: 'running' });
     for (const file of record.files) {
+      if (file.status !== 'queued') continue;
       signal.throwIfAborted();
       await current();
-      const template = pack.documents.find(
-        (entry) => entry.version === file.templateVersion,
-      );
-      if (!template)
-        throw new DiagnosticError({
-          code: 'PACKAGE_TEMPLATE_MISMATCH',
-          message: 'Шаблон формируемого файла отсутствует в пакете документов.',
-          operation: 'work.generation.readTemplate',
-        });
-      const expected = resolved.templateBytes(template.version);
-      const templateKey = `templates/${template.version}/${template.checksum}.docx`;
-      if (!(await deps.storage.exists(templateKey)))
-        await deps.storage.put(templateKey, expected, DOCX, signal);
-      const source = await deps.storage.get(templateKey, signal);
-      if ((await checksum(source)) !== template.checksum)
-        throw new DiagnosticError({
-          code: 'TEMPLATE_CHECKSUM_MISMATCH',
-          message:
-            'Контрольная сумма шаблона в хранилище отличается от утверждённой.',
-          operation: 'work.generation.readTemplate',
-        });
-      let bytes: Uint8Array;
-      try {
-        bytes = generateDocument(
-          source,
-          resolved.templateData(
-            record.values,
-            template,
-            record.createdAt.toISOString().slice(0, 10),
-          ),
-          {
-            logger: deps.logger,
-            templateVersion: template.version,
-            jobId: run.id,
-            correlationId: run.correlationId,
-          },
-        );
-      } catch (error) {
+      const failFile = async (
+        error: unknown,
+        failure: DiagnosticError['description'],
+      ) => {
+        // Ошибка с неопределённым исходом PUT должна дойти до барьера записи.
+        if (error instanceof StorageWriteOutcomeUnknown) throw error;
+        signal.throwIfAborted();
         await write(async (tx) => {
           await deps.generation
             .in(tx)
-            .internal.failFile(run.workspaceId, record.id, file.id);
+            .internal.failFile(
+              run.workspaceId,
+              record.id,
+              file.id,
+              failure.code,
+            );
           await deps.works
             .in(tx)
             .internal.event(
@@ -105,17 +80,59 @@ export function createWorkGenerationRun(deps: WorkDependencies) {
             );
         });
         logWorkFailure(deps.logger, run, error, {
-          code: 'DOCUMENT_GENERATION_FAILED',
-          message: 'Не удалось сформировать файл из шаблона.',
-          operation: 'work.generation.renderDocument',
+          ...failure,
           state: 'failed',
         });
+      };
+      let bytes: Uint8Array;
+      try {
+        const { template, source } = await readGenerationTemplate(
+          deps.storage,
+          resolved,
+          file.templateVersion,
+          signal,
+        );
+        bytes = generateDocument(
+          source,
+          resolved.templateData(record.values, template, {
+            referenceDate:
+              record.referenceDate ??
+              record.createdAt.toISOString().slice(0, 10),
+            defaultDocumentDate: record.defaultDocumentDate,
+            needsReview: record.needsReview,
+          }),
+          {
+            logger: deps.logger,
+            templateVersion: template.version,
+            jobId: run.id,
+            correlationId: run.correlationId,
+          },
+        );
+      } catch (error) {
+        await failFile(
+          error,
+          error instanceof DiagnosticError
+            ? error.description
+            : {
+                code: 'DOCUMENT_GENERATION_FAILED',
+                message: 'Не удалось сформировать файл из шаблона.',
+                operation: 'work.generation.renderDocument',
+              },
+        );
         continue;
       }
       const key = `generated/${run.workspaceId}/${run.workId}/${deps.newId()}.docx`;
       await deps.generation.internal.stage(run.workspaceId, run.workId, key);
-      // Storage errors propagate to the durable I/O barrier; never hide an unknown PUT outcome.
-      await deps.storage.put(key, bytes, DOCX, signal);
+      try {
+        await deps.storage.put(key, bytes, DOCX, signal);
+      } catch (error) {
+        await failFile(error, {
+          code: 'DOCUMENT_WRITE_FAILED',
+          message: 'Не удалось сохранить сформированный файл.',
+          operation: 'work.generation.writeDocument',
+        });
+        continue;
+      }
       await write(async (tx) => {
         await deps.generation.in(tx).internal.publish({
           workspaceId: run.workspaceId,
@@ -129,17 +146,11 @@ export function createWorkGenerationRun(deps: WorkDependencies) {
           .in(tx)
           .internal.event(run.workspaceId, run.workId, 'generation.file.ready');
       });
-      completed++;
     }
-    const status =
-      completed === record.files.length
-        ? 'succeeded'
-        : completed
-          ? 'partial'
-          : 'failed';
     await write(async (tx, attemptWrite) => {
-      const generation = deps.generation.in(tx).internal;
-      await generation.finish(run.workspaceId, record.id, status);
+      const status = await deps.generation
+        .in(tx)
+        .internal.finish(run.workspaceId, record.id);
       await attemptWrite.step({
         stage: 'generation',
         status: status === 'succeeded' ? 'succeeded' : 'failed',

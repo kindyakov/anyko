@@ -171,8 +171,11 @@ function editCollection(
   const rows: Collection['rows'] = [];
   const values: FieldRow[] = [];
   const seen = new Set<string>();
+  const latest = new Map(history.map((change) => [change.id, change]));
   const retired = new Set(
-    history.filter(({ after }) => after === null).map(({ id }) => id),
+    [...latest.values()]
+      .filter(({ after }) => after === null)
+      .map(({ id }) => id),
   );
   const previousIds = new Map(
     state?.rows.map((row, index) => [row.id, { row, index }]),

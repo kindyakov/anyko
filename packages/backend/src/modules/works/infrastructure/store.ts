@@ -151,16 +151,18 @@ export function createWorkStore(
               },
             },
             ocrRevision: true,
+            uploadGroupId: true,
             removed: true,
             uploaded: true,
           },
           orderBy: { documentId: 'asc' },
         })
-      ).map(({ document, ocrRevision, removed, uploaded }) => ({
+      ).map(({ document, ocrRevision, uploadGroupId, removed, uploaded }) => ({
         id: document.id,
         filename: document.filename,
         deleted: removed || document.deletedAt !== null,
         ocrRevision,
+        uploadGroupId: uploadGroupId?.toString() ?? null,
         uploaded,
         requestKey: document.requestKey,
       }));
@@ -275,13 +277,17 @@ export function createWorkStore(
       if (work.length !== 1) throw new WorkError('REVISION_CONFLICT');
     },
     async event(workspaceId, workId, kind) {
-      await db.workEvent.create({ data: { workspaceId, workId, kind } });
+      await db.workEvent.create({
+        data: { workspaceId, workId, kind },
+        select: { id: true },
+      });
     },
     async events(workspaceId, workId, after) {
       return (
         await db.workEvent.findMany({
           where: { workspaceId, workId, id: { gt: BigInt(after) } },
           orderBy: { id: 'asc' },
+          select: { id: true, kind: true },
           take: 100,
         })
       ).map((row) => ({ id: row.id.toString(), kind: row.kind }));
@@ -292,6 +298,7 @@ export function createWorkStore(
           await db.workEvent.findFirst({
             where: { workspaceId, workId },
             orderBy: { id: 'desc' },
+            select: { id: true },
           })
         )?.id.toString() ?? '0'
       );

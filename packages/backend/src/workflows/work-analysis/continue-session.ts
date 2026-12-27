@@ -1,16 +1,18 @@
 import { hasSubmittedAttachments } from '@anyko/document-values/attachments';
 import { LlmError } from '@anyko/llm';
+import { diagnoseFailure } from '@anyko/logger';
 
 import {
   type AgentSessionContext,
   type DocumentAgents,
   type FieldDefinition,
+  type MaterialType,
 } from '../../modules/agents';
-import type { DocumentAnalysis } from '../../modules/documents';
 import {
   candidatesForContext,
   projectRunFacts,
   selectPackageCandidates,
+  usesDraftHistory,
   type WorkFacts,
 } from '../../modules/facts';
 import { stepOutputSchema, type WorkAttempt } from '../../modules/processing';
@@ -29,19 +31,18 @@ import { guardWorkRevision, workLockKey } from '../work-guards';
 import { attachmentAnalysis } from './attachment-analysis';
 import { passportSourceIds } from './identity-sources';
 import { locateEvidence } from './locate-evidence';
+import { bindMaterialFindings, type FindingSource } from './material-findings';
 import { addUsage, callModel } from './model-call';
 import { runFilledFieldReview } from './review-filled-fields';
 import { digest } from './revision';
 import { runStepwiseAnalysis } from './stepwise-analysis';
 
-export interface ContinuationSource {
-  id: string;
-  ocrRevision: number;
+export interface ContinuationSource extends FindingSource {
   text: string;
-  pdfOcr?: DocumentAnalysis['pdfOcr'];
   visuals: { path: string; description: string }[];
   filename: string;
   digest: string;
+  materialRaster?: boolean;
 }
 
 /** One entry point for continuing a logical work session; transport never owns its context. */
@@ -57,6 +58,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
       WorkDependencies['connections']['internal']['connection']
     >;
     pilotPlan?: AnalysisPlan;
+    materialTypes?: readonly MaterialType[];
     fields: FieldDefinition[];
     packageFields: readonly FieldDefinition[];
     excludedFields?: ReadonlySet<FieldKey> | undefined;
@@ -220,12 +222,26 @@ export function createWorkContinuation(deps: WorkDependencies) {
           previousContext: snapshot.session.context,
           facts: snapshot.facts,
           candidates,
-          documents: input.sources.map(({ id, filename, digest, visuals }) => ({
-            id,
-            filename,
-            digest,
-            images: visuals.map((v) => v.path),
-          })),
+          ...(input.materialTypes?.length && {
+            materialTypes: input.materialTypes,
+          }),
+          documents: input.sources.map(
+            ({
+              id,
+              filename,
+              digest,
+              visuals,
+              materialLocations,
+              materialRaster,
+            }) => ({
+              id,
+              filename,
+              digest,
+              images: visuals.map((v) => v.path),
+              ...(materialLocations && { materialLocations }),
+              ...(materialRaster && { materialRaster }),
+            }),
+          ),
           signal: input.signal,
           assertCurrent,
           readSource,
@@ -301,6 +317,9 @@ export function createWorkContinuation(deps: WorkDependencies) {
                 ...modelInput,
                 enableReasoning: config.extractionEnableReasoning,
                 previousSummary: snapshot.session.context?.summary ?? null,
+                ...(usesDraftHistory(snapshot.work.packageVersion) && {
+                  draftQuestions: true as const,
+                }),
                 ...(input.unreadableSources && {
                   unreadableSources: input.unreadableSources,
                 }),
@@ -310,6 +329,7 @@ export function createWorkContinuation(deps: WorkDependencies) {
               summary: pilot.summary,
               candidates: pilot.candidates,
               usage: pilot.usage,
+              materialFindings: pilot.materialFindings,
               pilot,
             };
           },
@@ -400,9 +420,22 @@ export function createWorkContinuation(deps: WorkDependencies) {
             const works = deps.works.in(tx).internal;
             const sessions = deps.agents.in(tx).internal;
             await guardWorkRevision(works, run, work.revision, signal, 'draft');
+            const pilot = usesDraftHistory(work.packageVersion);
             const acceptedFacts = await facts.acceptRunCandidates({
               workspaceId: run.workspaceId,
               workId: run.workId,
+              ...(pilot && {
+                revisionOrigin: {
+                  previousRevision: work.revision,
+                  packageVersion: work.packageVersion,
+                  authorKind: 'agent' as const,
+                  actorId: run.id,
+                },
+                review: {
+                  runId: run.id,
+                  discrepancies: validOutput?.pilot?.discrepancies ?? [],
+                },
+              }),
               fields: input.fields,
               packageFields: input.packageFields,
               factPolicy: input.factPolicy,
@@ -532,11 +565,42 @@ export function createWorkContinuation(deps: WorkDependencies) {
             });
             await works.event(run.workspaceId, run.workId, 'facts.changed');
           }, signal);
-          return true;
+          return { materialFindings: validOutput?.materialFindings };
         },
         input.signal,
       );
       if (accepted) {
+        if (input.materialTypes?.length && accepted.materialFindings) {
+          const materialTypes = input.materialTypes;
+          void Promise.resolve()
+            .then(async () => {
+              const findings = bindMaterialFindings(
+                accepted.materialFindings,
+                input.sources,
+                materialTypes,
+              );
+              if (findings.length)
+                await deps.works.internal.saveChecklistFindings(
+                  run.workspaceId,
+                  run.workId,
+                  findings,
+                );
+            })
+            .catch((error: unknown) => {
+              const failure = diagnoseFailure(error, {
+                code: 'CHECKLIST_FINDINGS_WRITE_FAILED',
+                message: 'Не удалось сохранить отметки чек-листа.',
+                operation: 'work.checklist.saveFindings',
+              });
+              deps.logger.warn({
+                event: 'work_checklist_findings_unavailable',
+                correlationId: run.correlationId,
+                jobId: run.id,
+                errorCode: failure.code,
+                failure,
+              });
+            });
+        }
         if (fieldReview?.errorCode)
           logWorkFailure(deps.logger, run, fieldReview.cause, {
             code: fieldReview.errorCode,

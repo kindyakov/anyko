@@ -158,7 +158,7 @@ test('review, confirmation and a generation for the current revision lead to doc
       },
     ],
   });
-  expect(workStage(fresh)).toEqual({ kind: 'generated', files: 1 });
+  expect(workStage(fresh)).toEqual({ kind: 'generated', files: 1, total: 2 });
   expect(stepOf(workStage(fresh))).toBe('documents');
 });
 

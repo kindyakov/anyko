@@ -4,6 +4,7 @@ import { candidateSchema } from '../../profiles/candidate';
 import { fieldKeySchema, storedFieldValuesSchema } from '../../profiles/fields';
 
 import { obligationStateSchema } from './obligation-schema';
+import { draftQuestionSchema } from './questions';
 
 export const factsSchema = z
   .object({
@@ -14,6 +15,7 @@ export const factsSchema = z
     needsReview: z.array(fieldKeySchema).optional(),
     candidates: z.array(candidateSchema).max(500),
     obligations: obligationStateSchema.optional(),
+    questions: z.array(draftQuestionSchema).optional(),
   })
   .strict();
 export type WorkFacts = z.infer<typeof factsSchema>;

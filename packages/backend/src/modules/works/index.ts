@@ -5,10 +5,11 @@ import type { DocumentId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
 
-import type { ChecklistLink } from './checklist';
+import type { ChecklistFinding, ChecklistLink } from './checklist';
 
 export { projectChecklist } from './checklist';
 export type {
+  ChecklistFinding,
   ChecklistItem,
   ChecklistLink,
   ChecklistRequirement,
@@ -30,6 +31,7 @@ export const WorkErrors = defineErrors({
   FORBIDDEN: 'forbidden',
   INVALID_WORK_INPUT: 'invalid',
   REVISION_CONFLICT: 'conflict',
+  FILLING_DATE_CHANGED: 'conflict',
   WORK_BUSY: 'conflict',
   LLM_NOT_CONFIGURED: 'precondition',
   NOT_READY: 'precondition',
@@ -56,6 +58,7 @@ export interface WorkSourceRow {
   filename: string;
   deleted: boolean;
   ocrRevision: number | null;
+  uploadGroupId?: string | null;
   uploaded: boolean;
   requestKey: string;
 }
@@ -130,6 +133,15 @@ export interface WorkStore extends WorkDeletionStore {
   ): Promise<boolean>;
   documents(workspaceId: string, workId: string): Promise<WorkSourceRow[]>;
   checklistLinks(workspaceId: string, workId: string): Promise<ChecklistLink[]>;
+  checklistFindings(
+    workspaceId: string,
+    workId: string,
+  ): Promise<ChecklistFinding[]>;
+  saveChecklistFindings(
+    workspaceId: string,
+    workId: string,
+    findings: readonly ChecklistFinding[],
+  ): Promise<void>;
   saveChecklistLink(
     workspaceId: string,
     workId: string,
@@ -257,6 +269,8 @@ export interface WorksPorts {
     | 'get'
     | 'documents'
     | 'checklistLinks'
+    | 'checklistFindings'
+    | 'saveChecklistFindings'
     | 'saveChecklistLink'
     | 'worksForDocument'
     | 'pinPending'

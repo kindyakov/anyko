@@ -37,6 +37,7 @@ import { requirePackage } from '../../../packages/backend/src/runtime/template-a
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
+import { registerDraftHistoryScenarios } from './scenarios/draft-history';
 import { pilotDocxFragments } from './support/bfl-pilot-docx';
 import {
   createBflQuestionProvider,
@@ -922,7 +923,8 @@ test('pilot chat cannot record a major transaction answer, but the lawyer can', 
       mode: 'edit',
       correlationId: crypto.randomUUID(),
     });
-    const afterChat = await until(input, async () => {
+    let status: string | undefined;
+    await until(input, async () => {
       const { items } = await chat.list(scope, {
         workId,
         page: 1,
@@ -931,8 +933,11 @@ test('pilot chat cannot record a major transaction answer, but the lawyer can', 
       const turn = items.find(
         (item) => item.kind === 'chat' && item.runId === runId,
       );
-      return !!turn && !['queued', 'running'].includes(turn.status);
+      status = turn?.status;
+      return status !== undefined && !['queued', 'running'].includes(status);
     });
+    expect(status).toBe('partial');
+    const afterChat = await apiBackend.workHttp.views.get(scope, workId);
     expect(afterChat.facts.values.majorTransactionsAnswer ?? null).toBeNull();
     expect(afterChat.facts.values.firstName).toBe('Синтетика');
     await review.editValues(scope, {
@@ -6708,10 +6713,32 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
     (await read()).facts.obligations?.debts?.rows[1]?.balanceEvidence,
   ).toEqual(attached);
 
+  await review.confirmFacts(scope, {
+    workId: input.workId,
+    revision: after.work.revision,
+  });
+  expect((await read()).facts.obligations?.debts?.history).toEqual(
+    savedRows?.history,
+  );
   const catalog = apiBackend.documentHttp.documents;
   const impact = await catalog.queries.deletionImpact(scope, documentId);
   await catalog.commands.remove(scope, documentId, impact.token);
   const updated = await read();
+  const revisions = await review.revisions(scope, {
+    workId: input.workId,
+    page: 1,
+    pageSize: 10,
+  });
+  expect(revisions).toMatchObject({ baselineRevision: null, items: [] });
+  expect(updated.facts.values.registrationAddress).toBe('Тула');
+  await rejects(
+    review.restoreRevision(scope, {
+      workId: input.workId,
+      revision: updated.work.revision,
+      targetRevision: after.work.revision,
+    }),
+    'NOT_FOUND',
+  );
   expect(updated.facts.values.debts).toMatchObject([
     corrected.cells,
     first.cells,
@@ -6739,4 +6766,33 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
     'Полная задолженность',
   );
   expect(JSON.stringify(savedFacts.payload)).not.toContain(documentId);
+});
+
+registerDraftHistoryScenarios({
+  workHttp: apiBackend.workHttp,
+  documents: apiBackend.documentHttp.documents,
+  createWork: () => create('bfl-bankruptcy-v16'),
+  createLawyer: createChatActor,
+  async revokeLawyer(workspaceId, userId) {
+    await db.membership.delete({
+      where: { workspaceId_userId: { workspaceId, userId } },
+    });
+  },
+  app: fixtureApp,
+  upload,
+  analyze,
+  rejects,
+  until,
+  async withModelFixtures(run) {
+    const saved = { parseFixture, extractFixture, reconcileHook };
+    try {
+      await run(({ parse, extract, reconcile }) => {
+        if (parse) parseFixture = parse;
+        if (extract) extractFixture = extract;
+        if (reconcile) reconcileHook = reconcile;
+      });
+    } finally {
+      ({ parseFixture, extractFixture, reconcileHook } = saved);
+    }
+  },
 });

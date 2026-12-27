@@ -10,10 +10,16 @@ import { isAppError } from '../../../platform/errors';
 import { literalSourceQuote } from '../../../platform/source-quote';
 import type { FactSourceText } from '../../../profiles/agent-policy';
 import {
+  type AnalysisDiscrepancy,
   analysisDiscrepancySchema,
   analysisMissingFieldSchema,
 } from '../../../profiles/analysis-discrepancy';
 import { candidateSchema } from '../../../profiles/candidate';
+import {
+  type FieldDefinition,
+  packageValuesSchema,
+} from '../../../profiles/fields';
+import { canonicalScalar, typedEvidence } from '../../../profiles/value-types';
 
 import {
   analysisProposalsSchema,
@@ -30,6 +36,7 @@ import {
   reviewCreditorCandidates,
 } from './creditor-lookup-tool';
 import type { findCreditor } from './creditor-registry';
+import { createMaterialReadProof } from './material-read-proof';
 import {
   decodeModelFieldValue,
   encodeModelFieldValue,
@@ -38,6 +45,36 @@ import {
 import { createWorkReadTools } from './work-read-tools';
 
 type Candidate = WorkFacts['candidates'][number];
+
+function validateDiscrepancyProposal(
+  proposed: unknown,
+  field: FieldDefinition | undefined,
+  evidence: AnalysisDiscrepancy['evidence'],
+): Pick<AnalysisDiscrepancy, 'proposed' | 'proposalRejection'> {
+  if (proposed === undefined) return {};
+  if (!field) return { proposalRejection: 'multiple_fields' };
+  if (
+    typeof proposed !== 'string' ||
+    !proposed.trim() ||
+    !packageValuesSchema([field], { strictFields: true }).safeParse({
+      [field.key]: proposed,
+    }).success ||
+    canonicalScalar(field, proposed) === undefined
+  ) {
+    return { proposalRejection: 'invalid_value' };
+  }
+
+  const check = typedEvidence(field);
+  const words = proposed.trim().split(/\s+/u).map(RegExp.escape).join('\\s+');
+  const wholeValue = new RegExp(
+    '(?<![\\p{L}\\p{M}\\p{N}‐‑-])' + words + '(?![\\p{L}\\p{M}\\p{N}‐‑-])',
+    'u',
+  );
+  const supported = evidence.some(({ quote }) =>
+    check ? check(proposed, quote) : wholeValue.test(quote),
+  );
+  return supported ? { proposed } : { proposalRejection: 'not_in_evidence' };
+}
 
 function evidenceBinder(input: AnalysisStepInput) {
   const documents = new Map(
@@ -100,8 +137,15 @@ export function createAnalysisStepAgent(options: {
       const bindEvidence = evidenceBinder(input);
       const hasEvidence = async (candidate: Candidate) =>
         !!(await bindEvidence(candidate.evidence)).evidence;
+      const materialTypes = input.materialTypes ?? [];
+      const material = createMaterialReadProof(
+        materialTypes,
+        input.documents,
+        budget.processor,
+      );
       const read = createWorkReadTools({
         ...input,
+        ...(materialTypes.length > 0 && { material }),
         pageCharacters: budget.pageCharacters,
         maxReads: review ? options.reviewMaxReads : options.maxReads,
         ...(review && {
@@ -130,8 +174,9 @@ export function createAnalysisStepAgent(options: {
         id: 'propose-facts',
         description:
           'Сохранить кандидатов текущего шага. evidence — массив объектов с documentId, imagePath (null для текста), quote (дословная копия фрагмента) и page, если физическая страница известна. explanation — null для document, для inference объясни вывод. В feedback проверь статус каждого кандидата и осталось ли поле пустым.',
-        inputSchema: analysisProposalsSchema(fields),
-        execute: async ({ candidates }, { agent }) => {
+        inputSchema: analysisProposalsSchema(fields).extend(material.input),
+        execute: async (args, { agent }) => {
+          const { candidates } = args;
           if (!agent?.toolCallId) throw new Error('MISSING_TOOL_CALL_ID');
           await input.assertCurrent();
           const accepted: { candidate: Candidate; index: number }[] = [];
@@ -217,6 +262,8 @@ export function createAnalysisStepAgent(options: {
             statuses,
             candidates.map(({ field }) => field),
           );
+          if ('materialFindings' in args)
+            material.accept(args.materialFindings);
           const result = {
             ...saved,
             ...(review && { remainingFields: review.remainingFields() }),
@@ -247,12 +294,16 @@ export function createAnalysisStepAgent(options: {
             )
             .min(1)
             .max(100),
+          ...material.input,
         }),
-        execute: async ({ fields }, { agent }) => {
+        execute: async (args, { agent }) => {
+          const { fields } = args;
           if (!review || !agent?.toolCallId)
             throw new Error('ANALYSIS_REVIEW_REQUIRED');
           await input.assertCurrent();
           const result = await review.recordReasons(agent.toolCallId, fields);
+          if ('materialFindings' in args)
+            material.accept(args.materialFindings);
           await input.traceTool?.({
             input: JSON.stringify({ tool: 'record-missing-fields', fields }),
             output: JSON.stringify(result),
@@ -264,8 +315,15 @@ export function createAnalysisStepAgent(options: {
       const reportDiscrepancy = createTool({
         id: 'report-discrepancy',
         description:
-          'Отметить расхождение для юриста с полями, объяснением и двумя дословными цитатами.',
-        inputSchema: analysisDiscrepancySchema,
+          'Отметить расхождение для юриста с полями, объяснением и двумя дословными цитатами.' +
+          (input.draftQuestions
+            ? ' При одном поле можно передать proposed — конкретный вариант из цитаты строкой. Если подходящего варианта в источнике нет, опусти proposed.'
+            : ''),
+        inputSchema: analysisDiscrepancySchema
+          .omit({ proposed: true, proposalRejection: true })
+          .extend(
+            input.draftQuestions ? { proposed: z.unknown().optional() } : {},
+          ),
         execute: async (discrepancy, { agent }) => {
           if (!agent?.toolCallId) throw new Error('MISSING_TOOL_CALL_ID');
           await input.assertCurrent();
@@ -279,18 +337,39 @@ export function createAnalysisStepAgent(options: {
             ).size < 2
           )
             return 'quote_not_found';
+          const { fields, explanation } = discrepancy;
           if (
-            !discrepancy.fields.every((field) =>
-              available.some(({ key }) => key === field),
-            )
+            !fields.every((field) => available.some(({ key }) => key === field))
           )
             return 'field_not_allowed';
-          const result = await input.reportDiscrepancy(agent.toolCallId, {
-            ...discrepancy,
+
+          const definition =
+            fields.length === 1
+              ? input.fields.find(({ key }) => key === fields[0])
+              : undefined;
+          const report = {
+            fields,
+            explanation,
             evidence,
-          });
+            ...validateDiscrepancyProposal(
+              'proposed' in discrepancy ? discrepancy.proposed : undefined,
+              definition,
+              evidence,
+            ),
+          };
+          const status = await input.reportDiscrepancy(
+            agent.toolCallId,
+            report,
+          );
+          const result =
+            status === 'saved' && report.proposalRejection
+              ? { status, proposalRejection: report.proposalRejection }
+              : status;
           await input.traceTool?.({
-            input: JSON.stringify({ tool: 'report-discrepancy', discrepancy }),
+            input: JSON.stringify({
+              tool: 'report-discrepancy',
+              discrepancy: report,
+            }),
             output: JSON.stringify(result),
             status: 'succeeded',
           });
@@ -328,7 +407,7 @@ export function createAnalysisStepAgent(options: {
         id: 'stepwise-work-analysis',
         name: 'Агент работы',
         mastra: options.mastra,
-        inputProcessors: [budget.processor],
+        inputProcessors: [material.processor],
         model: options.gateway.model(
           input.connection,
           {
@@ -354,7 +433,7 @@ export function createAnalysisStepAgent(options: {
               }
             : { proposeFacts, ...court.tools, ...creditor.tools }),
         },
-        instructions: stepwiseAnalysisInstructions,
+        instructions: stepwiseAnalysisInstructions + material.instructions,
       });
       let conversation: Parameters<Agent['stream']>[0] = JSON.stringify({
         sessionId: input.sessionId,
@@ -480,9 +559,11 @@ export function createAnalysisStepAgent(options: {
         summary,
         ...(reviewLimit && { reviewLimit }),
       });
+      const materialFindings = material.values();
       return {
         summary,
         usage: { inputTokens, outputTokens },
+        ...(materialFindings.length > 0 && { materialFindings }),
         ...(reviewLimit && { reviewLimit }),
       };
     } catch (error) {

@@ -1,11 +1,38 @@
 import type { WorkAttempt } from '../../modules/processing';
-import type { WorkSummary } from '../../modules/works';
+import type { WorkSourceRow, WorkSummary } from '../../modules/works';
 import type { WorkDependencies } from '../work-dependencies';
 
 export function analysisContextRevision(work: WorkSummary) {
   // Source membership is fixed for the run, so additions to later groups
   // do not invalidate the current context. Fact edits still change this revision.
   return work.revision - work.inputRevision;
+}
+
+function generationSourcesChanged(
+  run: WorkAttempt['run'],
+  work: WorkSummary,
+  documents: readonly WorkSourceRow[],
+) {
+  const inputChanged = work.inputRevision !== run.inputRevision;
+  if (!run.sourceRevisions) return inputChanged;
+  const revisionById = new Map(
+    documents.map(({ id, ocrRevision }) => [id, ocrRevision]),
+  );
+  if (
+    run.sourceRevisions.some(({ documentId, revision }) => {
+      const current = revisionById.get(documentId);
+      return (
+        current === undefined || (revision !== null && current !== revision)
+      );
+    })
+  )
+    return true;
+  if (!inputChanged) return false;
+  // Незакреплённую связь можно снять и восстановить между проверками.
+  return (
+    documents.length <= run.sourceRevisions.length ||
+    run.sourceRevisions.some(({ revision }) => revision === null)
+  );
 }
 
 // Входы работы могут измениться независимо от состояния попытки.
@@ -23,11 +50,10 @@ export function createRunState(
       );
       if (
         !work ||
-        (run.kind === 'generation' &&
-          work.inputRevision !== run.inputRevision) ||
         docs.some((doc) => doc.deleted) ||
-        (run.kind !== 'generation' &&
-          run.documentIds.some((id) => !docs.some((doc) => doc.id === id)))
+        (run.kind === 'generation'
+          ? generationSourcesChanged(run, work, docs)
+          : run.documentIds.some((id) => !docs.some((doc) => doc.id === id)))
       )
         throw new Error('STALE_WORK_ATTEMPT');
       await attempt.assertCurrent();

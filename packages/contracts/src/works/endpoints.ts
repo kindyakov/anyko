@@ -19,12 +19,16 @@ import {
 import { agentHistoryPage, agentHistoryRunPage } from './agent-history';
 import { workChatMessage, workChatTimeline } from './chat';
 import {
+  draftRevisionHistorySchema,
+  draftRevisionPageSize,
+} from './draft-revisions';
+import {
   createdWorkResponseSchema,
   createWorkSchema,
   defaultWorkPageSize,
   editChecklistLinkSchema,
   editWorkSchema,
-  queuedStatusSchema,
+  queuedGenerationSchema,
   revisionSchema,
   workChecklistResponseSchema,
   workDeletionResponseSchema,
@@ -380,7 +384,8 @@ export const editWorkDocumentRecognition = endpoint({
 });
 
 export const getWorkChecklist = endpoint({
-  summary: 'Возвращает необязательные отметки о материалах работы',
+  summary:
+    'Возвращает необязательные отметки со ссылками на доступные страницы и фрагменты',
   method: 'GET',
   path: '/workspaces/:workspaceId/works/:workId/checklist-items',
   params: workParams,
@@ -463,7 +468,8 @@ export const getWorkPostalCode = endpoint({
 });
 
 export const confirmWork = endpoint({
-  summary: 'Подтверждает сведения работы',
+  summary:
+    'Принимает редакцию пилотного черновика или подтверждает сведения прежнего пакета',
   method: 'POST',
   path: '/workspaces/:workspaceId/works/:workId/confirm',
   params: workParams,
@@ -483,19 +489,77 @@ export const confirmWork = endpoint({
   idempotency: 'natural',
 });
 
+export const listDraftRevisions = endpoint({
+  summary: 'Показывает изменения черновика и историю редакций',
+  method: 'GET',
+  path: '/workspaces/:workspaceId/works/:workId/draft-revisions',
+  params: workParams,
+  query: pageQuery(z.number().int().min(1).max(100), draftRevisionPageSize, {}),
+  response: json(draftRevisionHistorySchema),
+  status: 200,
+  errors: ['FORBIDDEN', 'NOT_FOUND', 'CLEANUP_PENDING', 'INVALID_WORK_INPUT'],
+  invalid: 'INVALID_WORK_INPUT',
+});
+
+export const restoreDraftRevision = endpoint({
+  summary: 'Восстанавливает прежнее состояние черновика новой редакцией',
+  method: 'POST',
+  path: '/workspaces/:workspaceId/works/:workId/draft-revisions/:draftRevisionId/restore',
+  params: workParams.extend({
+    draftRevisionId: z.coerce
+      .number<string | number>()
+      .int()
+      .min(0)
+      .max(2147483647),
+  }),
+  body: json(revisionSchema),
+  response: json(z.strictObject({ status: z.literal('updated') })),
+  status: 200,
+  errors: [
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'CLEANUP_PENDING',
+    'REVISION_CONFLICT',
+    'INVALID_WORK_INPUT',
+  ],
+  invalid: 'INVALID_WORK_INPUT',
+  idempotency: 'natural',
+});
+
+export const resolveDraftQuestion = endpoint({
+  summary:
+    'Закрывает вопрос, сохраняя текущее или применяя предложенное значение',
+  method: 'POST',
+  path: '/workspaces/:workspaceId/works/:workId/draft-questions/:questionId/resolve',
+  params: workParams.extend({ questionId: z.uuid() }),
+  body: json(revisionSchema.extend({ action: z.enum(['keep', 'apply']) })),
+  response: json(z.strictObject({ status: z.literal('updated') })),
+  status: 200,
+  errors: [
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'CLEANUP_PENDING',
+    'REVISION_CONFLICT',
+    'INVALID_WORK_INPUT',
+  ],
+  invalid: 'INVALID_WORK_INPUT',
+  idempotency: 'natural',
+});
+
 export const generateWork = endpoint({
   summary: 'Запускает формирование выходных документов работы',
   method: 'POST',
   path: '/workspaces/:workspaceId/works/:workId/generate',
   params: workParams,
-  body: json(revisionSchema),
-  response: json(queuedStatusSchema),
+  body: json(revisionSchema.extend({ referenceDate: z.iso.date().optional() })),
+  response: json(queuedGenerationSchema),
   status: 202,
   errors: [
     'FORBIDDEN',
     'NOT_FOUND',
     'CLEANUP_PENDING',
     'REVISION_CONFLICT',
+    'FILLING_DATE_CHANGED',
     'WORK_BUSY',
     'NOT_READY',
     'INVALID_WORK_INPUT',

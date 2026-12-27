@@ -39,7 +39,16 @@ export {
   type ChatProgressFeed,
 } from './application/chat-progress';
 import type { AgentToolEvent } from './application/history';
+import type {
+  MaterialLocation,
+  MaterialType,
+} from './application/material-findings';
 import type { AgentSessionStore } from './application/session';
+export {
+  parseMaterialFindings,
+  type MaterialLocation,
+  type MaterialType,
+} from './application/material-findings';
 
 interface AgentDocument {
   id: string;
@@ -88,7 +97,15 @@ export type AnalysisStepInput = WorkReadContext & {
     ): Promise<string[]>;
   };
   unreadableSources?: readonly { filename: string; errorCode: string }[];
-  documents: { id: string; filename: string; images: string[] }[];
+  draftQuestions?: true;
+  materialTypes?: readonly MaterialType[];
+  documents: {
+    id: string;
+    filename: string;
+    images: string[];
+    materialLocations?: readonly MaterialLocation[];
+    materialRaster?: boolean;
+  }[];
   signal: AbortSignal;
   proposeFacts(
     id: string,
@@ -134,6 +151,7 @@ export interface DocumentAgents {
     summary: string;
     usage: AgentUsage;
     reviewLimit?: 'model_calls' | 'reads';
+    materialFindings?: unknown;
   }>;
   ready(): Promise<void>;
   describe(input: {
@@ -184,11 +202,14 @@ export interface DocumentAgents {
     policy: AgentPolicy;
     facts: WorkFacts;
     candidates: WorkFacts['candidates'];
+    materialTypes?: readonly MaterialType[];
     documents: {
       id: string;
       filename: string;
       digest: string;
       images: string[];
+      materialLocations?: readonly MaterialLocation[];
+      materialRaster?: boolean;
     }[];
     signal: AbortSignal;
     assertCurrent(): Promise<void>;
@@ -197,6 +218,7 @@ export interface DocumentAgents {
     summary: string;
     candidates: WorkFacts['candidates'];
     usage: AgentUsage;
+    materialFindings?: unknown;
   }>;
   chat(
     input: Omit<WorkReadContext, 'candidates'> & {
