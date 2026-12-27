@@ -11,3 +11,4 @@ export {
 } from './draft-revisions';
 export * from './endpoints';
 export * from './schemas';
+export type { PackageComparison } from './package-comparison';

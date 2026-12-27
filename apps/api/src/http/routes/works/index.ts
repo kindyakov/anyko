@@ -38,6 +38,7 @@ import {
   getWorkDocumentImage,
   getWorkDocumentResult,
   getWorkDocumentSource,
+  getWorkPackageComparison,
   getWorkPostalCode,
   listDraftRevisions,
   listWorkAnalysisRuns,
@@ -48,6 +49,7 @@ import {
   restoreDraftRevision,
   streamWorkEvents,
   streamWorkspaceEvents,
+  upgradeWorkPackage,
   uploadWorkDocument,
   workChatTimeline,
   workRunSchema,
@@ -343,6 +345,24 @@ export function worksRoutes(
     await review.confirmFacts(scope, { ...body, workId });
     return presentWork(await views.get(scope, workId));
   });
+  route(app, getWorkPackageComparison, ({ scope, params, query }) =>
+    review.comparePackage(scope, {
+      workId: brandWorkId(params.workId),
+      ...query,
+    }),
+  );
+  route(
+    app,
+    upgradeWorkPackage,
+    async ({ scope, params, body, correlationId }) => {
+      await review.upgradePackage(scope, {
+        workId: brandWorkId(params.workId),
+        ...body,
+        correlationId,
+      });
+      return { status: 'updated' as const };
+    },
+  );
   route(app, listDraftRevisions, ({ scope, params, query }) =>
     review.revisions(scope, { workId: brandWorkId(params.workId), ...query }),
   );

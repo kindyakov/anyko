@@ -14,7 +14,10 @@ import {
   WorkInputBlock,
 } from '../work-command-guards';
 
-type Command = Exclude<keyof typeof workCommandPolicy, 'chat' | 'edit'>;
+type Command = Exclude<
+  keyof typeof workCommandPolicy,
+  'chat' | 'edit' | 'upgradePackage'
+>;
 type UnavailableReason =
   | WorkInputBlock['reason']
   | 'CLEANUP_PENDING'

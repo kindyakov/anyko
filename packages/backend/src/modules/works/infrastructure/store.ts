@@ -257,6 +257,7 @@ export function createWorkStore(
         },
         data: {
           revision: { increment: 1 },
+          ...(input.packageVersion && { packageVersion: input.packageVersion }),
           ...(input.inputChanged ? { inputRevision: { increment: 1 } } : {}),
           confirmedRevision: input.confirmed
             ? input.expectedRevision + 1
