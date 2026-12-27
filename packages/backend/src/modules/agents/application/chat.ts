@@ -57,6 +57,7 @@ export interface ChatSourceFragment {
   kind: 'text' | 'table' | 'image' | 'gap';
   origin: 'native' | 'ocr' | 'unverified' | 'unread';
   position: string;
+  raster?: true;
   page?: number;
   block?: number;
   text?: string;

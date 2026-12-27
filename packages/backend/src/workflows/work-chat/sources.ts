@@ -36,6 +36,7 @@ function projectFragment(fragment: SourceFragment): ChatSourceFragment {
     kind,
     origin,
     position: label,
+    ...(position.type === 'raster' && { raster: true }),
     ...(position.type === 'pdf' && { page: position.page }),
     ...(position.type === 'docx' && { block: position.block }),
     ...(text && { text }),

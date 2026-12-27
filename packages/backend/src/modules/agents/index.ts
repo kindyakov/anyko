@@ -43,12 +43,14 @@ import type { AgentToolEvent } from './application/history';
 import type {
   MaterialLocation,
   MaterialType,
+  ObservedMaterialFinding,
 } from './application/material-findings';
 import type { AgentSessionStore } from './application/session';
 export {
   parseMaterialFindings,
   type MaterialLocation,
   type MaterialType,
+  type ObservedMaterialFinding,
 } from './application/material-findings';
 
 interface AgentDocument {
@@ -248,12 +250,7 @@ export interface DocumentAgents {
         rows: Readonly<Record<string, readonly string[]>>;
         unreadable?: readonly string[];
         materialTypes?: readonly MaterialType[];
-        foundMaterial?(report: {
-          requirementKey: string;
-          documentId: string;
-          revision: number;
-          fragmentId: string;
-        }): void;
+        foundMaterial?(report: ObservedMaterialFinding): void;
         outcome(toolCallId: string):
           | {
               status: 'applied' | 'rejected' | 'unchanged';
