@@ -4,31 +4,16 @@ import { z } from 'zod';
 
 import { getWork } from '@anyko/contracts/works';
 
-import {
-  brandDocumentId,
-  type WorkId,
-} from '../../../../packages/backend/src/platform/ids';
-import type { WorkspaceScope } from '../../../../packages/backend/src/platform/scope/workspace-scope';
-import type { ApiBackend } from '../../../../packages/backend/src/runtime';
-import type { fixtureWorkApp } from '../support/work-app';
+import { brandDocumentId } from '../../../../packages/backend/src/platform/ids';
+import type { BflDraftFixture } from '../support/bfl-draft-agent';
 
 export const balanceQuote =
   'Остаток по договору B на 01.12.2026 составляет 700 руб.';
 export const balanceFragmentId = 'balance.4';
 
-export type AddressedDraftScenario = {
-  api: ApiBackend;
-  app: ReturnType<typeof fixtureWorkApp>;
-  scope: WorkspaceScope;
-  workId: WorkId;
+export type AddressedDraftScenario = Omit<BflDraftFixture, 'upload'> & {
   sourceId: string;
   followUp?: 'overwritten' | 'excluded' | 'question' | undefined;
-  configure(
-    operations: { changes: Record<string, unknown>[] }[],
-    outcomes: string[],
-  ): void;
-  checkingDraft(check: () => Promise<void>): void;
-  finished(runId: string): Promise<{ status: string }>;
 };
 
 export async function verifyAddressedDraftDetachment(
