@@ -28,6 +28,7 @@ export async function withWorkerTestDatabase<T>(
     | 'bfl_release'
     | 'bfl_stepwise'
     | 'checklist_isolation'
+    | 'draft_recovery'
     | 'second_profile',
   run: (url: string) => Promise<T>,
 ): Promise<T> {

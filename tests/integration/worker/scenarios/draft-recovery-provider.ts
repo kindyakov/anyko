@@ -1,0 +1,200 @@
+import { z } from 'zod';
+
+const operationTool = 'applyDraftOperations';
+const request = z.object({
+  model: z.string(),
+  stream: z.boolean().optional(),
+  messages: z.array(
+    z.object({
+      role: z.string(),
+      content: z.unknown(),
+      tool_call_id: z.string().optional(),
+    }),
+  ),
+});
+export const recoveryAnswer =
+  'Проверены пять результатов. В черновике пять строк.';
+export const scanQuote = 'Договор № SYN-005';
+export const scanFragment = 'scan.2';
+export const decisionIds = ['first', 'second', 'third', 'fourth', 'fifth'];
+
+export function recoveryProvider() {
+  let decision:
+    | {
+        documentId: string;
+        interrupted: boolean;
+        readScan: boolean;
+        beforeDecision?: (() => Promise<void>) | undefined;
+      }
+    | undefined;
+  let visionCalls = 0;
+  const calls: z.infer<typeof request>['messages'][] = [];
+  const fetchFixture = Object.assign(
+    async (_request: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      if (init?.method !== 'POST') return Response.json({ data: [] });
+      if (!decision) throw new Error('DRAFT_DECISION_EXPECTED');
+      const { model, messages, stream } = request.parse(
+        JSON.parse(z.string().parse(init.body)),
+      );
+      if (model === 'fixture-vision') {
+        visionCalls++;
+        if (stream) {
+          const content = JSON.stringify({ description: scanQuote });
+          const chunk = { id: 'controlled-draft-visual', model };
+          return new Response(
+            [
+              {
+                ...chunk,
+                choices: [
+                  {
+                    index: 0,
+                    delta: { role: 'assistant', content },
+                    finish_reason: null,
+                  },
+                ],
+              },
+              {
+                ...chunk,
+                choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+              },
+            ]
+              .map((part) => 'data: ' + JSON.stringify(part) + '\n\n')
+              .join('') + 'data: [DONE]\n\n',
+            { headers: { 'content-type': 'text/event-stream' } },
+          );
+        }
+        return Response.json({
+          id: 'controlled-draft-visual',
+          model,
+          choices: [
+            {
+              index: 0,
+              finish_reason: 'stop',
+              message: {
+                role: 'assistant',
+                content: JSON.stringify({ description: scanQuote }),
+              },
+            },
+          ],
+        });
+      }
+      calls.push(messages);
+      await decision.beforeDecision?.();
+      const hasResults = messages.some(
+        ({ tool_call_id }) => tool_call_id === 'fifth',
+      );
+      const readOriginal = decision.readScan && calls.length === 1;
+      const data = (choice: Record<string, unknown>) =>
+        'data: ' +
+        JSON.stringify({
+          id: 'controlled-draft-provider',
+          model: 'fixture',
+          choices: [{ index: 0, ...choice }],
+        }) +
+        '\n\n';
+      const operations = decisionIds.map((id, index) => {
+        const name = 'Банк ' + String(index + 1);
+        return {
+          index,
+          id,
+          type: 'function',
+          function: {
+            name: operationTool,
+            arguments: JSON.stringify({
+              changes: [
+                {
+                  field: 'debts',
+                  rowId: 'new:' + id,
+                  column: 'name',
+                  value: name,
+                  evidence: [
+                    {
+                      documentId: decision?.documentId,
+                      fragmentId: 'fixture.1',
+                      quote: name,
+                    },
+                  ],
+                },
+                ...(decision?.readScan && id === 'fifth'
+                  ? [
+                      {
+                        field: 'debts',
+                        rowId: 'new:' + id,
+                        column: 'contractNumber',
+                        value: 'SYN-005',
+                        evidence: [
+                          {
+                            documentId: decision.documentId,
+                            fragmentId: scanFragment,
+                            quote: scanQuote,
+                          },
+                        ],
+                      },
+                    ]
+                  : []),
+              ],
+            }),
+          },
+        };
+      });
+      const requestedRead = [
+        {
+          index: 0,
+          id: 'read-original-fixture',
+          type: 'function',
+          function: {
+            name: 'readOriginal',
+            arguments: JSON.stringify({
+              documentId: decision.documentId,
+              fragmentId: scanFragment,
+              question: 'Прочитай номер договора.',
+            }),
+          },
+        },
+      ];
+      const chunk = data({
+        delta: hasResults
+          ? { role: 'assistant', content: recoveryAnswer }
+          : {
+              role: 'assistant',
+              tool_calls: readOriginal ? requestedRead : operations,
+            },
+        finish_reason: null,
+      });
+      const result = decision.interrupted
+        ? chunk
+        : chunk +
+          data({
+            delta: {},
+            finish_reason: hasResults ? 'stop' : 'tool_calls',
+          }) +
+          'data: [DONE]\n\n';
+      return new Response(result, {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    },
+    { preconnect: fetch.preconnect },
+  );
+  return {
+    calls,
+    fetch: fetchFixture,
+    visionCalls: () => visionCalls,
+    configure: (
+      documentId: string,
+      options: {
+        interrupted?: boolean;
+        readScan?: boolean;
+        beforeDecision?: () => Promise<void>;
+      } = {},
+    ) => {
+      decision = {
+        documentId,
+        interrupted: options.interrupted ?? false,
+        readScan: options.readScan ?? false,
+        beforeDecision: options.beforeDecision,
+      };
+      calls.splice(0);
+      visionCalls = 0;
+    },
+  };
+}
