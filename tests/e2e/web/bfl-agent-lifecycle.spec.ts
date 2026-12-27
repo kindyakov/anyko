@@ -85,7 +85,7 @@ test('adding two files keeps the first five until an explicit review', async ({
   expect(
     initial.sourceCoverage?.filter(
       (file) =>
-        !file.incompleteCatalog && file.pages[0]?.status === 'delivered',
+        !file.incompleteCatalog && file.pages[0]?.status === 'processed',
     ),
   ).toHaveLength(5);
   const calls = await modelCalls(page);

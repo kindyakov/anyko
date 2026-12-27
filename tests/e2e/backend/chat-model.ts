@@ -22,9 +22,41 @@ const userMessage = z.object({
   context: z
     .object({
       sources: z.array(z.object({ id: z.uuid(), filename: z.string() })),
+      inlineSources: z
+        .array(
+          z.object({
+            documentId: z.uuid(),
+            fragmentId: z.string(),
+            text: z.string(),
+          }),
+        )
+        .optional(),
     })
     .optional(),
 });
+
+function recordFixtureResults(context: z.infer<typeof userMessage>['context']) {
+  const calls = context?.inlineSources?.flatMap((fragment) => {
+    const source = context.sources.find(({ id }) => id === fragment.documentId);
+    if (!source?.filename.startsWith('bfl-complete-')) return [];
+    return [
+      {
+        id: `e2e-result-${fragment.documentId}`,
+        type: 'function',
+        function: {
+          name: 'recordSourceResult',
+          arguments: JSON.stringify({
+            documentId: fragment.documentId,
+            fragmentIds: [fragment.fragmentId],
+            note: fragment.text,
+          }),
+        },
+      },
+    ];
+  });
+  if (calls?.length)
+    return { role: 'assistant', content: null, tool_calls: calls };
+}
 
 function sourceQuestionResponse(
   messages: z.infer<typeof completionRequest>['messages'],
@@ -91,10 +123,11 @@ export const chatModelFetch = Object.assign(
       await request.json(),
     );
     const last = messages.at(-1);
-    const userText =
+    const user =
       last?.role === 'user'
-        ? userMessage.parse(JSON.parse(z.string().parse(last.content))).message
+        ? userMessage.parse(JSON.parse(z.string().parse(last.content)))
         : undefined;
+    const userText = user?.message;
     const value = userText === undefined ? undefined : values.get(userText);
     const isWrite = value !== undefined;
     if (
@@ -103,6 +136,7 @@ export const chatModelFetch = Object.assign(
     )
       throw new Error('E2E_WRITE_TOOL_NOT_AVAILABLE');
     const message =
+      recordFixtureResults(user?.context) ??
       sourceQuestionResponse(messages) ??
       (isWrite
         ? {
