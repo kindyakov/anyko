@@ -19,11 +19,7 @@ import type {
 } from './revisions';
 import type { WorkFacts } from './schemas';
 
-export {
-  usesDraftHistory,
-  type DraftHistoryRef,
-  type DraftRevisionOrigin,
-} from './revisions';
+export { usesDraftHistory, type DraftRevisionOrigin } from './revisions';
 
 export {
   candidatesForContext,
