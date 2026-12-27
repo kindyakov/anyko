@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   isTemplateFilling,
   prepareTemplate,
@@ -30,6 +32,8 @@ import type {
 } from '../workflows/work-package';
 
 import { bflTemplateBytes } from './template-assets';
+
+const bflUpgrade = bflPilotUpgrade(isDeepStrictEqual);
 
 export interface ProcessingProfile {
   id: string;
@@ -166,7 +170,7 @@ export function createProcessingProfiles(
       description: pack,
       publication: description,
       ...(pack.version === pilotBflVersion && {
-        upgrade: bflPilotUpgrade,
+        upgrade: bflUpgrade,
       }),
       requiresFillingPreview: pack.version === pilotBflVersion,
       factPolicy: profile.factPolicy,
