@@ -4,6 +4,7 @@ import type { Tx } from '../../platform/transactions';
 
 import type { WorkAttempt } from './application/work-attempt';
 import type {
+  AgentControl,
   LocalSourceRevision,
   RunSourceRevision,
   WorkProcessingStore,
@@ -30,6 +31,7 @@ export interface WorkRunStart {
   workId: WorkId;
   kind: 'analysis' | 'generation' | 'chat';
   waitForSources?: boolean;
+  agentControl?: AgentControl;
   inputRevision: number;
   documentIds: string[];
   localSourceRevisions?: LocalSourceRevision[];
@@ -66,6 +68,7 @@ type WorkMaintenance = Pick<
   | 'agentRuns'
   | 'stopAgentRun'
   | 'resumeAgentRun'
+  | 'analyzedSources'
   | 'waitingAnalyses'
   | 'releaseAnalysis'
   | 'sourceVisuals'

@@ -302,6 +302,9 @@ export function createWorkReadTools(
   input: WorkReadContext &
     SourceInput & {
       encodeValue?: typeof encodeModelFieldValue;
+      readExcludedObligations?(
+        field: 'debts' | 'businessDebts',
+      ): Promise<readonly unknown[]>;
       onFieldPage?(
         field: string,
         offset: number,
@@ -352,6 +355,11 @@ export function createWorkReadTools(
               (question) => question.field === field,
             ),
           }),
+          ...(facts.needsReview?.includes(field) && { needsReview: true }),
+          ...(input.readExcludedObligations &&
+            (field === 'debts' || field === 'businessDebts') && {
+              excludedObligations: await input.readExcludedObligations(field),
+            }),
           ...(field === 'employmentIncome' &&
             hasEmploymentFields(input.fields) && {
               employment: assessEmployment(

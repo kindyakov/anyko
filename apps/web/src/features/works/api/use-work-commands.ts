@@ -11,6 +11,7 @@ import {
   describeWorkCommandError,
   workCommandReasons,
 } from '../model/command-errors';
+import { sourceReviewLabel } from '../model/source-review-label';
 
 import { useGenerateWork } from './generation-command';
 import { invalidateWork, useAnalyzeWork, useConfirmWork } from './mutations';
@@ -123,6 +124,9 @@ export function useWorkCommands(
           {
             documentIds: view.documents.map(({ id }) => id),
             fromUpload: false,
+            ...(sourceReviewLabel(view.sourceChanges) && {
+              intent: 'include-new',
+            }),
           },
           onSuccess,
         );

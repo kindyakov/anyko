@@ -1,5 +1,5 @@
 import type { DocumentResultView } from '../../modules/documents';
-import { type FactEvidence } from '../../modules/facts';
+import { type FactEvidence, usesDraftHistory } from '../../modules/facts';
 import { WorkError } from '../../modules/works';
 import type { DocumentId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -117,14 +117,20 @@ export const updateRecognition =
         );
         if (source.revision === null) throw new WorkError('NOT_READY');
         if (source.revision >= ocrRevision) return;
-        const [previous, next] = await Promise.all([
-          deps.documents.internal.queries.result(source),
-          deps.documents.internal.queries.result({
-            workspaceId,
-            documentId,
-            revision: ocrRevision,
-          }),
-        ]);
+        const draft = usesDraftHistory(work.packageVersion);
+        const next = await deps.documents.internal.queries.result({
+          workspaceId,
+          documentId,
+          revision: ocrRevision,
+        });
+        const refresh = draft
+          ? (evidence: FactEvidence) =>
+              evidence.documentId === documentId ? null : evidence
+          : recognitionEvidence(
+              documentId,
+              await deps.documents.internal.queries.result(source),
+              next,
+            );
         return async (tx, lockRevision) => {
           const [live] = await deps.lockDocumentRevisions(tx, workspaceId, [
             documentId,
@@ -151,9 +157,10 @@ export const updateRecognition =
               workspaceId,
               workId,
               documentId,
-              recognitionEvidence(documentId, previous, next),
+              refresh,
               pack.description.fields,
               pack.factPolicy,
+              draft,
             );
           return {
             confirmed:

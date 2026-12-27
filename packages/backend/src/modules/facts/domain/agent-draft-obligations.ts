@@ -7,8 +7,9 @@ import type {
 } from '../obligation-schema';
 import type { WorkFacts } from '../schemas';
 
-import { editObligations } from './obligation-draft';
+import { editObligations, sameObligationCells } from './obligation-draft';
 import { balanceColumns } from './obligation-evidence';
+import { excludedObligationRows } from './obligation-exclusions';
 
 type Evidence = WorkFacts['candidates'][number]['evidence'][number] & {
   independent?: true;
@@ -96,6 +97,41 @@ export function draftAgentObligations(
       row.cells[change.column] = change.value;
       rowSources.set(sourceKey, sources);
       return true;
+    },
+    conflictingNewRow() {
+      for (const field of ['debts', 'businessDebts'] as const) {
+        const proposed = edits[field];
+        if (!proposed) continue;
+        const recorded = new Set(
+          base.obligations?.[field]?.rows.map(({ id }) => id),
+        );
+        const known = proposed.filter(({ id }) => recorded.has(id));
+        const excluded = excludedObligationRows(base, field);
+        for (const { id, cells } of proposed) {
+          if (recorded.has(id)) continue;
+          if (!cells.contractNumber) continue;
+          const existing = known.find((row) =>
+            sameObligationCells(row.cells, cells),
+          );
+          if (existing)
+            return {
+              field,
+              rowId: existing.id,
+              errorCode: 'OBLIGATION_ALREADY_RECORDED',
+            } as const;
+          const exclusion = excluded.find((row) =>
+            sameObligationCells(row.cells, cells),
+          );
+          if (exclusion)
+            return {
+              field,
+              rowId: exclusion.id,
+              errorCode: 'OBLIGATION_EXCLUDED',
+            } as const;
+          known.push({ id, cells });
+        }
+      }
+      return undefined;
     },
     finish(work: WorkFacts) {
       if (!Object.keys(edits).length) return work;

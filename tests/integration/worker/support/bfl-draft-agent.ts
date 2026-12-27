@@ -54,7 +54,7 @@ export interface BflDraftFixture {
   app: ReturnType<typeof fixtureWorkApp>;
   scope: WorkspaceScope;
   workId: WorkId;
-  upload: () => Promise<string>;
+  upload: (filename?: string) => Promise<string>;
   configure: (
     operations: { changes: Record<string, unknown>[] }[],
     outcomes: string[],
@@ -64,7 +64,7 @@ export interface BflDraftFixture {
 }
 
 export function withBflDraftAgent(
-  fragments: readonly SourceFragment[],
+  fragments: readonly SourceFragment[] | (() => readonly SourceFragment[]),
   run: (fixture: BflDraftFixture) => Promise<void>,
   script?: {
     context: number;
@@ -189,19 +189,22 @@ export function withBflDraftAgent(
             agents,
             storage,
             parser: {
-              parseDocument: () =>
-                Promise.resolve({
+              parseDocument: () => {
+                const parsed =
+                  typeof fragments === 'function' ? fragments() : fragments;
+                return Promise.resolve({
                   markdown:
                     script?.markdown ??
-                    fragments.map(({ text }) => text).join('\n'),
+                    parsed.map(({ text }) => text).join('\n'),
                   processorVersion: 'fixture',
                   images: [],
                   fragmentCatalog: {
                     version: 1,
                     truncated: script?.truncated ?? false,
-                    fragments: [...fragments],
+                    fragments: [...parsed],
                   },
-                }),
+                });
+              },
               eraseAttempt: () => Promise.resolve(),
             },
           },
@@ -254,11 +257,13 @@ export function withBflDraftAgent(
           });
 
           const read = () => api.workHttp.views.get(scope, workId);
-          async function upload() {
+          async function upload(filename = 'Синтетический.pdf') {
             const source = await api.workHttp.intake.uploadDocument(scope, {
               workId,
-              filename: 'Синтетический.pdf',
-              bytes: new TextEncoder().encode('%PDF-1.7\nSynthetic'),
+              filename,
+              bytes: new TextEncoder().encode(
+                '%PDF-1.7\nSynthetic ' + filename,
+              ),
               correlationId: crypto.randomUUID(),
               requestKey: crypto.randomUUID(),
             });

@@ -159,6 +159,9 @@ export function createWorkAgentLifecycle(
           resume: {
             ...run.agentControl.resume,
             revision: input.revision,
+            ...(run.kind === 'work.analysis' && {
+              inputRevision: work.inputRevision,
+            }),
             ...(answer && { answer }),
           },
         });

@@ -10,6 +10,7 @@ import {
   type AgentRunRef,
   type ClaimedWorkRun,
   localSourceRevisionsSchema,
+  type RunSourceRevision,
   sourceRevisionsSchema,
   stepOutputSchema,
   type WorkProcessingStore,
@@ -72,6 +73,28 @@ export function createWorkProcessingStore(
     if (change.count !== 1) throw new Error('STALE_WORK_ATTEMPT');
   };
   return {
+    async analyzedSources(workspaceId, workId) {
+      const runs = await db.run.findMany({
+        where: {
+          workspaceId,
+          workId,
+          kind: 'work.analysis',
+          status: { in: ['succeeded', 'partial'] },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { sourceRevisions: true },
+      });
+      const latest = new Map<string, RunSourceRevision>();
+      for (const { sourceRevisions } of runs) {
+        for (const source of sourceRevisionsSchema.parse(
+          sourceRevisions ?? [],
+        )) {
+          if (source.revision !== null && !latest.has(source.documentId))
+            latest.set(source.documentId, source);
+        }
+      }
+      return [...latest.values()];
+    },
     async commandReceipt(key) {
       const row = await db.workRunCommand.findUnique({
         where: { workspaceId_kind_key: key },
@@ -239,6 +262,7 @@ export function createWorkProcessingStore(
           kind: `work.${input.kind}`,
           inputRevision: input.inputRevision,
           automaticUpload: input.automaticUpload ?? false,
+          ...(input.agentControl && { agentControl: input.agentControl }),
           settingsRevision: input.settingsRevision,
           generationId: input.generationId,
           documentIds: input.documentIds,

@@ -1,5 +1,6 @@
 import type { ConnectionsModule } from '../../modules/connections';
 import type { ResourceLocks } from '../../modules/documents';
+import { usesDraftHistory } from '../../modules/facts';
 import type { ProcessingModule } from '../../modules/processing';
 import { WorkError, type WorksModule } from '../../modules/works';
 import type { WorkId } from '../../platform/ids';
@@ -11,6 +12,7 @@ import {
   workCommandPolicy,
 } from '../work-command-guards';
 import { workRunRequest } from '../work-run-request';
+import { getSourceChanges } from '../work-source-changes';
 
 export const analyzeWork =
   (deps: {
@@ -26,6 +28,7 @@ export const analyzeWork =
       workId: WorkId;
       correlationId: string;
       documentIds?: string[];
+      intent?: 'include-new';
       requestKey?: string;
     },
   ) => {
@@ -36,7 +39,9 @@ export const analyzeWork =
       ? await workRunRequest(
           deps.processing,
           { workspaceId, workId, kind: 'analysis', key: input.requestKey },
-          input.documentIds && { documentIds: input.documentIds },
+          input.intent
+            ? { intent: input.intent }
+            : input.documentIds && { documentIds: input.documentIds },
         )
       : undefined;
     let runId: string | undefined;
@@ -53,6 +58,22 @@ export const analyzeWork =
         },
       },
       async ({ work, documents }) => {
+        const changes =
+          input.intent && usesDraftHistory(work.packageVersion)
+            ? await getSourceChanges(
+                deps.processing,
+                workspaceId,
+                workId,
+                documents,
+              )
+            : undefined;
+        if (
+          input.intent &&
+          (input.documentIds ||
+            !changes ||
+            (!changes.added.length && !changes.recognitionUpdated.length))
+        )
+          throw new WorkError('INVALID_WORK_INPUT');
         const documentIds = input.documentIds ?? documents.map(({ id }) => id);
         const selectedIds = new Set(documentIds);
         const selected = documents.filter(({ id }) => selectedIds.has(id));
@@ -90,6 +111,15 @@ export const analyzeWork =
             inputRevision: work.inputRevision,
             documentIds,
             sourceRevisions,
+            ...(changes && {
+              agentControl: {
+                packageVersion: work.packageVersion,
+                materialChanges: {
+                  added: changes.added,
+                  recognitionUpdated: changes.recognitionUpdated,
+                },
+              },
+            }),
             localSourceRevisions,
             settingsRevision: settings.revision,
             correlationId: input.correlationId,
