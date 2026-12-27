@@ -101,6 +101,7 @@ test(
       expect(await finished(id)).toMatchObject({ status: 'succeeded' });
       expect(refusedClosures).toBe(2);
       const { sourceCoverage } = await api.workHttp.views.get(scope, workId);
+      expect(sourceCoverage?.[0]?.incompleteCatalog).toBe(true);
       expect(sourceCoverage?.[0]?.pages).toEqual([
         { label: 'Страница 1', status: 'partially_delivered' },
         { label: 'Страница 2', status: 'processed' },

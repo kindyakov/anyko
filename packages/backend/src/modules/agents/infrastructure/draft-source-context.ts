@@ -162,10 +162,11 @@ export async function prepareDraftSourceContext(input: {
       continue;
     const fragments = catalog?.fragments ?? [];
     const incompleteCatalog =
-      !catalog || catalog.truncated || !fragments.length;
-    const canSupplement =
-      incompleteCatalog || fragments.some(({ partial }) => partial);
-    if (!canSupplement) completeCatalogs.add(id);
+      !catalog ||
+      catalog.truncated ||
+      !fragments.length ||
+      fragments.some(({ partial }) => partial);
+    if (!incompleteCatalog) completeCatalogs.add(id);
     const parts = fragments.map((fragment) => {
       const { id: fragmentId, position, kind, origin, partial } = fragment;
       const text = sourceText(fragment);
@@ -194,7 +195,7 @@ export async function prepareDraftSourceContext(input: {
       }
       return part;
     });
-    if (canSupplement) {
+    if (incompleteCatalog) {
       const { length } = await input.readSource(id, null);
       if (length) {
         prepared.set(id, { revision, length });

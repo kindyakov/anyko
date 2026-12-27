@@ -217,6 +217,7 @@ export function createChatSourceTools(input: {
           totalLength: fragment.text.length,
           origin: fragment.origin,
           position: fragment.position,
+          ...(fragment.partial && { partial: true }),
           link: markRead(
             agent?.toolCallId,
             args.documentId,
