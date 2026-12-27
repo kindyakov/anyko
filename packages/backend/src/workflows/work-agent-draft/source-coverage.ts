@@ -24,6 +24,7 @@ const sourceState = z.object({
       length: z.number().int().nonnegative(),
       delivered: z.array(range),
       note: z.string().optional(),
+      originalRead: z.literal(true).optional(),
     }),
   ),
 });
@@ -34,12 +35,9 @@ function completelyDelivered(part: SourceState['parts'][number]) {
   return first !== undefined && first[0] === 0 && first[1] === part.length;
 }
 
-function mergeRanges(
-  ranges: readonly [number, number][],
-  next: [number, number],
-) {
+function mergeRanges(ranges: [number, number][]) {
   const merged: [number, number][] = [];
-  for (const [from, to] of [...ranges, next].sort(([a], [b]) => a - b)) {
+  for (const [from, to] of ranges.sort(([a], [b]) => a - b)) {
     const previous = merged.at(-1);
     if (previous && from <= previous[1])
       previous[1] = Math.max(to, previous[1]);
@@ -55,16 +53,35 @@ export function projectSourceCoverage(
   const current = new Map(
     sources.map(({ id, ocrRevision }) => [id, ocrRevision]),
   );
-  return values
-    .map((value) => sourceState.parse(value))
-    .filter(({ documentId, revision }) => {
-      const expected = current.get(documentId);
-      return (
-        current.has(documentId) &&
-        (expected === undefined || expected === revision)
-      );
-    })
-    .map(({ documentId, revision, parts, incompleteCatalog }) => {
+  const states = new Map<string, SourceState>();
+  for (const value of values) {
+    const state = sourceState.parse(value);
+    const { documentId, revision } = state;
+    if (!current.has(documentId)) continue;
+    const expected = current.get(documentId);
+    if (expected !== undefined && expected !== revision) continue;
+    const latest = states.get(documentId);
+    if (!latest) {
+      states.set(documentId, state);
+      continue;
+    }
+    if (latest.revision !== revision) continue;
+    const olderParts = new Map(
+      state.parts.map((part) => [part.fragmentId, part]),
+    );
+    for (const part of latest.parts) {
+      const older = olderParts.get(part.fragmentId);
+      olderParts.delete(part.fragmentId);
+      if (!older || older.length !== part.length) continue;
+      part.delivered = mergeRanges([...part.delivered, ...older.delivered]);
+      if (older.originalRead) part.originalRead = true;
+      if (part.note === undefined && older.note !== undefined)
+        part.note = older.note;
+    }
+    latest.parts.push(...olderParts.values());
+  }
+  return [...states.values()].map(
+    ({ documentId, revision, parts, incompleteCatalog }) => {
       const pages = new Map<string, SourceState['parts']>();
       for (const part of parts) {
         const page = pages.get(part.position);
@@ -77,6 +94,9 @@ export function projectSourceCoverage(
         incompleteCatalog,
         pages: [...pages].map(([label, material]) => ({
           label,
+          ...(material.some(({ originalRead }) => originalRead) && {
+            originalRead: true as const,
+          }),
           ...(material.some(({ kind }) => kind === 'gap') &&
             material.some(({ length }) => length > 0) && {
               hasUnreadableParts: true as const,
@@ -110,7 +130,8 @@ export function projectSourceCoverage(
           },
         ),
       };
-    });
+    },
+  );
 }
 
 export async function createDraftSourceCoverage(
@@ -214,23 +235,30 @@ export async function createDraftSourceCoverage(
       serialize(async () => {
         const updates = new Map<string, SourceState>();
         for (const delivery of deliveries) {
-          const { documentId, revision, fragmentId, from, to } = delivery;
+          const { documentId, revision, fragmentId } = delivery;
           const previous = updates.get(documentId) ?? documents.get(documentId);
-          if (!previous || previous.revision !== revision || from >= to)
-            continue;
+          if (!previous || previous.revision !== revision) continue;
           const part = previous.parts.find(
             (part) => part.fragmentId === fragmentId,
           );
-          if (
-            !part ||
-            to > part.length ||
-            part.delivered.some(([start, end]) => start <= from && end >= to)
-          )
-            continue;
-          const updated = {
-            ...part,
-            delivered: mergeRanges(part.delivered, [from, to]),
-          };
+          if (!part) continue;
+          let updated: typeof part;
+          if (delivery.original) {
+            if (part.originalRead) continue;
+            updated = { ...part, originalRead: true };
+          } else {
+            const { from, to } = delivery;
+            if (
+              from >= to ||
+              to > part.length ||
+              part.delivered.some(([start, end]) => start <= from && end >= to)
+            )
+              continue;
+            updated = {
+              ...part,
+              delivered: mergeRanges([...part.delivered, [from, to]]),
+            };
+          }
           updates.set(documentId, {
             ...previous,
             parts: previous.parts.map((item) =>
@@ -280,6 +308,7 @@ export async function createDraftSourceCoverage(
           totalLength: part.length,
           received: part.delivered,
           unreadable: part.length === 0,
+          ...(part.originalRead && { originalRead: true as const }),
           incomplete: Boolean(part.partial),
         })),
         nextOffset: end < unfinished.length ? end : null,

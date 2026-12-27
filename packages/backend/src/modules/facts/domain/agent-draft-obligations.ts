@@ -25,6 +25,17 @@ function copyRows(facts: WorkFacts, field: ObligationField): ObligationEdit[] {
   );
 }
 
+function sameContractIdentity(
+  left: ObligationEdit['cells'],
+  right: ObligationEdit['cells'],
+) {
+  if (!left.contractNumber || left.contractNumber !== right.contractNumber)
+    return false;
+  if (left.creditorRef || right.creditorRef)
+    return Boolean(left.creditorRef && left.creditorRef === right.creditorRef);
+  return Boolean(left.name && left.name === right.name);
+}
+
 export function draftAgentObligations(
   base: WorkFacts,
   input: {
@@ -110,23 +121,35 @@ export function draftAgentObligations(
         for (const { id, cells } of proposed) {
           if (recorded.has(id)) continue;
           if (!cells.contractNumber) continue;
-          const existing = known.find((row) =>
-            sameObligationCells(row.cells, cells),
-          );
-          if (existing)
-            return {
-              field,
-              rowId: existing.id,
-              errorCode: 'OBLIGATION_ALREADY_RECORDED',
-            } as const;
-          const exclusion = excluded.find((row) =>
-            sameObligationCells(row.cells, cells),
+          const exclusion = excluded.find(
+            (row) =>
+              sameObligationCells(row.cells, cells) ||
+              sameContractIdentity(row.cells, cells),
           );
           if (exclusion)
             return {
               field,
               rowId: exclusion.id,
               errorCode: 'OBLIGATION_EXCLUDED',
+            } as const;
+          const matches = known.filter(
+            (row) =>
+              sameObligationCells(row.cells, cells) ||
+              sameContractIdentity(row.cells, cells),
+          );
+          if (matches.length > 1)
+            return {
+              field,
+              errorCode: 'OBLIGATION_IDENTITY_AMBIGUOUS',
+            } as const;
+          const existing = matches[0];
+          if (existing)
+            return {
+              field,
+              ...(recorded.has(existing.id) && { rowId: existing.id }),
+              errorCode: sameObligationCells(existing.cells, cells)
+                ? 'OBLIGATION_ALREADY_RECORDED'
+                : 'OBLIGATION_IDENTITY_CONFLICT',
             } as const;
           known.push({ id, cells });
         }

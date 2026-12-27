@@ -514,7 +514,6 @@ export function createWorkProcessingStore(
           },
         },
         orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-        distinct: ['documentId'],
         select: { output: true },
       });
       return rows.flatMap(({ output }) => {

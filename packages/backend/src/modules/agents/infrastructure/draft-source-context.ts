@@ -6,6 +6,7 @@ import type { ChatSourceFragment, ChatSourceReader } from '../application/chat';
 import type {
   DraftSourceCoverage,
   SourceDelivery,
+  SourceRead,
 } from '../application/source-coverage';
 import type { WorkReadFacts } from '../schemas';
 
@@ -220,12 +221,9 @@ export async function prepareDraftSourceContext(input: {
   const inlineSources = fits ? inline : [];
   const receipts = new Map<
     string,
-    { token: string; deliveries: SourceDelivery[] }
+    { token: string; deliveries: SourceRead[] }
   >();
-  function record(
-    toolCallId: string | undefined,
-    deliveries: SourceDelivery[],
-  ) {
+  function record(toolCallId: string | undefined, deliveries: SourceRead[]) {
     if (!toolCallId || !deliveries.length) return undefined;
     const token = crypto.randomUUID();
     receipts.set(toolCallId, { token, deliveries });

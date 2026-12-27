@@ -23,10 +23,11 @@ export function SourceCoverage({ coverage }: { coverage: Coverage }) {
         className="mt-2 max-h-52 space-y-1 overflow-y-auto"
         aria-label="Подробности охвата"
       >
-        {pages.map(({ label, status, hasUnreadableParts }) => (
+        {pages.map(({ label, status, hasUnreadableParts, originalRead }) => (
           <li key={label}>
             {label} · {labels[status]}
             {hasUnreadableParts ? ' · есть нечитаемые фрагменты' : ''}
+            {originalRead ? ' · просмотрен фрагмент оригинала' : ''}
           </li>
         ))}
         {remainingTables.map(

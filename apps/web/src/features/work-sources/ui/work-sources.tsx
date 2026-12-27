@@ -142,7 +142,9 @@ export function WorkSources({
             )}
           </div>
         </div>
-        {review && changes && <SourceChanges changes={changes} />}
+        {changes && (review || changes.incomplete !== undefined) && (
+          <SourceChanges changes={changes} />
+        )}
         {view.documents.length > 0 && <div className="mb-4">{dropZone}</div>}
         <UploadBatch
           batch={batch}

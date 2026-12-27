@@ -247,3 +247,35 @@ test(
   }),
   60_000,
 );
+
+test(
+  'analysis records viewing an original separately from the missing local text',
+  withDraftRecovery(async (fixture) => {
+    const work = await fixture.draft('unread');
+    fixture.provider.configure(work.sourceId, { readScan: true });
+    const runId = await fixture.api.workHttp.intake.analyzeWork(fixture.scope, {
+      workId: work.workId,
+      correlationId: crypto.randomUUID(),
+    });
+    await fixture.dispatch();
+
+    expect(fixture.provider.visionCalls()).toBe(1);
+    const current = await work.httpView();
+    expect(current.sourceCoverage).toEqual([
+      expect.objectContaining({
+        documentId: work.sourceId,
+        revision: 1,
+        pages: expect.arrayContaining([
+          { label: 'Страница 2', status: 'unreadable', originalRead: true },
+        ]),
+      }),
+    ]);
+    const history = await work.history(runId);
+    expect(history.sourceCoverage).toEqual(current.sourceCoverage);
+    expect(current.facts.questions?.[0]?.evidence[0]?.scanCheck).toMatchObject({
+      first: 'unread',
+      status: 'missing_first',
+    });
+  }),
+  60_000,
+);
