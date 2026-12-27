@@ -9,6 +9,7 @@ export const visualReadSchema = z.strictObject({
   revision: z.number().int().positive(),
   fragmentId: z.string(),
   description: z.string(),
+  neutral: z.literal(true).optional(),
 });
 type VisualRead = z.infer<typeof visualReadSchema>;
 
@@ -26,17 +27,20 @@ export function trackDraftEvidence(
   const repeats = new Map(
     saved
       .filter(
-        ({ documentId, revision }) => revisions.get(documentId) === revision,
+        ({ documentId, revision, neutral }) =>
+          neutral && revisions.get(documentId) === revision,
       )
       .map((read) => [fragmentKey(read.documentId, read.fragmentId), read]),
   );
   const observedReader: ChatSourceReader | undefined = reader && {
     catalog: (documentId) => reader.catalog(documentId),
-    async original(documentId, fragmentId, question, signal) {
+    original: (documentId, fragmentId, question, signal) =>
+      reader.original(documentId, fragmentId, question, signal),
+    async repeatOriginal(documentId, fragmentId, signal) {
       const result = await reader.original(
         documentId,
         fragmentId,
-        question,
+        'Дословно перепиши читаемый текст на изображении. Сохрани заголовки и порядок строк. Если часть нечитаема, обозначь пропуск.',
         signal,
       );
       const revision = revisions.get(documentId);
@@ -46,6 +50,7 @@ export function trackDraftEvidence(
           revision,
           fragmentId,
           description: result.description,
+          neutral: true,
         });
       return result;
     },

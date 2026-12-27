@@ -212,65 +212,91 @@ export function createChatSourceTools(input: {
         };
       }),
   });
+  async function originalAt(
+    args: z.infer<typeof pageRef> & { materialFindings?: unknown },
+    toolCallId: string | undefined,
+    question: string | null,
+    read: () => ReturnType<ChatSourceReader['original']>,
+  ) {
+    const found = await fragmentFor(args);
+    if (!found) return { status: 'fragment_not_allowed' };
+    const { fragment, revision } = found;
+    const key = JSON.stringify([args.documentId, fragment.id, question]);
+    let pending = originals.get(key);
+    if (!pending) {
+      pending = read();
+      originals.set(key, pending);
+    }
+    const original = await pending;
+    const common = {
+      kind: original.kind,
+      position: fragment.position,
+    };
+    if (original.kind === 'unavailable')
+      return { ...common, link: cite(args.documentId, revision, fragment) };
+    const content = page(
+      original.kind === 'native'
+        ? fragmentText(original.fragment)
+        : original.description,
+      args.offset,
+    );
+    return {
+      ...common,
+      ...content,
+      link: markRead(
+        toolCallId,
+        args.documentId,
+        revision,
+        fragment,
+        content.text,
+      ),
+    };
+  }
   const readOriginal = createTool({
     id: 'read-work-original',
     description:
-      'Сверить оригинал в месте фрагмента по documentId и fragmentId. Возвращает нативное содержимое оригинала или отдельно обозначенное описание изображения. Если просмотр недоступен агенту, link позволит юристу открыть оригинал сам.',
+      'Посмотреть оригинал в месте фрагмента по documentId и fragmentId и задать свободный вопрос. Если просмотр недоступен агенту, link позволит юристу открыть оригинал сам.',
     inputSchema: pageRef.extend({
       question: z.string().trim().min(1).max(400),
       ...material?.input,
     }),
     execute: (args, { agent }) =>
-      withHistory('read-work-original', args, async () => {
-        const found = await fragmentFor(args);
-        if (!found) return { status: 'fragment_not_allowed' };
-        const { fragment, revision } = found;
-        const key = JSON.stringify([
-          args.documentId,
-          fragment.id,
-          args.question,
-        ]);
-        let pending = originals.get(key);
-        if (!pending) {
-          pending = reader.original(
+      withHistory('read-work-original', args, () =>
+        originalAt(args, agent?.toolCallId, args.question, () =>
+          reader.original(
             args.documentId,
-            fragment.id,
+            args.fragmentId,
             args.question,
             input.signal,
-          );
-          originals.set(key, pending);
-        }
-        const original = await pending;
-        const common = {
-          kind: original.kind,
-          position: fragment.position,
-        };
-        if (original.kind === 'unavailable')
-          return {
-            ...common,
-            link: cite(args.documentId, revision, fragment),
-          };
-        const content = page(
-          original.kind === 'native'
-            ? fragmentText(original.fragment)
-            : original.description,
-          args.offset,
-        );
-        return {
-          ...common,
-          ...content,
-          link: markRead(
-            agent?.toolCallId,
-            args.documentId,
-            revision,
-            fragment,
-            content.text,
           ),
-        };
-      }),
+        ),
+      ),
   });
+  const repeat = reader.repeatOriginal;
+  const repeatOriginal =
+    repeat &&
+    createTool({
+      id: 'repeat-work-original',
+      description:
+        'Повторно прочитать фрагмент оригинала без подсказки для проверки обязательных реквизитов скана.',
+      inputSchema: pageRef.extend({
+        ...material?.input,
+      }),
+      execute: (args, { agent }) =>
+        withHistory('repeat-work-original', args, () =>
+          originalAt(args, agent?.toolCallId, null, () =>
+            repeat(args.documentId, args.fragmentId, input.signal),
+          ),
+        ),
+    });
   return {
-    tools: { searchSources, readFragment, readTable, readOriginal },
+    tools: {
+      searchSources,
+      readFragment,
+      readTable,
+      readOriginal,
+      ...(repeatOriginal && { repeatOriginal }),
+    },
     citations: () => [...citations.values()],
   };
 }

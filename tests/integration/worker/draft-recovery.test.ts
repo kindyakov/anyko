@@ -7,6 +7,7 @@ import { brandDocumentId } from '../../../packages/backend/src/platform/ids';
 import { withDraftRecovery } from './scenarios/draft-recovery-fixture';
 import {
   decisionIds,
+  leadingScanQuestion,
   recoveryAnswer,
   scanQuote,
 } from './scenarios/draft-recovery-provider';
@@ -34,6 +35,36 @@ test(
 );
 
 test(
+  'a free visual question does not verify a scanned contract number',
+  withDraftRecovery(async (fixture) => {
+    const work = await fixture.draft();
+    fixture.provider.configure(work.sourceId, {
+      readScan: true,
+      leadingPrompt: true,
+    });
+    const runId = await work.send();
+    await fixture.dispatch();
+
+    expect(JSON.stringify(fixture.provider.visualRequests)).toContain(
+      leadingScanQuestion,
+    );
+    expect(await work.turn(runId)).toMatchObject({
+      status: 'partial',
+      errorCode: 'SCAN_REPEAT_REQUIRED',
+    });
+    const current = await work.view();
+    expect(current.facts.values.debts).toEqual([
+      { name: 'Банк 1' },
+      { name: 'Банк 2' },
+      { name: 'Банк 3' },
+      { name: 'Банк 4' },
+    ]);
+    expect(current.facts.questions).toMatchObject([{ field: 'debts' }]);
+  }),
+  60_000,
+);
+
+test(
   'a recovered worker sends all five outcomes to the next model request and publishes once',
   withDraftRecovery(async (fixture) => {
     const work = await fixture.draft();
@@ -48,6 +79,10 @@ test(
       expect((await work.view()).work.revision).toBe(work.base.work.revision);
       expect(fixture.provider.calls).toHaveLength(2);
       expect(fixture.provider.visionCalls()).toBe(1);
+      const visionInput = JSON.stringify(fixture.provider.visualRequests);
+      expect(visionInput).toContain('Дословно перепиши читаемый текст');
+      expect(visionInput).not.toContain('SYN-005');
+      expect(visionInput).not.toContain('Внеси пять банков в черновик.');
       const read = fixture.provider.calls[1]?.find(
         ({ role }) => role === 'tool',
       );

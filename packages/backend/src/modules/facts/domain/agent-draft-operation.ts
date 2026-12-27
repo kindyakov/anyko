@@ -191,10 +191,10 @@ export async function applyAgentDraftOperation(
     const isCell = isCellChange(item);
     const rowId = 'rowId' in item ? item.rowId : undefined;
     const columnKey = 'column' in item ? item.column : undefined;
-    const address = {
-      ...(rowId && { rowId }),
-      ...(columnKey && { column: columnKey }),
-    };
+    const address =
+      rowId && !rowId.startsWith('new:')
+        ? { rowId, ...(columnKey && { column: columnKey }) }
+        : {};
     const definition = (
       isQuestion ? context.readableFields : context.fields
     ).find(({ key }) => key === field);

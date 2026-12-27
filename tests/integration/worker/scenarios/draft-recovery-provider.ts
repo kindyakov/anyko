@@ -16,6 +16,7 @@ export const recoveryAnswer =
   'Проверены пять результатов. В черновике пять строк.';
 export const scanQuote = 'Договор № SYN-005';
 export const scanFragment = 'scan.2';
+export const leadingScanQuestion = 'Подтверди, что номер договора SYN-005.';
 export const decisionIds = ['first', 'second', 'third', 'fourth', 'fifth'];
 
 export function recoveryProvider() {
@@ -24,10 +25,11 @@ export function recoveryProvider() {
         documentId: string;
         interrupted: boolean;
         readScan: boolean;
+        leadingPrompt: boolean;
         beforeDecision?: (() => Promise<void>) | undefined;
       }
     | undefined;
-  let visionCalls = 0;
+  const visualRequests: z.infer<typeof request>['messages'][] = [];
   const calls: z.infer<typeof request>['messages'][] = [];
   const fetchFixture = Object.assign(
     async (_request: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -37,7 +39,7 @@ export function recoveryProvider() {
         JSON.parse(z.string().parse(init.body)),
       );
       if (model === 'fixture-vision') {
-        visionCalls++;
+        visualRequests.push(messages);
         if (stream) {
           const content = JSON.stringify({ description: scanQuote });
           const chunk = { id: 'controlled-draft-visual', model };
@@ -143,11 +145,11 @@ export function recoveryProvider() {
           id: 'read-original-fixture',
           type: 'function',
           function: {
-            name: 'readOriginal',
+            name: decision.leadingPrompt ? 'readOriginal' : 'repeatOriginal',
             arguments: JSON.stringify({
               documentId: decision.documentId,
               fragmentId: scanFragment,
-              question: 'Прочитай номер договора.',
+              ...(decision.leadingPrompt && { question: leadingScanQuestion }),
             }),
           },
         },
@@ -178,12 +180,14 @@ export function recoveryProvider() {
   return {
     calls,
     fetch: fetchFixture,
-    visionCalls: () => visionCalls,
+    visualRequests,
+    visionCalls: () => visualRequests.length,
     configure: (
       documentId: string,
       options: {
         interrupted?: boolean;
         readScan?: boolean;
+        leadingPrompt?: boolean;
         beforeDecision?: () => Promise<void>;
       } = {},
     ) => {
@@ -191,10 +195,11 @@ export function recoveryProvider() {
         documentId,
         interrupted: options.interrupted ?? false,
         readScan: options.readScan ?? false,
+        leadingPrompt: options.leadingPrompt ?? false,
         beforeDecision: options.beforeDecision,
       };
       calls.splice(0);
-      visionCalls = 0;
+      visualRequests.splice(0);
     },
   };
 }
