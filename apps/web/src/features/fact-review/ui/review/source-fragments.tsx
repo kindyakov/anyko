@@ -7,8 +7,7 @@ import type { SourceSelection } from '@/features/document-recognition';
 
 import { ScanReadings } from './scan-readings';
 
-export type Evidence =
-  WorkView['facts']['candidates'][number]['evidence'][number];
+type Evidence = WorkView['facts']['candidates'][number]['evidence'][number];
 export type OpenSource = (
   document: WorkView['documents'][number],
   page?: number,

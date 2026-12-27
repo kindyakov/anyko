@@ -1,6 +1,8 @@
-import type { Evidence } from './source-fragments';
+import type { WorkView } from '@anyko/contracts/works';
 
-type ScanCheck = NonNullable<Evidence['scanCheck']>;
+type ScanCheck = NonNullable<
+  WorkView['facts']['candidates'][number]['evidence'][number]['scanCheck']
+>;
 
 const originalLabels = {
   ocr: 'Локальное распознавание',
