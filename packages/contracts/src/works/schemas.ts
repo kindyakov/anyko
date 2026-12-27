@@ -229,6 +229,10 @@ export const workResponseSchema = z.object({
   work: workSummarySchema,
   session: agentSessionSchema.nullable().optional(),
   package: documentPackageSchema,
+  draftHistory: z.literal(true).optional(),
+  packageUpgrades: z
+    .array(z.object({ version: z.string(), title: z.string() }))
+    .optional(),
   fillingContext: z
     .object({
       referenceDate: z.iso.date(),

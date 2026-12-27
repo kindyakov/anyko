@@ -20,6 +20,8 @@ const draftRevision = z.strictObject({
   previousRevision: z.number().int().nonnegative(),
   createdAt: z.iso.datetime(),
   restoredFrom: z.number().int().nonnegative().nullable(),
+  packageVersion: z.string().optional(),
+  previousPackageVersion: z.string().nullable().optional(),
   author: z.strictObject({
     kind: z.enum(['lawyer', 'agent']),
     id: z.string().min(1),

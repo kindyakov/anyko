@@ -27,7 +27,9 @@ export async function saveDraftRevision(
   await store.save(ref.workspaceId, ref.workId, after);
   if (
     origin &&
-    (origin.restoredFrom !== undefined || !isDeepStrictEqual(before, after))
+    (origin.restoredFrom !== undefined ||
+      origin.previousPackageVersion !== undefined ||
+      !isDeepStrictEqual(before, after))
   ) {
     if (!store.revisions) throw new Error('DRAFT_REVISION_STORE_UNAVAILABLE');
     await store.revisions.record(
@@ -106,11 +108,13 @@ export async function readDraftHistory(
   policy: FactPolicy | undefined,
   page: number,
   pageSize: number,
+  versionFields: (version: string) => readonly FieldDefinition[],
 ) {
   const revisions = draftRevisionStore(store);
+  const { workspaceId, workId } = ref;
   const [comparison, pageOfRevisions, raw] = await Promise.all([
     revisions.comparison(ref),
-    revisions.list(ref, page, pageSize),
+    revisions.list({ workspaceId, workId }, page, pageSize),
     store.get(ref.workspaceId, ref.workId),
   ]);
   const view = (facts: WorkFacts) =>
@@ -125,19 +129,32 @@ export async function readDraftHistory(
       policy,
     ),
     total: pageOfRevisions.total,
-    items: pageOfRevisions.items.map((revision) => ({
-      revision: revision.revision,
-      previousRevision: revision.previousRevision,
-      createdAt: revision.createdAt,
-      actorId: revision.actorId,
-      authorKind: revision.authorKind,
-      restoredFrom: revision.restoredFrom ?? null,
-      changes: changesBetween(
-        view(revision.before),
-        view(revision.after),
-        fields,
-        policy,
-      ),
-    })),
+    items: pageOfRevisions.items.map((revision) => {
+      const earlier = versionFields(
+        revision.previousPackageVersion ?? revision.packageVersion,
+      );
+      const later = versionFields(revision.packageVersion);
+      const revisionFields = [
+        ...new Map(
+          [...earlier, ...later].map((field) => [field.key, field]),
+        ).values(),
+      ];
+      return {
+        revision: revision.revision,
+        previousRevision: revision.previousRevision,
+        createdAt: revision.createdAt,
+        actorId: revision.actorId,
+        authorKind: revision.authorKind,
+        restoredFrom: revision.restoredFrom ?? null,
+        packageVersion: revision.packageVersion,
+        previousPackageVersion: revision.previousPackageVersion ?? null,
+        changes: changesBetween(
+          withObligationRows(packageFacts(revision.before, earlier), earlier),
+          withObligationRows(packageFacts(revision.after, later), later),
+          revisionFields,
+          policy,
+        ),
+      };
+    }),
   };
 }

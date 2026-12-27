@@ -24,12 +24,15 @@ export interface DraftHistory {
     actorId: string;
     authorKind: DraftRevisionOrigin['authorKind'];
     restoredFrom: number | null;
+    packageVersion: string;
+    previousPackageVersion: string | null;
     changes: DraftFieldChange[];
   }[];
 }
 
 export interface DraftRevisionOrigin {
   readonly previousRevision: number;
+  readonly previousPackageVersion?: string | undefined;
   readonly packageVersion: string;
   readonly authorKind: 'lawyer' | 'agent';
   readonly actorId: string;
@@ -64,12 +67,16 @@ export interface DraftRevisionStore {
     revision: number,
     facts: WorkFacts,
   ): Promise<void>;
+  hasHistory(ref: Omit<DraftHistoryRef, 'packageVersion'>): Promise<boolean>;
   list(
-    ref: DraftHistoryRef,
+    ref: Omit<DraftHistoryRef, 'packageVersion'>,
     page: number,
     pageSize: number,
   ): Promise<{ items: DraftRevision[]; total: number }>;
-  find(ref: DraftHistoryRef, revision: number): Promise<WorkFacts | null>;
+  find(
+    ref: Omit<DraftHistoryRef, 'packageVersion'>,
+    revision: number,
+  ): Promise<{ facts: WorkFacts; packageVersion: string } | null>;
   recorded(ref: DraftHistoryRef, revision: number): Promise<boolean>;
   rewriteSource(
     ref: Omit<DraftHistoryRef, 'packageVersion'>,

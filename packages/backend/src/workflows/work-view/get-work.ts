@@ -11,13 +11,17 @@ import {
 } from '../../modules/facts';
 import type { GenerationModule } from '../../modules/generation';
 import type { ProcessingModule } from '../../modules/processing';
+import type { DocumentPackage } from '../../modules/templates';
 import type { WorksModule } from '../../modules/works';
 import type { Clock } from '../../platform/clock';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import { readFillingDates } from '../work-generation/filling-dates';
 import { requireWork, workLockKey } from '../work-guards';
-import type { ResolveWorkPackage } from '../work-package';
+import {
+  packageUpgradeTargets,
+  type ResolveWorkPackage,
+} from '../work-package';
 
 import { workAvailability } from './work-availability';
 
@@ -28,6 +32,7 @@ export const getWork =
     clock: Clock;
     works: WorksModule;
     resolvePackage: ResolveWorkPackage;
+    availablePackages: () => DocumentPackage[];
     facts: FactsModule;
     processing: ProcessingModule;
     connections: ConnectionsModule;
@@ -69,6 +74,18 @@ export const getWork =
         }
       const resolved = deps.resolvePackage(work.packageVersion);
       const { description: pack, factPolicy } = resolved;
+      const draftHistory =
+        usesDraftHistory(pack.version) ||
+        (!cleanupPending &&
+          (await deps.facts.revisions.hasHistory({
+            workspaceId: scope.workspaceId,
+            workId,
+          })));
+      const packageUpgrades = packageUpgradeTargets(
+        pack,
+        deps.availablePackages(),
+        deps.resolvePackage,
+      ).map(({ version, title }) => ({ version, title }));
       const fillingContext =
         resolved.requiresFillingPreview && !cleanupPending
           ? await readFillingDates(deps.generation.internal, deps.clock, {
@@ -90,6 +107,8 @@ export const getWork =
           ? null
           : await deps.agents.internal.get(scope.workspaceId, workId),
         package: pack,
+        ...(draftHistory && { draftHistory: true as const }),
+        ...(packageUpgrades.length > 0 && { packageUpgrades }),
         fillingContext,
         documents,
         facts: {

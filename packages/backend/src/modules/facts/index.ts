@@ -35,6 +35,7 @@ export {
 } from './domain/values';
 export { projectRunFacts } from './application/project-run-facts';
 export type { WorkFacts } from './schemas';
+export { transferDraft } from './domain/transfer-draft';
 export {
   filterObligationEvidence,
   obligationError,
@@ -122,14 +123,21 @@ export interface FactsPorts {
       policy: FactPolicy | undefined,
       page: number,
       pageSize: number,
+      versionFields: (version: string) => readonly FieldDefinition[],
     ): Promise<DraftHistory>;
+    hasHistory(ref: Omit<DraftHistoryRef, 'packageVersion'>): Promise<boolean>;
     accept(ref: DraftHistoryRef, revision: number): Promise<void>;
     recorded(ref: DraftHistoryRef, revision: number): Promise<boolean>;
+    transfer(
+      ref: DraftHistoryRef,
+      origin: DraftRevisionOrigin,
+      after: WorkFacts,
+    ): Promise<void>;
     restore(
       ref: DraftHistoryRef,
       origin: DraftRevisionOrigin & { restoredFrom: number },
-      fields: readonly FieldDefinition[],
-    ): Promise<boolean>;
+      versionFields: (version: string) => readonly FieldDefinition[],
+    ): Promise<string | null>;
     resolveQuestion(
       ref: DraftHistoryRef,
       origin: DraftRevisionOrigin,

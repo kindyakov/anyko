@@ -16,6 +16,7 @@ export const workCommandPolicy = {
   upload: { right: 'documents.upload', idle: false, clean: true },
   remove: { right: 'documents.delete', idle: false, clean: false },
   attach: { right: 'documents.upload', idle: false, clean: true },
+  upgradePackage: { right: 'works.edit', idle: true, clean: true },
   updateRecognition: { right: 'works.edit', idle: true, clean: true },
   edit: { right: 'works.edit', idle: false, clean: true },
 } as const satisfies Record<
