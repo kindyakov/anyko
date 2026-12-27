@@ -7,6 +7,7 @@ import { brandDocumentId } from '../../../packages/backend/src/platform/ids';
 import { withDraftRecovery } from './scenarios/draft-recovery-fixture';
 import {
   decisionIds,
+  followingDecisionIds,
   leadingScanQuestion,
   recoveryAnswer,
   scanQuote,
@@ -70,7 +71,7 @@ test(
     const work = await fixture.draft();
     fixture.provider.configure(work.sourceId, { readScan: true });
     const runId = await work.send();
-    const restoreLease = await fixture.loseLeaseAfterThree(runId);
+    const restoreLease = await fixture.loseLeaseAfter(runId, 3);
     try {
       await fixture.dispatch();
       expect(
@@ -154,12 +155,65 @@ test(
   60_000,
 );
 test(
+  'a resumed second batch receives its own outcomes and all current row addresses',
+  withDraftRecovery(async (fixture) => {
+    const work = await fixture.draft();
+    fixture.provider.configure(work.sourceId, { multipleBatches: true });
+    const runId = await work.send();
+    const restoreLease = await fixture.loseLeaseAfter(runId, 8);
+    try {
+      await fixture.dispatch();
+      expect(fixture.provider.calls).toHaveLength(2);
+      expect(
+        (await work.history(runId)).items.filter(({ kind }) => kind === 'tool'),
+      ).toHaveLength(8);
+      expect((await work.view()).work.revision).toBe(work.base.work.revision);
+    } finally {
+      await restoreLease();
+    }
+
+    await fixture.restart();
+    await fixture.reconcile();
+    await fixture.dispatch();
+
+    expect(fixture.provider.calls).toHaveLength(3);
+    const resumed = fixture.provider.calls[2] ?? [];
+    expect(
+      resumed
+        .filter(({ role }) => role === 'tool')
+        .map(({ tool_call_id }) => tool_call_id),
+    ).toEqual(followingDecisionIds);
+    const user = resumed.filter(({ role }) => role === 'user').at(-1);
+    const { context } = z
+      .object({
+        context: z.object({
+          obligationRows: z.object({ debts: z.array(z.uuid()) }),
+        }),
+      })
+      .parse(JSON.parse(z.string().parse(user?.content)));
+    const after = await work.view();
+    expect(context.obligationRows.debts).toHaveLength(10);
+    expect(after.facts.obligations?.debts?.rows.map(({ id }) => id)).toEqual(
+      context.obligationRows.debts,
+    );
+    expect(after.facts.values.debts).toEqual(
+      Array.from({ length: 10 }, (_, index) => ({
+        name: 'Банк ' + String(index + 1),
+      })),
+    );
+    expect(after.work.revision).toBe(work.base.work.revision + 1);
+    expect(await work.turn(runId)).toMatchObject({ status: 'succeeded' });
+  }),
+  60_000,
+);
+
+test(
   'a resumed draft with a different revision leaves the lawyer’s change in place',
   withDraftRecovery(async (fixture) => {
     const work = await fixture.draft();
     fixture.provider.configure(work.sourceId);
     const runId = await work.send();
-    const restoreLease = await fixture.loseLeaseAfterThree(runId);
+    const restoreLease = await fixture.loseLeaseAfter(runId, 3);
     try {
       await fixture.dispatch();
     } finally {
@@ -198,7 +252,7 @@ test(
     const work = await fixture.draft();
     fixture.provider.configure(work.sourceId);
     const runId = await work.send();
-    const restoreLease = await fixture.loseLeaseAfterThree(runId);
+    const restoreLease = await fixture.loseLeaseAfter(runId, 3);
     try {
       await fixture.dispatch();
     } finally {
@@ -227,7 +281,7 @@ test(
     const work = await fixture.draft();
     fixture.provider.configure(work.sourceId);
     const runId = await work.send();
-    const restoreLease = await fixture.loseLeaseAfterThree(runId);
+    const restoreLease = await fixture.loseLeaseAfter(runId, 3);
     try {
       await fixture.dispatch();
     } finally {

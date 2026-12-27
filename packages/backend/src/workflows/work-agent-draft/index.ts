@@ -70,22 +70,25 @@ export async function runWorkAgentDraft(
   const fields = modelFields(pack.analysis.fields, policy.modelFields).filter(
     ({ key }) => !manualFields?.includes(key),
   );
-  const obligations = withObligationRows(
-    input.facts,
-    pack.description.fields,
-  ).obligations;
-  const rows = Object.fromEntries(
-    Object.entries(obligations ?? {}).map(([field, state]) => [
-      field,
-      state?.rows.map(({ id }) => id) ?? [],
-    ]),
-  );
+  const rowAddresses = (facts: WorkFacts) => {
+    const obligations = withObligationRows(
+      facts,
+      pack.description.fields,
+    ).obligations;
+    return Object.fromEntries(
+      Object.entries(obligations ?? {}).map(([field, state]) => [
+        field,
+        state?.rows.map(({ id }) => id) ?? [],
+      ]),
+    );
+  };
+  const initialRows = rowAddresses(input.facts);
   const target = input.editTarget;
   if (target) {
     const field = fields.find(({ key }) => key === target.field);
     if (
       !field ||
-      (target.rowId && !rows[field.key]?.includes(target.rowId)) ||
+      (target.rowId && !initialRows[field.key]?.includes(target.rowId)) ||
       (!target.rowId && field.kind !== 'text') ||
       (target.column && !field.columns.some(({ key }) => key === target.column))
     )
@@ -174,6 +177,8 @@ export async function runWorkAgentDraft(
   });
   const interaction = { interactionId, stage };
   const recovered = saved && !saved.response ? execution.recovered() : [];
+  const draftFacts = saved ? await execution.currentFacts() : input.facts;
+  const rows = saved ? rowAddresses(draftFacts) : initialRows;
   const response =
     saved?.response ??
     (await callModel({
@@ -188,7 +193,7 @@ export async function runWorkAgentDraft(
         deps.agents.model.chat({
           ...input,
           assertCurrent,
-          facts: visible(input.facts),
+          facts: visible(draftFacts),
           ...(evidence.reader && { sourceReader: evidence.reader }),
           trace: { correlationId: run.correlationId, jobId: run.id, stage },
           observe: history.observe({

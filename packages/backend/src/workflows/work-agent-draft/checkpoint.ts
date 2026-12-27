@@ -51,13 +51,16 @@ const checkpoint = z
     interactionId: z.uuid(),
     response: draftModelAnswer.nullable(),
     visualReads: z.array(visualReadSchema).optional(),
+    batchStart: z.number().int().nonnegative().optional(),
     operations: z
       .array(z.object({ toolCallId: z.string(), input: z.string() }))
       .max(100),
     outcomes: z.array(outcome).max(100),
   })
   .refine(
-    ({ operations, outcomes, response }) =>
+    ({ batchStart, operations, outcomes, response }) =>
+      (batchStart === undefined ||
+        (batchStart < operations.length && batchStart <= outcomes.length)) &&
       outcomes.length <= operations.length &&
       outcomes.every(({ position }, index) => position === index) &&
       (!response || outcomes.length === operations.length),

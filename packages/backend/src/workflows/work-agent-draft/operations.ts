@@ -162,15 +162,16 @@ export function createDraftExecution(
   return {
     applyPending,
     recovered() {
-      const uniqueIds = new Set(
-        snapshot.operations.map(({ toolCallId }) => toolCallId),
-      );
-      return snapshot.operations.map(({ toolCallId, input }, position) => {
+      const start = snapshot.batchStart ?? 0;
+      const batch = snapshot.operations.slice(start);
+      const uniqueIds = new Set(batch.map(({ toolCallId }) => toolCallId));
+      return batch.map(({ toolCallId, input }, index) => {
+        const position = start + index;
         const outcome = snapshot.outcomes[position];
         if (!outcome) throw new Error('DRAFT_OPERATION_NOT_RECORDED');
         return {
           toolCallId:
-            uniqueIds.size === snapshot.operations.length
+            uniqueIds.size === batch.length
               ? toolCallId
               : 'recovered-draft-operation-' + String(position),
           input: parseOperation(input),
@@ -185,6 +186,7 @@ export function createDraftExecution(
       const next = {
         ...snapshot,
         visualReads: input.visualReads(),
+        batchStart: snapshot.operations.length,
         operations: [
           ...snapshot.operations,
           ...calls.map(({ toolCallId, input }) => ({ toolCallId, input })),

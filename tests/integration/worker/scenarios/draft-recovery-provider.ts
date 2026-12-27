@@ -18,6 +18,13 @@ export const scanQuote = 'Договор № SYN-005';
 export const scanFragment = 'scan.2';
 export const leadingScanQuestion = 'Подтверди, что номер договора SYN-005.';
 export const decisionIds = ['first', 'second', 'third', 'fourth', 'fifth'];
+export const followingDecisionIds = [
+  'sixth',
+  'seventh',
+  'eighth',
+  'ninth',
+  'tenth',
+];
 
 export function recoveryProvider() {
   let decision:
@@ -26,6 +33,7 @@ export function recoveryProvider() {
         interrupted: boolean;
         readScan: boolean;
         leadingPrompt: boolean;
+        multipleBatches: boolean;
         beforeDecision?: (() => Promise<void>) | undefined;
       }
     | undefined;
@@ -82,9 +90,14 @@ export function recoveryProvider() {
       }
       calls.push(messages);
       await decision.beforeDecision?.();
-      const hasResults = messages.some(
+      const hasFirstResults = messages.some(
         ({ tool_call_id }) => tool_call_id === 'fifth',
       );
+      const hasResults = decision.multipleBatches
+        ? messages.some(({ tool_call_id }) => tool_call_id === 'tenth')
+        : hasFirstResults;
+      const secondBatch = decision.multipleBatches && hasFirstResults;
+      const batch = secondBatch ? followingDecisionIds : decisionIds;
       const readOriginal = decision.readScan && calls.length === 1;
       const data = (choice: Record<string, unknown>) =>
         'data: ' +
@@ -94,8 +107,9 @@ export function recoveryProvider() {
           choices: [{ index: 0, ...choice }],
         }) +
         '\n\n';
-      const operations = decisionIds.map((id, index) => {
-        const name = 'Банк ' + String(index + 1);
+      const operations = batch.map((id, index) => {
+        const name =
+          'Банк ' + String(index + 1 + (secondBatch ? decisionIds.length : 0));
         return {
           index,
           id,
@@ -188,6 +202,7 @@ export function recoveryProvider() {
         interrupted?: boolean;
         readScan?: boolean;
         leadingPrompt?: boolean;
+        multipleBatches?: boolean;
         beforeDecision?: () => Promise<void>;
       } = {},
     ) => {
@@ -196,6 +211,7 @@ export function recoveryProvider() {
         interrupted: options.interrupted ?? false,
         readScan: options.readScan ?? false,
         leadingPrompt: options.leadingPrompt ?? false,
+        multipleBatches: options.multipleBatches ?? false,
         beforeDecision: options.beforeDecision,
       };
       calls.splice(0);

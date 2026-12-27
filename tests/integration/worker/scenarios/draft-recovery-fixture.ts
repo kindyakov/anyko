@@ -74,7 +74,10 @@ async function draftRecoveryFixture(databaseUrl: string) {
         parser: {
           parseDocument: () => {
             const material = draftMaterial(
-              'Банк 1\nБанк 2\nБанк 3\nБанк 4\nБанк 5',
+              Array.from(
+                { length: 10 },
+                (_, index) => 'Банк ' + String(index + 1),
+              ).join('\n'),
             );
             const imagePath = 'images/fixture.png';
             material.fragmentCatalog?.fragments.push({
@@ -232,13 +235,13 @@ async function draftRecoveryFixture(databaseUrl: string) {
     };
   }
 
-  async function loseLeaseAfterThree(runId: string) {
-    // Expire the lease at the third commit so the normal recovery path can reclaim the run.
+  async function loseLeaseAfter(runId: string, operationCount: number) {
+    // Expire the lease after the given operation commits so the normal recovery path can reclaim the run.
     await pool.query(`
     CREATE FUNCTION expire_draft_recovery_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
       IF NEW."runId" = TG_ARGV[0] AND
-        jsonb_array_length(NEW.output #> '{draftOperationsCheckpoint,outcomes}') = 3
+        jsonb_array_length(NEW.output #> '{draftOperationsCheckpoint,outcomes}') = TG_ARGV[1]::integer
       THEN
         UPDATE "Run" SET "leaseUntil" = to_timestamp(0) WHERE id = NEW."runId";
       END IF;
@@ -248,7 +251,7 @@ async function draftRecoveryFixture(databaseUrl: string) {
   `);
     await pool.query(`
     CREATE TRIGGER expire_draft_recovery_attempt_after_update
-    AFTER UPDATE ON "RunStep" FOR EACH ROW EXECUTE FUNCTION expire_draft_recovery_attempt('${z.uuid().parse(runId)}')
+    AFTER UPDATE ON "RunStep" FOR EACH ROW EXECUTE FUNCTION expire_draft_recovery_attempt('${z.uuid().parse(runId)}', '${String(z.number().int().min(1).max(100).parse(operationCount))}')
   `);
     return async () => {
       await pool.query(
@@ -275,7 +278,7 @@ async function draftRecoveryFixture(databaseUrl: string) {
     draft,
     dispatch,
     deliveries,
-    loseLeaseAfterThree,
+    loseLeaseAfter,
     stop,
     async restart() {
       await worker.stop();
