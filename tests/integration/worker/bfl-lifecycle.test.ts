@@ -77,6 +77,60 @@ test(
 );
 
 test(
+  'возобновление пересмотра сохраняет принятые изменения после новой дозагрузки',
+  withDraftRecovery(async (fixture) => {
+    const work = await fixture.draft();
+    const { intake, lifecycle } = fixture.api.workHttp;
+    const upload = (filename: string) =>
+      intake.uploadDocument(fixture.scope, {
+        workId: work.workId,
+        filename,
+        bytes: new TextEncoder().encode('%PDF-1.7\nSynthetic ' + filename),
+        correlationId: crypto.randomUUID(),
+        requestKey: crypto.randomUUID(),
+      });
+    fixture.provider.configure(work.sourceId);
+    const original = await intake.analyzeWork(fixture.scope, {
+      workId: work.workId,
+      correlationId: crypto.randomUUID(),
+    });
+    await fixture.dispatch();
+    expect(await work.turn(original)).toMatchObject({ status: 'succeeded' });
+
+    const addition = await upload('Запланированная выписка.pdf');
+    await fixture.dispatch();
+    const runId = await intake.analyzeWork(fixture.scope, {
+      workId: work.workId,
+      intent: 'include-new',
+      correlationId: crypto.randomUUID(),
+    });
+    const target = { workId: work.workId, runId };
+    await lifecycle.stop(fixture.scope, target);
+    await lifecycle.resume(fixture.scope, {
+      ...target,
+      revision: (await work.view()).work.revision,
+    });
+    const followUpStart = fixture.provider.calls.length;
+    const extra = await upload('После возобновления.pdf');
+    await fixture.dispatch();
+    expect(await work.turn(runId)).toMatchObject({ status: 'succeeded' });
+    const requests = fixture.provider.calls.slice(followUpStart);
+    const message = requests[0]?.find(({ role }) => role === 'user')?.content;
+    expect(message).toContain(
+      `"materialChanges":{"added":["${addition.id}"],"recognitionUpdated":[]}`,
+    );
+    expect(message).toContain(work.sourceId);
+    expect(message).not.toContain(extra.id);
+    expect((await work.view()).sourceChanges).toEqual({
+      processed: 2,
+      added: [extra.id],
+      recognitionUpdated: [],
+    });
+  }),
+  60_000,
+);
+
+test(
   'a blocking question saves progress and frees the worker for an explicit saved-revision release',
   withDraftRecovery(async (fixture) => {
     const work = await fixture.draft();

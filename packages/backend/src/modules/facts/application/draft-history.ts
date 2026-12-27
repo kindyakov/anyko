@@ -18,6 +18,27 @@ export function draftRevisionStore(store: FactsStore) {
   return store.revisions;
 }
 
+export function atPublishedObligationRevision(
+  before: WorkFacts,
+  after: WorkFacts,
+  revision: number,
+): WorkFacts {
+  if (!after.obligations) return after;
+  const obligations = { ...after.obligations };
+  for (const field of ['debts', 'businessDebts'] as const) {
+    const collection = obligations[field];
+    if (!collection) continue;
+    const savedLength = before.obligations?.[field]?.history.length ?? 0;
+    obligations[field] = {
+      ...collection,
+      history: collection.history.map((entry, index) =>
+        index < savedLength ? entry : { ...entry, revision },
+      ),
+    };
+  }
+  return { ...after, obligations };
+}
+
 export async function saveDraftRevision(
   store: Pick<FactsStore, 'save' | 'revisions'>,
   ref: Omit<DraftHistoryRef, 'packageVersion'>,

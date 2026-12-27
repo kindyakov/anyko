@@ -140,19 +140,21 @@ export function useAnalyzeWork(workspaceId: string, workId: string) {
   return useMutation({
     mutationFn: async ({
       documentIds,
+      intent,
     }: {
       documentIds: string[];
       fromUpload: boolean;
+      intent?: 'include-new';
     }) => {
       const sorted = documentIds.toSorted();
-      const signature = sorted.join(',');
+      const signature = intent ?? sorted.join(',');
       const key =
         keys.get(signature) ?? createIdempotencyKey(isUnsettledWorkCommand);
       keys.set(signature, key);
       const response = await withIdempotencyKey(key, (idempotencyKey) =>
         callApi(analyzeWork, {
           params: { workspaceId, workId },
-          body: { documentIds: sorted },
+          body: intent ? { intent } : { documentIds: sorted },
           idempotencyKey,
         }),
       );

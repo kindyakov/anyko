@@ -247,6 +247,20 @@ export interface DocumentAgents {
       draftOperations?: {
         mode: 'fill' | 'edit';
         sourceCoverage?: DraftSourceCoverage;
+        materialChanges?: {
+          added: readonly string[];
+          recognitionUpdated: readonly {
+            documentId: string;
+            previousRevision: number;
+          }[];
+        };
+        readExcludedObligations?(field: 'debts' | 'businessDebts'): Promise<
+          readonly {
+            id: string;
+            cells: Record<string, string | null>;
+            reason: string;
+          }[]
+        >;
         target?: AgentDraftTarget;
         continuation?: { question: string; remaining: string; answer: string };
         accept(
@@ -274,6 +288,7 @@ export interface DocumentAgents {
               status: 'applied' | 'rejected' | 'unchanged';
               errorCode?: string | undefined;
               field?: string | undefined;
+              rowId?: string | undefined;
               proposalRejection?: string | undefined;
               createdRows?: Record<string, string> | undefined;
             }

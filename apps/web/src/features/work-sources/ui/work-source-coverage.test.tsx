@@ -24,6 +24,16 @@ test('показывает охват рядом с файлом и отдель
             createdAt: workView.work.createdAt,
           },
         ],
+        sourceChanges: {
+          processed: 5,
+          added: [documentId, '1790c966-3679-485c-a629-e37e4885dfbf'],
+          recognitionUpdated: [
+            {
+              documentId: '4af9ac9f-a495-4740-b333-c6c51890b97c',
+              previousRevision: 1,
+            },
+          ],
+        },
         sourceCoverage: [
           {
             documentId,
@@ -72,6 +82,14 @@ test('показывает охват рядом с файлом и отдель
       onRetry={() => {}}
     />,
   );
+
+  expect(screen.getByText('Обработано 5, ещё 2 не учтены')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Обновлено распознавание у файлов: 1. Проверьте основания.',
+    ),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Учесть новые' })).toBeTruthy();
 
   const files = within(
     screen.getByRole('list', { name: 'Прикреплённые файлы' }),

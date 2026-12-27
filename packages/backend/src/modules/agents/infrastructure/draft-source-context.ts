@@ -118,6 +118,7 @@ export async function prepareDraftSourceContext(input: {
   reader: ChatSourceReader;
   documents: { id: string; filename: string; revision?: number }[];
   pageCharacters: number;
+  inlineDocumentIds?: ReadonlySet<string>;
 }) {
   const { coverage, reader, documents } = input;
   const resumed = coverage
@@ -156,7 +157,7 @@ export async function prepareDraftSourceContext(input: {
         ...(partial !== undefined && { partial }),
         length: text.length,
       };
-      if (text && fits) {
+      if (text && fits && (input.inlineDocumentIds?.has(id) ?? true)) {
         const item = {
           documentId: id,
           revision,

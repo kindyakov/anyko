@@ -11,6 +11,7 @@ import type { WorkDependencies } from '../work-dependencies';
 import { createWorkGenerationRun } from '../work-generation/run-generation';
 
 import { logWorkFailure } from './failure';
+import { isAgentResumeCurrent } from './run-state';
 
 // Исполнение запуска работы: захват попытки, блокировки, выбор анализа или генерации и итог при сбое.
 export function createWorkExecution(
@@ -72,10 +73,7 @@ export function createWorkExecution(
         const execute = async () => {
           if (run.agentControl?.resume) {
             const work = await deps.works.internal.get(workspaceId, run.workId);
-            if (
-              work?.revision !== run.agentControl.resume.revision ||
-              work.packageVersion !== run.agentControl.packageVersion
-            )
+            if (!isAgentResumeCurrent(run, work))
               throw new WorkError('REVISION_CONFLICT');
           }
           if ((run.kind !== 'generation') !== (connection === 'required'))

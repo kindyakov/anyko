@@ -52,6 +52,7 @@ export function createChatAgent(options: {
       );
       const draft = input.draftOperations;
       const coverage = draft?.sourceCoverage;
+      const materialChanges = draft?.materialChanges;
       const budget = createWorkContextBudget(limits, {
         ...(coverage && {
           continueDraft: (current) =>
@@ -73,6 +74,14 @@ export function createChatAgent(options: {
               coverage,
               reader: input.sourceReader,
               documents: input.documents,
+              ...(materialChanges && {
+                inlineDocumentIds: new Set([
+                  ...materialChanges.added,
+                  ...materialChanges.recognitionUpdated.map(
+                    ({ documentId }) => documentId,
+                  ),
+                ]),
+              }),
               pageCharacters: budget.pageCharacters,
             })
           : undefined;
@@ -127,6 +136,9 @@ export function createChatAgent(options: {
         signal,
         pageCharacters: budget.pageCharacters,
         listSourceMetadata: input.documents.length > 0,
+        ...(draft?.readExcludedObligations && {
+          readExcludedObligations: draft.readExcludedObligations,
+        }),
       });
       const sourceTools =
         input.sourceReader && input.documents.length
@@ -163,6 +175,7 @@ export function createChatAgent(options: {
             status: z.enum(['applied', 'rejected', 'unchanged']),
             errorCode: z.string().optional(),
             field: z.string().optional(),
+            rowId: z.string().optional(),
             proposalRejection: z.string().optional(),
             createdRows: z.record(z.string(), z.uuid()).optional(),
           }),
@@ -196,7 +209,9 @@ export function createChatAgent(options: {
         });
       const instructions = draft
         ? (coverage
-            ? 'В первичном поручении учти каждую часть принятого комплекта. Порядок выбирай сам. В малом комплекте данные в inlineSources, в большом используй каталог и пакетное чтение. Поиск показывает только совпадения. Дочитывай остаток по nextOffset. Сохраняй результат изученных фрагментов через recordSourceResult, для недоступных частей явно указывай пробел. readSourceProgress показывает накопленное состояние. '
+            ? materialChanges
+              ? 'Сначала изучи изменения материалов из context.materialChanges. Для прежних источников доступны те же инструменты. Перед созданием строки прочитай поле через readField, сверь текущие строки и исключения. Для OBLIGATION_ALREADY_RECORDED проверь сохранённый адрес rowId. Для OBLIGATION_EXCLUDED оставь исключение в силе и при расхождении поставь вопрос по полю. Фиксируй прочитанные фрагменты через recordSourceResult, явно указывай пробелы. '
+              : 'В первичном поручении учти каждую часть принятого комплекта. Порядок выбирай сам. В малом комплекте данные в inlineSources, в большом используй каталог и пакетное чтение. Поиск показывает только совпадения. Дочитывай остаток по nextOffset. Сохраняй результат изученных фрагментов через recordSourceResult, для недоступных частей явно указывай пробел. readSourceProgress показывает накопленное состояние. '
             : '') +
           'Исследуй доступные источники через инструменты. Передай предложенные изменения через applyDraftOperations. Изменения ещё не опубликованы. При продолжении учти ответ юриста из context.continuation. После передачи ответь кратким итогом исследования и сообщи, что осталось неясным.'
         : mayEdit
@@ -260,6 +275,7 @@ export function createChatAgent(options: {
           }),
           ...(draft && {
             draftMode: draft.mode,
+            ...(materialChanges && { materialChanges }),
             target: draft.target,
             obligationRows: draft.rows,
             ...(draft.continuation && { continuation: draft.continuation }),

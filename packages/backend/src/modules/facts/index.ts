@@ -41,6 +41,7 @@ export { projectRunFacts } from './application/project-run-facts';
 export { factsSchema, type WorkFacts } from './schemas';
 export { applyAgentDraftOperation } from './domain/agent-draft-operation';
 export type { AgentEvidenceRef } from './agent-draft-input';
+export { excludedObligationRows } from './domain/obligation-exclusions';
 export { transferDraft } from './domain/transfer-draft';
 export {
   filterObligationEvidence,
@@ -198,6 +199,7 @@ export interface FactsPorts {
       refresh: (evidence: FactEvidence) => FactEvidence | null,
       fields: readonly FieldDefinition[],
       factPolicy?: FactPolicy,
+      invalidateDraftBasis?: boolean,
     ): Promise<WorkFacts>;
   };
 }

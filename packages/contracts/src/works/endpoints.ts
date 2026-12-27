@@ -374,12 +374,18 @@ export const getWorkDocumentImage = endpoint({
 });
 
 export const analyzeWork = endpoint({
-  summary: 'Принимает поручение по выбранным исходным документам работы',
+  summary:
+    'Принимает поручение по выбранным материалам или по изменениям состава работы',
   method: 'POST',
   path: '/workspaces/:workspaceId/works/:workId/analyze',
   params: workParams,
   body: json(
-    z.strictObject({ documentIds: workDocumentSelectionSchema }).optional(),
+    z
+      .union([
+        z.strictObject({ documentIds: workDocumentSelectionSchema }),
+        z.strictObject({ intent: z.literal('include-new') }),
+      ])
+      .optional(),
   ),
   response: json(z.object({ status: z.literal('queued'), runId: z.uuid() })),
   status: 202,

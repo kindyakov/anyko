@@ -4,7 +4,11 @@ import type {
   DocumentAgents,
   ObservedMaterialFinding,
 } from '../../modules/agents';
-import { withObligationRows, type WorkFacts } from '../../modules/facts';
+import {
+  excludedObligationRows,
+  withObligationRows,
+  type WorkFacts,
+} from '../../modules/facts';
 import type { AgentWait, WorkAttempt } from '../../modules/processing';
 import { WorkError, type WorkSummary } from '../../modules/works';
 import type { Tx } from '../../platform/transactions';
@@ -12,6 +16,10 @@ import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
 import { modelFields } from '../../profiles/agent-policy';
 import { callModel } from '../work-analysis/model-call';
 import type { WorkDependencies } from '../work-dependencies';
+import {
+  analysisContextRevision,
+  isAgentResumeCurrent,
+} from '../work-execution/run-state';
 import { saveChecklistFindingsAfterRun } from '../work-execution/save-checklist-findings';
 import type { WorkPackage } from '../work-package';
 
@@ -105,11 +113,14 @@ export async function runWorkAgentDraft(
       .map(({ id, revision }) => ({ id, revision }))
       .sort((left, right) => left.id.localeCompare(right.id)),
   };
-  if (resume && resume.revision !== work.revision)
+  if (!isAgentResumeCurrent(run, work))
     throw new WorkError('REVISION_CONFLICT');
   const checkpointCurrent =
     stored &&
-    stored.baseRevision === work.revision &&
+    (stored.baseInputRevision === undefined || run.kind !== 'analysis'
+      ? stored.baseRevision === work.revision
+      : stored.baseRevision - stored.baseInputRevision ===
+        analysisContextRevision(work)) &&
     stored.packageVersion === work.packageVersion &&
     isDeepStrictEqual(stored.basis, basis);
   if (
@@ -118,8 +129,15 @@ export async function runWorkAgentDraft(
     (!resume || stored.packageVersion !== work.packageVersion)
   )
     throw new WorkError('REVISION_CONFLICT');
-  const saved = checkpointCurrent ? stored : null;
+  const saved = checkpointCurrent
+    ? {
+        ...stored,
+        baseRevision: work.revision,
+        baseInputRevision: work.inputRevision,
+      }
+    : null;
   const waiting = run.agentControl?.wait;
+  const materialChanges = run.agentControl?.materialChanges;
   const interactionId = saved?.interactionId ?? deps.newId();
   const evidence = trackDraftEvidence(
     input.sourceReader,
@@ -176,6 +194,7 @@ export async function runWorkAgentDraft(
     saved ?? {
       version: 1,
       baseRevision: work.revision,
+      baseInputRevision: work.inputRevision,
       packageVersion: work.packageVersion,
       basis,
       interactionId,
@@ -230,6 +249,22 @@ export async function runWorkAgentDraft(
           draftOperations: {
             mode: run.kind === 'chat' ? 'edit' : 'fill',
             ...(sourceCoverage && { sourceCoverage }),
+            ...(materialChanges && {
+              materialChanges,
+              readExcludedObligations: async (
+                field: 'debts' | 'businessDebts',
+              ) =>
+                excludedObligationRows(
+                  await execution.currentFacts(),
+                  field,
+                ).flatMap(({ documentIds, ...row }) =>
+                  documentIds.every((documentId) =>
+                    allowedSources.has(documentId),
+                  )
+                    ? [row]
+                    : [],
+                ),
+            }),
             ...(input.editTarget && { target: input.editTarget }),
             ...(pack.materialChecklist && {
               materialTypes: pack.materialChecklist.types,

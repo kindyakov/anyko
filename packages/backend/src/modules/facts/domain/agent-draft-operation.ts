@@ -29,6 +29,7 @@ import {
   withObligationRows,
 } from './obligation-draft';
 import { obligationFieldEvidence } from './obligation-evidence';
+import { excludedObligationRows } from './obligation-exclusions';
 import { sameFactValue } from './values';
 
 type Evidence = WorkFacts['candidates'][number]['evidence'][number];
@@ -51,6 +52,7 @@ interface EditContext {
   actorId: string;
   runId: string;
   revision: number;
+  reviewMaterialChanges?: boolean;
   newId(): string;
   verifyEvidence: VerifyEvidence;
 }
@@ -200,6 +202,7 @@ export async function applyAgentDraftOperation(
   const obligations = draftAgentObligations(base, context);
   const changed = new Set<string>();
   const candidates: WorkFacts['candidates'] = [];
+  const refreshed = new Set<string>();
   let proposalRejection: DraftQuestion['proposalRejection'];
   for (const item of operation.data.changes) {
     const { field } = item;
@@ -235,8 +238,20 @@ export async function applyAgentDraftOperation(
     const previousRow =
       isCell &&
       base.obligations?.[rowField]?.rows.find(({ id }) => id === item.rowId);
-    if (isCell && !isNew && !previousRow)
+    if (isCell && !isNew && !previousRow) {
+      if (
+        context.reviewMaterialChanges &&
+        excludedObligationRows(base, rowField).some(
+          ({ id }) => id === item.rowId,
+        )
+      )
+        return {
+          errorCode: 'OBLIGATION_EXCLUDED',
+          field,
+          rowId: item.rowId,
+        } as const;
       return { errorCode: 'ROW_NOT_FOUND', field } as const;
+    }
     if (isCell && !isNew && context.userText && !context.target)
       return { errorCode: 'ROW_ADDRESS_REQUIRED', field } as const;
     if (
@@ -367,9 +382,17 @@ export async function applyAgentDraftOperation(
         );
       if (sameFactValue(values[field] ?? null, value) && !addEvidence) continue;
       values[field] = value;
-      if (addEvidence) candidates.push(candidate);
+      if (addEvidence) {
+        candidates.push(candidate);
+        if (context.reviewMaterialChanges && definition.kind === 'text')
+          refreshed.add(field);
+      }
     }
     changed.add(field);
+  }
+  if (context.reviewMaterialChanges) {
+    const conflict = obligations.conflictingNewRow();
+    if (conflict) return conflict;
   }
   next = { ...next, values };
   try {
@@ -386,6 +409,12 @@ export async function applyAgentDraftOperation(
     facts: {
       ...next,
       candidates: combineCandidates(next.candidates, candidates),
+      ...(next.needsReview &&
+        refreshed.size && {
+          needsReview: next.needsReview.filter(
+            (field) => !refreshed.has(field),
+          ),
+        }),
     },
     changed: [...changed],
     ...(createdRows && { createdRows }),

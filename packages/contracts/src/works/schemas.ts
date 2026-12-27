@@ -285,6 +285,18 @@ export const workResponseSchema = z.object({
     .optional(),
   documents: z.array(documentSchema),
   sourceCoverage: workSourceCoverageSchema.optional(),
+  sourceChanges: z
+    .object({
+      processed: z.number().int().nonnegative(),
+      added: z.array(z.uuid()),
+      recognitionUpdated: z.array(
+        z.object({
+          documentId: z.uuid(),
+          previousRevision: z.number().int().positive(),
+        }),
+      ),
+    })
+    .optional(),
   facts: factsSchema,
   runs: z.array(workRunSchema),
   agentRuns: z.array(workAgentRunSchema).optional(),

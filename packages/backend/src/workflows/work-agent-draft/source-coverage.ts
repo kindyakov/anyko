@@ -123,7 +123,14 @@ export async function createDraftSourceCoverage(
   },
 ): Promise<DraftSourceCoverage> {
   const { attempt, signal } = input;
-  const { workspaceId, workId, id } = attempt.run;
+  const { workspaceId, workId, id, agentControl } = attempt.run;
+  const changes = agentControl?.materialChanges;
+  const changedDocuments =
+    changes &&
+    new Set([
+      ...changes.added,
+      ...changes.recognitionUpdated.map(({ documentId }) => documentId),
+    ]);
   const saved = await deps.processing.internal.sourceCoverage(
     workspaceId,
     workId,
@@ -180,14 +187,16 @@ export async function createDraftSourceCoverage(
     prepare: ({ documentId, revision, incompleteCatalog, parts }) =>
       serialize(async () => {
         if (documents.get(documentId)?.revision === revision) return;
-        await save([
-          {
-            documentId,
-            revision,
-            incompleteCatalog,
-            parts: parts.map((part) => ({ ...part, delivered: [] })),
-          },
-        ]);
+        const state = {
+          documentId,
+          revision,
+          incompleteCatalog,
+          parts: parts.map((part) => ({ ...part, delivered: [] })),
+        };
+        // Индексируем прежние материалы для инструментов, но сохраняем их новый охват после чтения.
+        if (changedDocuments && !changedDocuments.has(documentId))
+          documents.set(documentId, state);
+        else await save([state]);
       }),
     delivered: (deliveries) =>
       serialize(async () => {
