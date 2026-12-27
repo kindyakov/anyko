@@ -8,7 +8,7 @@ import type {
 import type { AnalysisGoal } from '../../profiles/analysis-plan';
 import type { FieldDefinition, FieldKey } from '../../profiles/fields';
 
-import type { AgentSessionContext, WorkFacts } from './schemas';
+import type { AgentSessionContext, WorkFacts, WorkReadFacts } from './schemas';
 export type { FieldDefinition, AgentSessionContext, WorkFacts };
 import type {
   ModelConnection,
@@ -67,8 +67,8 @@ interface AgentUsage {
 }
 export interface WorkReadContext {
   fields: FieldDefinition[];
-  facts: WorkFacts;
-  currentFacts?(): Promise<WorkFacts>;
+  facts: WorkReadFacts;
+  currentFacts?(): Promise<WorkReadFacts>;
   candidates: WorkFacts['candidates'];
   assertCurrent(): Promise<void>;
   readSource(documentId: string, imagePath: string | null): Promise<string>;

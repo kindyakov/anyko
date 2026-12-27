@@ -179,13 +179,21 @@ export async function createDraftSourceCoverage(
   return {
     prepare: ({ documentId, revision, incompleteCatalog, parts }) =>
       serialize(async () => {
-        if (documents.get(documentId)?.revision === revision) return;
+        const previous = documents.get(documentId);
+        const current = previous?.revision === revision ? previous : undefined;
+        const known = new Set(
+          current?.parts.map(({ fragmentId }) => fragmentId),
+        );
+        const newParts = parts
+          .filter(({ fragmentId }) => !known.has(fragmentId))
+          .map((part) => ({ ...part, delivered: [] }));
+        if (current && !newParts.length) return;
         await save([
           {
             documentId,
             revision,
             incompleteCatalog,
-            parts: parts.map((part) => ({ ...part, delivered: [] })),
+            parts: [...(current?.parts ?? []), ...newParts],
           },
         ]);
       }),
@@ -234,6 +242,7 @@ export async function createDraftSourceCoverage(
           return 'not_delivered';
         if (parts.some(({ partial }) => partial))
           return 'incomplete_recognition';
+        if (parts.every((part) => part.note === note)) return 'processed';
         await save([
           {
             ...current,

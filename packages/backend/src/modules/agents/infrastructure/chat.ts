@@ -31,6 +31,8 @@ export function createChatAgent(options: {
   gateway: ReturnType<typeof createModelGateway>;
   timeoutMs: number;
   maxModelCalls: number;
+  draftMaxModelCalls: number;
+  draftMaxReads: number;
   lookupCourt: typeof findArbitrationCourt;
   lookupCreditor: typeof findCreditor;
 }): DocumentAgents['chat'] {
@@ -72,6 +74,7 @@ export function createChatAgent(options: {
           ? await prepareDraftSourceContext({
               coverage,
               reader: input.sourceReader,
+              readSource: input.readSource,
               documents: input.documents,
               pageCharacters: budget.pageCharacters,
             })
@@ -117,12 +120,9 @@ export function createChatAgent(options: {
         ...input,
         candidates: [],
         ...(sourceContext && {
-          readSource: (documentId: string, imagePath: string | null) =>
-            sourceContext.indexed.has(documentId)
-              ? Promise.resolve(
-                  'Используй каталог фрагментов, readSourceBatch или readOriginal для этого файла.',
-                )
-              : input.readSource(documentId, imagePath),
+          completeCatalogs: sourceContext.completeCatalogs,
+          preparedPage: sourceContext.preparedPage,
+          maxReads: options.draftMaxReads,
         }),
         signal,
         pageCharacters: budget.pageCharacters,
@@ -196,7 +196,7 @@ export function createChatAgent(options: {
         });
       const instructions = draft
         ? (coverage
-            ? 'В первичном поручении учти каждую часть принятого комплекта. Порядок выбирай сам. В малом комплекте данные в inlineSources, в большом используй каталог и пакетное чтение. Поиск показывает только совпадения. Дочитывай остаток по nextOffset. Сохраняй результат изученных фрагментов через recordSourceResult, для недоступных частей явно указывай пробел. readSourceProgress показывает накопленное состояние. '
+            ? 'В первичном поручении учти каждую часть принятого комплекта. Порядок выбирай сам. В малом комплекте данные в inlineSources, в большом используй каталог и пакетное чтение. Поиск показывает только совпадения. При неполном каталоге или фрагменте readSource с imagePath=null даёт подготовленный текст той же редакции. Он дополняет каталог, но не закрывает неполный фрагмент. Дочитывай остаток по nextOffset. Сохраняй результат изученных фрагментов через recordSourceResult, для недоступных частей явно указывай пробел. readSourceProgress показывает накопленное состояние. '
             : '') +
           'Исследуй доступные источники через инструменты. Передай предложенные изменения через applyDraftOperations. Изменения ещё не опубликованы. При продолжении учти ответ юриста из context.continuation. После передачи ответь кратким итогом исследования и сообщи, что осталось неясным.'
         : mayEdit
@@ -315,10 +315,17 @@ export function createChatAgent(options: {
             ]
           : []),
       ];
+      const maxSteps = coverage
+        ? options.draftMaxModelCalls
+        : options.maxModelCalls;
       const settings = {
         abortSignal: signal,
-        maxSteps: options.maxModelCalls,
-        ...(draft && { stopWhen: () => wait !== undefined }),
+        maxSteps,
+        ...(draft && {
+          stopWhen: () =>
+            wait !== undefined ||
+            Boolean(coverage && reads.readLimitExceeded()),
+        }),
         prepareStep: async () => {
           await input.assertCurrent();
         },
@@ -344,6 +351,14 @@ export function createChatAgent(options: {
           : await agent.generate(messages, settings);
       if (draft) budget.assertFits();
       if (result.error) throw result.error;
+      if (coverage && !wait) {
+        if (reads.readLimitExceeded()) throw new LlmError('LLM_READ_LIMIT');
+        if (
+          result.steps.length >= maxSteps &&
+          result.steps.at(-1)?.finishReason === 'tool-calls'
+        )
+          throw new LlmError('LLM_STEP_LIMIT');
+      }
       if (result.finishReason === 'length')
         throw new LlmError('LLM_COMPLETION_LIMIT');
       const answer =

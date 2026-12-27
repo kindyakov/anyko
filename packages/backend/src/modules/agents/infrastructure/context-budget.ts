@@ -42,6 +42,10 @@ function* smallerToolBatches<T>(calls: T[]) {
   for (const call of calls) yield [call];
 }
 
+function savedToolResult(name: string) {
+  return name === 'applyDraftOperations' || name === 'recordSourceResult';
+}
+
 export function createWorkContextBudget(
   limits: ModelContextLimits | null,
   options: {
@@ -149,8 +153,23 @@ export function createWorkContextBudget(
 
       // Mastra keeps a parallel batch as one group. If it cannot fit, keep a
       // smaller batch of complete calls/results in the provider request only.
-      for (const calls of smallerToolBatches(latest.calls)) {
-        const ids = new Set(calls.map(({ toolCallId }) => toolCallId));
+      const saved = options.continueDraft
+        ? latest.calls.filter(({ toolName }) => savedToolResult(toolName))
+        : [];
+      const savedIds = new Set(saved.map(({ toolCallId }) => toolCallId));
+      const optional = latest.calls.filter(
+        ({ toolCallId }) => !savedIds.has(toolCallId),
+      );
+      const batches = smallerToolBatches(optional);
+      for (const optionalCalls of [...batches, ...(saved.length ? [[]] : [])]) {
+        const ids = new Set([
+          ...savedIds,
+          ...optionalCalls.map(({ toolCallId }) => toolCallId),
+        ]);
+        if (ids.size === latest.calls.length) continue;
+        const calls = latest.calls.filter(({ toolCallId }) =>
+          ids.has(toolCallId),
+        );
         const assistant = { ...latest.message, content: calls };
         const candidate = [
           ...prompt.slice(0, latest.index),
@@ -180,18 +199,16 @@ export function createWorkContextBudget(
                 ...message,
                 content: message.content.map((part) => ({
                   ...part,
-                  output:
-                    part.toolName === 'applyDraftOperations' ||
-                    part.toolName === 'recordSourceResult'
-                      ? part.output
-                      : {
-                          type: 'json' as const,
-                          value: {
-                            errorCode: 'TOOL_RESULT_NOT_DELIVERED',
-                            action:
-                              'Сузь чтение. Ранее сохранённые результаты доступны через readSourceProgress и инструменты черновика.',
-                          },
+                  output: savedToolResult(part.toolName)
+                    ? part.output
+                    : {
+                        type: 'json' as const,
+                        value: {
+                          errorCode: 'TOOL_RESULT_NOT_DELIVERED',
+                          action:
+                            'Сузь чтение. Ранее сохранённые результаты доступны через readSourceProgress и инструменты черновика.',
                         },
+                      },
                 })),
               }
             : message,

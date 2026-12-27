@@ -7,7 +7,7 @@ import type {
   DraftSourceCoverage,
   SourceDelivery,
 } from '../application/source-coverage';
-import type { WorkFacts } from '../schemas';
+import type { WorkReadFacts } from '../schemas';
 
 const request = z.object({
   messages: z.array(
@@ -37,7 +37,7 @@ const currentMessage = z.looseObject({
 export async function continueDraftWindow(input: {
   current: string;
   coverage: DraftSourceCoverage;
-  facts(): Promise<WorkFacts>;
+  facts(): Promise<WorkReadFacts>;
 }) {
   const { current, coverage } = input;
   const message = currentMessage.parse(parseJson(current));
@@ -53,9 +53,10 @@ export async function continueDraftWindow(input: {
     )
     .map(({ field, evidence }) => ({
       field,
-      evidence: evidence.map(({ documentId, quote }) => ({
+      evidence: evidence.map(({ documentId, quote, fragment }) => ({
         documentId,
         quote,
+        fragment,
       })),
     }));
   const decisions = [...new Set([...facts.manual, ...facts.confirmed])].map(
@@ -64,6 +65,23 @@ export async function continueDraftWindow(input: {
       value: facts.values[field],
     }),
   );
+  const questions = facts.questions ?? [];
+  const summaryQuestions = [
+    ...questions.filter(({ resolved }) => !resolved),
+    ...questions.filter(({ resolved }) => resolved),
+  ].map(({ id, field, rowId, column, explanation, evidence, resolution }) => ({
+    id,
+    field,
+    rowId,
+    column,
+    explanation: explanation.slice(0, 256),
+    evidence: evidence.slice(0, 2).map(({ documentId, fragment, quote }) => ({
+      documentId,
+      fragment,
+      quote: quote.slice(0, 160),
+    })),
+    resolution,
+  }));
   function fit<T>(entries: T[], length: number) {
     const selected: T[] = [];
     for (const entry of entries) {
@@ -80,6 +98,7 @@ export async function continueDraftWindow(input: {
       inlineSources: undefined,
       coverageContinuation: {
         decisions: fit(decisions, 1200),
+        questions: fit(summaryQuestions, 1400),
         reviewFields: facts.needsReview ?? [],
         evidence: fit(evidence, 1000),
         sources: sources.map(
@@ -92,7 +111,7 @@ export async function continueDraftWindow(input: {
         ),
         notes: fit(notes, 2600),
         followUp:
-          'Продолжай поручение. Состояние черновика читай его инструментами, остальные сохранённые заметки доступны через readSourceProgress. При необходимости повторно открой фрагмент по адресу.',
+          'Продолжай поручение. Полные вопросы, основания и решения по полю читай через readField, остаток источника и заметки через readSourceProgress. При необходимости повторно открой фрагмент по адресу.',
       },
     },
   });
@@ -113,9 +132,12 @@ export function sourceText(fragment: ChatSourceFragment) {
     : (fragment.text ?? '');
 }
 
+const preparedTextId = 'prepared.markdown';
+
 export async function prepareDraftSourceContext(input: {
   coverage: DraftSourceCoverage;
   reader: ChatSourceReader;
+  readSource(documentId: string, imagePath: null): Promise<string>;
   documents: { id: string; filename: string; revision?: number }[];
   pageCharacters: number;
 }) {
@@ -130,21 +152,19 @@ export async function prepareDraftSourceContext(input: {
   })[] = [];
   let length = 0;
   let fits = !resumed;
-  const indexed = new Set<string>();
+  const prepared = new Map<string, { revision: number; length: number }>();
+  const completeCatalogs = new Set<string>();
   for (const { id, revision: acceptedRevision } of documents) {
     const catalog = await reader.catalog(id);
-    if (!catalog) {
-      if (acceptedRevision !== undefined)
-        await coverage.prepare({
-          documentId: id,
-          revision: acceptedRevision,
-          incompleteCatalog: true,
-          parts: [],
-        });
+    const revision = acceptedRevision ?? catalog?.revision;
+    if (revision === undefined || (catalog && catalog.revision !== revision))
       continue;
-    }
-    if (catalog.fragments.length) indexed.add(id);
-    const { revision, fragments, truncated } = catalog;
+    const fragments = catalog?.fragments ?? [];
+    const incompleteCatalog =
+      !catalog || catalog.truncated || !fragments.length;
+    const canSupplement =
+      incompleteCatalog || fragments.some(({ partial }) => partial);
+    if (!canSupplement) completeCatalogs.add(id);
     const parts = fragments.map((fragment) => {
       const { id: fragmentId, position, kind, origin, partial } = fragment;
       const text = sourceText(fragment);
@@ -173,10 +193,25 @@ export async function prepareDraftSourceContext(input: {
       }
       return part;
     });
+    if (canSupplement) {
+      const { length } = await input.readSource(id, null);
+      if (length) {
+        prepared.set(id, { revision, length });
+        parts.push({
+          fragmentId: preparedTextId,
+          position: 'Подготовленный текст',
+          kind: 'text',
+          origin: 'unverified',
+          // A Markdown range does not certify the completeness of the OCR.
+          partial: true,
+          length,
+        });
+      }
+    }
     await coverage.prepare({
       documentId: id,
       revision,
-      incompleteCatalog: truncated || !parts.length,
+      incompleteCatalog,
       parts,
     });
   }
@@ -185,15 +220,48 @@ export async function prepareDraftSourceContext(input: {
     string,
     { token: string; deliveries: SourceDelivery[] }
   >();
+  function record(
+    toolCallId: string | undefined,
+    deliveries: SourceDelivery[],
+  ) {
+    if (!toolCallId || !deliveries.length) return undefined;
+    const token = crypto.randomUUID();
+    receipts.set(toolCallId, { token, deliveries });
+    return token;
+  }
   return {
     inlineSources,
     resumed,
-    indexed,
-    record: (toolCallId: string | undefined, deliveries: SourceDelivery[]) => {
-      if (!toolCallId || !deliveries.length) return undefined;
-      const token = crypto.randomUUID();
-      receipts.set(toolCallId, { token, deliveries });
-      return token;
+    completeCatalogs,
+    record,
+    preparedPage(
+      this: void,
+      documentId: string,
+      offset: number,
+      text: string,
+      toolCallId?: string,
+    ) {
+      const source = prepared.get(documentId);
+      if (!source) return undefined;
+      return {
+        revision: source.revision,
+        fragmentId: preparedTextId,
+        totalLength: source.length,
+        sourceDelivery: record(
+          toolCallId,
+          text
+            ? [
+                {
+                  documentId,
+                  revision: source.revision,
+                  fragmentId: preparedTextId,
+                  from: offset,
+                  to: offset + text.length,
+                },
+              ]
+            : [],
+        ),
+      };
     },
     observe(observe: ProviderCallObserver | undefined): ProviderCallObserver {
       return async (payload) => {
@@ -228,11 +296,10 @@ export async function prepareDraftSourceContext(input: {
               : [];
           }) ?? [];
         return {
-          release: reservation.release,
-          async finish(result) {
-            await reservation.finish(result);
-            if (result.status === 'responded')
-              await coverage.delivered([...inlineDelivered, ...delivered]);
+          ...reservation,
+          async acceptResponse() {
+            await reservation.acceptResponse?.();
+            await coverage.delivered([...inlineDelivered, ...delivered]);
           },
         };
       };

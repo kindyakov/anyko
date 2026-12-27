@@ -69,6 +69,12 @@ export function withBflDraftAgent(
   script?: {
     context: number;
     prompt?: number;
+    markdown?: string;
+    truncated?: boolean;
+    failCoverageDelivery?: boolean;
+    draftMaxModelCalls?: number;
+    draftMaxReads?: number;
+    maxProviderCalls?: number;
     calls(body: z.infer<typeof requestBody>): FixtureToolCall[];
   },
 ) {
@@ -89,6 +95,8 @@ export function withBflDraftAgent(
         let observedOutcomes: string[] | undefined;
         const agents = createDocumentAgents({
           pool,
+          draftMaxModelCalls: script?.draftMaxModelCalls,
+          draftMaxReads: script?.draftMaxReads,
           fetch: Object.assign(
             async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
               const request = new Request(url, init);
@@ -151,6 +159,8 @@ export function withBflDraftAgent(
           { write: () => {} },
         );
         const config = integrationConfig({ databaseUrl, redisUrl });
+        if (config.worker && script?.maxProviderCalls !== undefined)
+          config.worker.modelMaxProviderCalls = script.maxProviderCalls;
         const files = new Map<string, Uint8Array>();
         const storage = {
           exists: (key: string) => Promise.resolve(files.has(key)),
@@ -181,12 +191,14 @@ export function withBflDraftAgent(
             parser: {
               parseDocument: () =>
                 Promise.resolve({
-                  markdown: fragments.map(({ text }) => text).join('\n'),
+                  markdown:
+                    script?.markdown ??
+                    fragments.map(({ text }) => text).join('\n'),
                   processorVersion: 'fixture',
                   images: [],
                   fragmentCatalog: {
                     version: 1,
-                    truncated: false,
+                    truncated: script?.truncated ?? false,
                     fragments: [...fragments],
                   },
                 }),
@@ -197,6 +209,20 @@ export function withBflDraftAgent(
         let worker: Awaited<ReturnType<typeof startJobWorker>> | undefined;
         try {
           await publishRegisteredPackages(db);
+          if (script?.failCoverageDelivery) {
+            await pool.query(`
+              CREATE FUNCTION fail_coverage_delivery() RETURNS trigger LANGUAGE plpgsql AS $$
+              BEGIN
+                IF NEW.stage = 'source-coverage' THEN
+                  RAISE EXCEPTION 'fixture cannot save coverage delivery';
+                END IF;
+                RETURN NEW;
+              END;
+              $$;
+              CREATE TRIGGER fail_coverage_delivery BEFORE UPDATE ON "RunStep"
+              FOR EACH ROW EXECUTE FUNCTION fail_coverage_delivery();
+            `);
+          }
           await api.ready();
           await backend.ready();
           worker = await startJobWorker(backend.jobs, {

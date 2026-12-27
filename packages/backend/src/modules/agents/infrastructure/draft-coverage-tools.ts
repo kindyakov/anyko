@@ -47,7 +47,7 @@ export function createDraftCoverageTools(input: {
       'Прочитай несколько выбранных фрагментов одного файла по адресам из поиска. nextOffset и totalLength относятся к конкретному фрагменту и позволяют получить остаток из той же редакции. Без текста в ответе фрагмент не получен.',
     inputSchema: z.strictObject({
       documentId: z.uuid(),
-      parts: z.array(partRef).min(1).max(16),
+      parts: z.array(partRef).min(1).max(48),
       ...material?.input,
     }),
     execute: ({ documentId, parts, ...options }, { agent }) =>
@@ -149,7 +149,7 @@ export function createDraftCoverageTools(input: {
   const readSourceProgress = createTool({
     id: 'read-source-progress',
     description:
-      'Показывает необработанные фрагменты конкретного файла, переданные диапазоны и сохранённые заметки. Дочитывай диапазоны по remaining.nextOffset, заметки по nextOffset.',
+      'Показывает необработанные фрагменты файла, переданные диапазоны и сохранённые заметки. remaining.nextOffset листает список фрагментов, nextOffset листает заметки. Для prepared.markdown используй readSource с imagePath=null и смещением в тексте.',
     inputSchema: z.strictObject({
       documentId: z.uuid(),
       offset: z.number().int().min(0).default(0),

@@ -52,6 +52,13 @@ const schema = z
       .min(1)
       .max(64)
       .optional(),
+    ANYKO_DRAFT_MAX_MODEL_CALLS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(64)
+      .optional(),
+    ANYKO_DRAFT_MAX_READS: z.coerce.number().int().min(1).max(256).optional(),
     ANYKO_RECONCILE_MAX_MODEL_CALLS: z.coerce
       .number()
       .int()
@@ -158,6 +165,8 @@ export function parseBackendEnv(
       analysisReviewMaxReads: value.ANYKO_ANALYSIS_REVIEW_MAX_READS,
       modelMaxProviderCalls: value.ANYKO_MODEL_MAX_PROVIDER_CALLS,
       chatMaxModelCalls: value.ANYKO_CHAT_MAX_MODEL_CALLS,
+      draftMaxModelCalls: value.ANYKO_DRAFT_MAX_MODEL_CALLS,
+      draftMaxReads: value.ANYKO_DRAFT_MAX_READS,
       reconcileMaxModelCalls: value.ANYKO_RECONCILE_MAX_MODEL_CALLS,
       reconcileMaxReads: value.ANYKO_RECONCILE_MAX_READS,
       visionMaxOutputTokens: value.ANYKO_VISION_MAX_OUTPUT_TOKENS,
