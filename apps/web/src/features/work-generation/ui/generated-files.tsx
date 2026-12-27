@@ -14,6 +14,8 @@ function fileFailureText(code: string | null) {
       return 'Закреплённый шаблон формы отсутствует.';
     case 'TEMPLATE_READ_FAILED':
       return 'Не удалось прочитать закреплённый шаблон формы.';
+    case 'TEMPLATE_ASSET_READ_FAILED':
+      return 'Не удалось прочитать файл шаблона из поставки приложения.';
     case 'TEMPLATE_CHECKSUM_MISMATCH':
       return 'Контрольная сумма шаблона отличается от утверждённой.';
     case 'DOCUMENT_WRITE_FAILED':

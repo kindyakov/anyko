@@ -19,7 +19,10 @@ type Generation = WorkView['generations'][number];
 
 const titles = ['Заявление', 'Опись имущества', 'Список кредиторов'];
 
-function release(partial: boolean): Generation {
+function release(
+  partial: boolean,
+  errorCode = 'TEMPLATE_READ_FAILED',
+): Generation {
   return {
     id: crypto.randomUUID(),
     revision: partial ? 1 : 2,
@@ -34,7 +37,7 @@ function release(partial: boolean): Generation {
         templateVersion: `template-${String(index)}`,
         filename: `form-${String(index)}.docx`,
         status: unavailable ? 'failed' : 'succeeded',
-        errorCode: unavailable ? 'TEMPLATE_READ_FAILED' : null,
+        errorCode: unavailable ? errorCode : null,
       };
     }),
   };
@@ -112,4 +115,29 @@ test('document results show partial output and questions separately and retain i
   expect(
     previous.getAllByRole('link').map((link) => link.getAttribute('href')),
   ).toEqual(expectedLinks);
+});
+
+test('a failed local template shows its own release diagnosis', () => {
+  navigation.params = { workspace: workspaceId };
+  render(
+    <WorkResults
+      view={{
+        ...workView,
+        generations: [release(true, 'TEMPLATE_ASSET_READ_FAILED')],
+      }}
+      confirmDisabled={false}
+      generateDisabled={false}
+      busy={false}
+      hasDraft={false}
+      onConfirm={() => {}}
+      onGenerate={() => {}}
+      onReview={() => {}}
+    />,
+  );
+  expect(
+    screen.getByText(
+      'Не удалось прочитать файл шаблона из поставки приложения.',
+    ),
+  ).toBeTruthy();
+  expect(screen.getAllByRole('link')).toHaveLength(2);
 });

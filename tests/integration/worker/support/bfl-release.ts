@@ -66,7 +66,7 @@ function workClient(
 
 interface StorageHooks {
   beforeWrite?: (key: string) => Promise<void>;
-  beforeRead?: (key: string) => void;
+  beforeRead?: (key: string) => Uint8Array | undefined;
 }
 
 export async function withPilotRelease(
@@ -110,8 +110,7 @@ async function pilotWork(
     exists: (key) => Promise.resolve(files.has(key)),
     get: (key) => {
       reads.push(key);
-      beforeRead?.(key);
-      const bytes = files.get(key);
+      const bytes = beforeRead?.(key) ?? files.get(key);
       if (!bytes) throw new Error('MISSING_OBJECT');
       return Promise.resolve(bytes);
     },

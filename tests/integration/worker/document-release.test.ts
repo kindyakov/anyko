@@ -229,95 +229,115 @@ test('pilot releases keep the preview revision, issue each form, and download th
   );
 });
 
-test('an unavailable inventory template leaves the other forms downloadable now and in history', async () => {
-  let inventoryAvailable = false;
-  await withPilotRelease(
-    async ({ createWork, startWorker }) => {
-      setSystemTime(new Date('2026-12-27T15:00:00Z'));
-      const work = await createWork();
-      const saved = await work.request('/fields', 'PATCH', {
-        revision: (await work.read()).work.revision,
-        values: { registrationAddress: oldAddress },
-      });
-      expect(saved.status).toBe(200);
-      const firstId = await releaseId(await work.release(await work.read()));
-      await startWorker();
+test.each([
+  { fault: 'unavailable', errorCode: 'TEMPLATE_READ_FAILED' },
+  { fault: 'corrupted', errorCode: 'TEMPLATE_CHECKSUM_MISMATCH' },
+])(
+  'the other forms remain downloadable when the inventory template is $fault',
+  async ({ fault, errorCode }) => {
+    let inventoryAvailable = false;
+    await withPilotRelease(
+      async ({ createWork, reads, startWorker }) => {
+        setSystemTime(new Date('2026-12-27T15:00:00Z'));
+        const work = await createWork();
+        const saved = await work.request('/fields', 'PATCH', {
+          revision: (await work.read()).work.revision,
+          values: { registrationAddress: oldAddress },
+        });
+        expect(saved.status).toBe(200);
+        const preview = await work.read();
+        const firstId = await releaseId(await work.release(preview));
+        await startWorker();
 
-      const first = await waitForRelease(work.read, firstId);
-      expect(first.status).toBe('partial');
-      expect(
-        first.files.map(({ filename, status }) => [filename, status]),
-      ).toEqual([
-        ['creditors.docx', 'succeeded'],
-        ['inventory.docx', 'failed'],
-        ['statement.docx', 'succeeded'],
-      ]);
-      const inventory = first.files.find(
-        ({ filename }) => filename === 'inventory.docx',
-      );
-      expect(inventory).toMatchObject({
-        templateVersion: 'bfl-inventory-v4',
-        errorCode: 'TEMPLATE_READ_FAILED',
-      });
-      const output = new Map<string, Uint8Array<ArrayBuffer>>();
-      for (const file of first.files) {
-        const response = await work.request(
-          `/generations/${firstId}/files/${file.id}`,
+        const first = await waitForRelease(work.read, firstId);
+        expect(first.status).toBe('partial');
+        expect(
+          first.files.map(({ filename, status }) => [filename, status]),
+        ).toEqual([
+          ['creditors.docx', 'succeeded'],
+          ['inventory.docx', 'failed'],
+          ['statement.docx', 'succeeded'],
+        ]);
+        const inventory = first.files.find(
+          ({ filename }) => filename === 'inventory.docx',
         );
-        if (file.status === 'failed') {
-          expect(response.status).toBe(409);
-          continue;
+        expect(inventory).toMatchObject({
+          templateVersion: 'bfl-inventory-v4',
+          errorCode,
+        });
+        expect(
+          reads.filter((key) => key.startsWith('templates/')).sort(),
+        ).toEqual(
+          preview.package.documents
+            .map(
+              ({ version, checksum }) =>
+                `templates/${version}/${checksum}.docx`,
+            )
+            .sort(),
+        );
+        const output = new Map<string, Uint8Array<ArrayBuffer>>();
+        for (const file of first.files) {
+          const response = await work.request(
+            `/generations/${firstId}/files/${file.id}`,
+          );
+          if (file.status === 'failed') {
+            expect(response.status).toBe(409);
+            continue;
+          }
+          expect(response.status).toBe(200);
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          expect(pilotDocxFragments(bytes).markdown).toContain(oldAddress);
+          output.set(file.id, bytes);
         }
-        expect(response.status).toBe(200);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        expect(pilotDocxFragments(bytes).markdown).toContain(oldAddress);
-        output.set(file.id, bytes);
-      }
 
-      inventoryAvailable = true;
-      setSystemTime(new Date('2026-12-28T15:00:00Z'));
-      const updated = await work.request('/fields', 'PATCH', {
-        revision: (await work.read()).work.revision,
-        values: { registrationAddress: newAddress },
-      });
-      expect(updated.status).toBe(200);
-      const secondId = await releaseId(await work.release(await work.read()));
-      const second = await waitForRelease(work.read, secondId);
-      expect(second.status).toBe('succeeded');
-      expect(second.files).toHaveLength(3);
-      for (const { id } of second.files) {
-        expect(first.files.some((file) => file.id === id)).toBe(false);
-        const response = await work.request(
-          `/generations/${secondId}/files/${id}`,
-        );
-        expect(response.status).toBe(200);
-        const text = pilotDocxFragments(
-          new Uint8Array(await response.arrayBuffer()),
-        ).markdown;
-        expect(text).toContain(newAddress);
-        expect(text).not.toContain(oldAddress);
-      }
+        inventoryAvailable = true;
+        setSystemTime(new Date('2026-12-28T15:00:00Z'));
+        const updated = await work.request('/fields', 'PATCH', {
+          revision: (await work.read()).work.revision,
+          values: { registrationAddress: newAddress },
+        });
+        expect(updated.status).toBe(200);
+        const secondId = await releaseId(await work.release(await work.read()));
+        const second = await waitForRelease(work.read, secondId);
+        expect(second.status).toBe('succeeded');
+        expect(second.files).toHaveLength(3);
+        for (const { id } of second.files) {
+          expect(first.files.some((file) => file.id === id)).toBe(false);
+          const response = await work.request(
+            `/generations/${secondId}/files/${id}`,
+          );
+          expect(response.status).toBe(200);
+          const text = pilotDocxFragments(
+            new Uint8Array(await response.arrayBuffer()),
+          ).markdown;
+          expect(text).toContain(newAddress);
+          expect(text).not.toContain(oldAddress);
+        }
 
-      expect((await work.read()).generations).toEqual([second, first]);
-      for (const [fileId, bytes] of output) {
-        const response = await work.request(
-          `/generations/${firstId}/files/${fileId}`,
-        );
-        expect(response.status).toBe(200);
-        expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
-      }
-    },
-    {
-      beforeRead(key) {
-        if (
-          !inventoryAvailable &&
-          key.startsWith('templates/bfl-inventory-v4/')
-        )
-          throw new Error('MISSING_OBJECT');
+        expect((await work.read()).generations).toEqual([second, first]);
+        for (const [fileId, bytes] of output) {
+          const response = await work.request(
+            `/generations/${firstId}/files/${fileId}`,
+          );
+          expect(response.status).toBe(200);
+          expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+        }
       },
-    },
-  );
-});
+      {
+        beforeRead(key) {
+          if (
+            !inventoryAvailable &&
+            key.startsWith('templates/bfl-inventory-v4/')
+          ) {
+            if (fault === 'unavailable') throw new Error('MISSING_OBJECT');
+            return new Uint8Array([0, 1, 2]);
+          }
+          return undefined;
+        },
+      },
+    );
+  },
+);
 
 test('redelivery after an interrupted release keeps the first file and renders only pending forms', async () => {
   const secondWrite = Promise.withResolvers<undefined>();
