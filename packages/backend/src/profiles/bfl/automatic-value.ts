@@ -239,7 +239,10 @@ function supportedValue(
         ? 'Российская Федерация'
         : null;
     const matches =
-      typedEvidence(definition) ?? (requireText ? mentions : undefined);
+      typedEvidence(definition) ??
+      (requireText
+        ? (cell: string, quote: string) => mentions(quote, cell)
+        : undefined);
     return matches &&
       !proofLines(candidate.evidence).some((quote) => matches(value, quote))
       ? null

@@ -36,6 +36,7 @@ function store(calls: string[]): WorkStore {
     attach: unused,
     touch: unused,
     lockRevision: unused,
+    preserveDefaultDocumentDate: unused,
     events: unused,
     cursor: unused,
     dirty: unused,

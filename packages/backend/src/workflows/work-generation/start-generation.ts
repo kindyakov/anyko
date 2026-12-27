@@ -120,7 +120,8 @@ export const startGeneration =
                 {
                   workspaceId: scope.workspaceId,
                   workId: input.workId,
-                  defaultDocumentDate: Boolean(pack.defaultDocumentDate),
+                  useDefaultDocumentDate: Boolean(pack.defaultDocumentDate),
+                  fixedDate: work.defaultDocumentDate,
                 },
               )
             : null;

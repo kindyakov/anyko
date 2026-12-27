@@ -345,11 +345,34 @@ export const analyzeWork = endpoint({
   idempotency: 'key',
 });
 
+export const getWorkDocumentDeletionImpact = endpoint({
+  summary: 'Показывает последствия снятия связи исходника с работой',
+  method: 'GET',
+  path: '/workspaces/:workspaceId/works/:workId/documents/:documentId/deletion-impact',
+  params: workDocumentParams,
+  response: json(
+    z.object({
+      revision: revisionSchema.shape.revision,
+      preservesDraft: z.boolean(),
+      affectedFields: z.array(z.string()),
+    }),
+  ),
+  status: 200,
+  errors: ['FORBIDDEN', 'NOT_FOUND', 'INVALID_WORK_INPUT'],
+  invalid: 'INVALID_WORK_INPUT',
+});
+
 export const removeWorkDocument = endpoint({
   summary: 'Убирает связь исходного документа с работой',
   method: 'DELETE',
   path: '/workspaces/:workspaceId/works/:workId/documents/:documentId',
   params: workDocumentParams,
+  query: z.strictObject({
+    revision: z.coerce
+      .number<string | number>()
+      .pipe(revisionSchema.shape.revision)
+      .optional(),
+  }),
   response: json(deletingStatusSchema),
   status: 202,
   errors: ['FORBIDDEN', 'NOT_FOUND', 'REVISION_CONFLICT', 'INVALID_WORK_INPUT'],

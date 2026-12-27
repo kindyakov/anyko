@@ -1,3 +1,4 @@
+import { usesDraftHistory } from '../../modules/facts';
 import { WorkError } from '../../modules/works';
 import type { DocumentId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -22,7 +23,15 @@ export const removeDocument =
   ) =>
   async (
     scope: WorkspaceScope,
-    { workId, documentId }: { workId: WorkId; documentId: DocumentId },
+    {
+      workId,
+      documentId,
+      revision,
+    }: {
+      workId: WorkId;
+      documentId: DocumentId;
+      revision?: number | undefined;
+    },
   ) => {
     scope.require(workCommandPolicy.remove.right);
     await changeWork(
@@ -31,7 +40,10 @@ export const removeDocument =
       {
         workId,
         command: 'remove',
+        ...(revision !== undefined && { expectedRevision: revision }),
         event: 'sources.deleting',
+        advance: (work) =>
+          usesDraftHistory(work.packageVersion) ? 'draft' : undefined,
       },
       async ({ work }) => {
         const source = await requireWorkDocument(
@@ -42,12 +54,14 @@ export const removeDocument =
         );
         return async (tx) => {
           const works = deps.works.in(tx).internal;
+          const pilot = usesDraftHistory(work.packageVersion);
           if (
-            await works.unlinkPendingUpload(
+            !pilot &&
+            (await works.unlinkPendingUpload(
               scope.workspaceId,
               workId,
               documentId,
-            )
+            ))
           ) {
             // A source that never entered an analysis has no work artifacts to purge.
             await works.closeOpenUploadGroup(scope.workspaceId, workId);
@@ -62,13 +76,21 @@ export const removeDocument =
             throw new WorkError('NOT_FOUND');
           }
           const facts = deps.facts.in(tx).internal;
-          await facts.purgeSourceHistory(scope.workspaceId, workId, documentId);
-          await facts.removeSubmittedAttachment(
-            scope.workspaceId,
-            workId,
-            documentId,
-            deps.resolvePackage(work.packageVersion).description.fields,
-          );
+          if (pilot) {
+            await works.closeOpenUploadGroup(scope.workspaceId, workId);
+          } else {
+            await facts.purgeSourceHistory(
+              scope.workspaceId,
+              workId,
+              documentId,
+            );
+            await facts.removeSubmittedAttachment(
+              scope.workspaceId,
+              workId,
+              documentId,
+              deps.resolvePackage(work.packageVersion).description.fields,
+            );
+          }
           if (source.uploaded)
             await deps.redactWorkUploadResponses(tx, scope.workspaceId, [
               documentId,

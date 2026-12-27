@@ -22,6 +22,7 @@ export const workSummarySchema = z.object({
   revision: z.number().int(),
   inputRevision: z.number().int(),
   confirmedRevision: z.number().int().nullable(),
+  defaultDocumentDate: z.string().nullable().default(null),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -182,6 +183,11 @@ export interface WorkStore extends WorkDeletionStore {
     workId: string,
     revision: number,
   ): Promise<void>;
+  preserveDefaultDocumentDate(
+    workspaceId: string,
+    workId: string,
+    date: string,
+  ): Promise<void>;
   event(workspaceId: string, workId: string, kind: string): Promise<void>;
   events(
     workspaceId: string,
@@ -285,6 +291,7 @@ export interface WorksPorts {
     | 'dirty'
     | 'touch'
     | 'lockRevision'
+    | 'preserveDefaultDocumentDate'
     | 'event'
     | 'detachDeleted'
   > &

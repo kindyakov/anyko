@@ -26,7 +26,7 @@ type DraftModelFixtures = Partial<
   }
 >;
 
-interface DraftHistoryFixture {
+export interface DraftHistoryFixture {
   workHttp: WorkHttp;
   documents: ApiBackend['documentHttp']['documents'];
   createWork(): Promise<WorkRef>;
@@ -36,7 +36,7 @@ interface DraftHistoryFixture {
     workspaceId: string,
     userId: string,
   ): { handle(request: Request): Promise<Response> };
-  upload(input: WorkRef): Promise<{ id: string }>;
+  upload(input: WorkRef, marker?: string): Promise<{ id: string }>;
   analyze(input: WorkRef): Promise<unknown>;
   rejects(operation: Promise<unknown>, code: string): Promise<void>;
   until(

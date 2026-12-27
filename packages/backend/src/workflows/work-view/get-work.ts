@@ -40,7 +40,11 @@ export const getWork =
     scope.require('works.read');
     return deps.locks.run(workLockKey(scope.workspaceId, workId), async () => {
       const cursor = await deps.works.queries.cursor(scope, workId);
-      const work = await requireWork(deps.works.queries, scope, workId);
+      const { defaultDocumentDate, ...work } = await requireWork(
+        deps.works.queries,
+        scope,
+        workId,
+      );
       const sources = await deps.works.queries.sources(scope, workId);
       const { documents: rows, cleanupPending } = sources;
       const pendingUploadCount = await deps.works.internal.pendingUploadCount(
@@ -70,7 +74,8 @@ export const getWork =
           ? await readFillingDates(deps.generation.internal, deps.clock, {
               workspaceId: scope.workspaceId,
               workId,
-              defaultDocumentDate: Boolean(pack.defaultDocumentDate),
+              useDefaultDocumentDate: Boolean(pack.defaultDocumentDate),
+              fixedDate: defaultDocumentDate,
             })
           : undefined;
       const facts = cleanupPending

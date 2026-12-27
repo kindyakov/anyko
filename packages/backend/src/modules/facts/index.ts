@@ -1,3 +1,4 @@
+export { draftSourceFields } from './domain/draft-sources';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
@@ -138,6 +139,13 @@ export interface FactsPorts {
   };
   // Внутренний порт обслуживания для удаления производных данных.
   readonly internal: Pick<FactsStore, 'erase'> & {
+    detachDraftSource(
+      workspaceId: string,
+      workId: string,
+      documentId: string,
+      fields: readonly FieldDefinition[],
+      policy?: FactPolicy | undefined,
+    ): Promise<void>;
     purgeSourceHistory(
       workspaceId: string,
       workId: string,
