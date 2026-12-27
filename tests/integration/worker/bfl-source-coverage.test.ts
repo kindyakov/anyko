@@ -240,7 +240,7 @@ test(
       prompt: 13000,
       calls(body) {
         const payload = JSON.stringify(body.messages);
-        if (payload.includes('continuation')) {
+        if (payload.includes('coverageContinuation')) {
           expect(payload).toContain('Изучи все доступные материалы поручения');
           expect(payload).toContain(note);
           expect(payload.includes('PART-1-START')).toBe(false);

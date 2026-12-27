@@ -198,6 +198,56 @@ export const getWorkAgentHistory = endpoint({
   invalid: 'INVALID_WORK_INPUT',
 });
 
+export const stopWorkAgentRun = endpoint({
+  summary: 'Останавливает поручение и отзывает право активной попытки',
+  method: 'POST',
+  path: '/workspaces/:workspaceId/works/:workId/runs/:runId/stop',
+  params: workParams.extend({ runId: uuid }),
+  response: json(z.object({ runId: uuid, status: z.literal('stopped') })),
+  status: 200,
+  errors: [
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'REVISION_CONFLICT',
+    'INVALID_WORK_INPUT',
+    'INVALID_IDEMPOTENCY_KEY',
+    'IDEMPOTENCY_CONFLICT',
+    'IDEMPOTENCY_IN_PROGRESS',
+  ],
+  invalid: 'INVALID_WORK_INPUT',
+  idempotency: 'key',
+});
+
+export const resumeWorkAgentRun = endpoint({
+  summary: 'Возвращает остановленное поручение или ответ юриста в очередь',
+  method: 'POST',
+  path: '/workspaces/:workspaceId/works/:workId/runs/:runId/resume',
+  params: workParams.extend({ runId: uuid }),
+  body: json(
+    z.strictObject({
+      revision: z.number().int().nonnegative(),
+      answer: z.string().trim().min(1).max(4000).optional(),
+    }),
+  ),
+  response: json(z.object({ runId: uuid, status: z.literal('queued') })),
+  status: 202,
+  errors: [
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'REVISION_CONFLICT',
+    'INVALID_WORK_INPUT',
+    'CLEANUP_PENDING',
+    'WORK_BUSY',
+    'LLM_NOT_CONFIGURED',
+    'CONNECTION_REVOKED',
+    'INVALID_IDEMPOTENCY_KEY',
+    'IDEMPOTENCY_CONFLICT',
+    'IDEMPOTENCY_IN_PROGRESS',
+  ],
+  invalid: 'INVALID_WORK_INPUT',
+  idempotency: 'key',
+});
+
 export const listWorkChatMessages = endpoint({
   summary: 'Возвращает сообщения и автоматические запуски агента работы',
   method: 'GET',

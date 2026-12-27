@@ -86,6 +86,10 @@ import type { JobRuntime } from '../platform/jobs';
 import { openTransaction, transactionHandle } from '../platform/transactions';
 import { createDocumentDeletionWorkflow } from '../workflows/document-deletion';
 import { createDocumentOcrWorkflow } from '../workflows/document-ocr';
+import {
+  createWorkAgentLifecycle,
+  type WorkAgentLifecycle,
+} from '../workflows/work-agent-lifecycle';
 import { createWorkChat, type WorkChat } from '../workflows/work-chat';
 import type { WorkDependencies } from '../workflows/work-dependencies';
 import { createWorkExecution } from '../workflows/work-execution';
@@ -168,6 +172,7 @@ export interface ApiBackend {
     works: WorksModule;
     views: WorkViews;
     chat: WorkChat;
+    lifecycle: WorkAgentLifecycle;
     intake: WorkIntake;
     deletion: WorkDeletionApi;
     review: WorkReview;
@@ -235,10 +240,8 @@ export function createBackend(
   const db = (dependencies.createDatabase ?? createDatabase)(pool);
   const locks = createResourceLocks(lockPool);
   const listenPool =
-    auth && listenUrl ? createDatabasePool(listenUrl) : undefined;
-  const databaseEvents = auth
-    ? createDatabaseEvents(listenPool ?? pool)
-    : undefined;
+    (auth || worker) && listenUrl ? createDatabasePool(listenUrl) : undefined;
+  const databaseEvents = createDatabaseEvents(listenPool ?? pool);
   const stepwise = worker?.stepwiseAnalysis ?? false;
   const additionalProfiles = dependencies.processingProfiles;
   const publishedCatalog = options.packageCatalog === 'published';
@@ -399,7 +402,7 @@ export function createBackend(
         await attempt(() => handle.stop());
       journal?.stop();
       if (chatProgress) chatProgress.close();
-      if (databaseEvents) await attempt(() => databaseEvents.stop());
+      await attempt(() => databaseEvents.stop());
       if (listenPool) await attempt(() => listenPool.end());
       await attempt(() => lockPool.end());
       await attempt(() => work.agents.model.stop());
@@ -419,7 +422,7 @@ export function createBackend(
     redactResponses: redactDeletedWorkResponses,
   });
 
-  if (auth && databaseEvents) {
+  if (auth) {
     const access = createAccess({
       db,
       secret: auth.secret,
@@ -462,6 +465,10 @@ export function createBackend(
         works,
         views: createWorkView(workflows),
         chat: createWorkChat(work),
+        lifecycle: createWorkAgentLifecycle(
+          work,
+          createWorkspaceActorScope(db),
+        ),
         intake: createWorkIntake({
           ...workflows,
           lockDocumentRevisions,
@@ -574,7 +581,11 @@ export function createBackend(
         logger,
       }),
     },
-    execute: createWorkExecution(work, createWorkspaceActorScope(db)),
+    execute: createWorkExecution(
+      work,
+      createWorkspaceActorScope(db),
+      databaseEvents.subscribe,
+    ),
     maintain: async () => {
       await cleanupWorks();
       await cleanupRetiredCatalog();

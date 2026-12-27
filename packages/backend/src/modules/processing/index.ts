@@ -18,6 +18,7 @@ export {
 export type { DocumentArtifacts } from './application/ports';
 export type { WorkAttempt } from './application/work-attempt';
 export {
+  type AgentWait,
   type AnalysisCheckpoint,
   type WorkRunCommandKey,
   stepOutputSchema,
@@ -61,6 +62,10 @@ type WorkMaintenance = Pick<
   | 'eraseThreads'
   | 'commandReceipt'
   | 'rememberCommand'
+  | 'getAgentRun'
+  | 'agentRuns'
+  | 'stopAgentRun'
+  | 'resumeAgentRun'
   | 'waitingAnalyses'
   | 'releaseAnalysis'
   | 'sourceVisuals'

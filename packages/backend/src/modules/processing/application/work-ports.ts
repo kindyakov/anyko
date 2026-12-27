@@ -56,6 +56,8 @@ export const workRunSchema = z.object({
     'partial',
     'failed',
     'cancelled',
+    'stopped',
+    'waiting',
   ]),
   errorCode: z.string().nullable(),
   createdAt: z.iso.datetime(),
@@ -148,13 +150,36 @@ export type RunSourceRevision = z.infer<typeof sourceRevisionsSchema>[number];
 
 export interface WorkRunCommandKey {
   workspaceId: string;
-  kind: 'analysis' | 'chat' | 'generation';
+  kind: 'analysis' | 'chat' | 'generation' | 'stop' | 'resume';
   key: string;
 }
 
 interface WorkRunCommandReceipt extends WorkRunCommandKey {
   workId: string;
   fingerprint: string;
+  runId: string;
+}
+
+export const agentWaitSchema = z.strictObject({
+  question: z.string().trim().min(1).max(4000),
+  remaining: z.string().trim().min(1).max(4000),
+});
+export type AgentWait = z.infer<typeof agentWaitSchema>;
+
+export const agentControlSchema = z.strictObject({
+  packageVersion: z.string().min(1),
+  wait: agentWaitSchema.optional(),
+  resume: z
+    .strictObject({
+      revision: z.number().int().nonnegative(),
+      answer: z.string().trim().min(1).max(4000).optional(),
+    })
+    .optional(),
+});
+export type AgentControl = z.infer<typeof agentControlSchema>;
+export interface AgentRunRef {
+  workspaceId: string;
+  workId: string;
   runId: string;
 }
 
@@ -167,6 +192,7 @@ export interface WorkRunSnapshot {
   kind: 'analysis' | 'generation' | 'chat';
   inputRevision: number;
   automaticUpload?: boolean;
+  agentControl?: AgentControl;
   documentIds: string[];
   localSourceRevisions?: LocalSourceRevision[];
   sourceRevisions?: RunSourceRevision[];
@@ -195,8 +221,9 @@ export interface WorkStepInput {
 }
 
 export interface WorkRunOutcome {
-  status: 'succeeded' | 'partial' | 'failed' | 'cancelled';
+  status: 'succeeded' | 'partial' | 'failed' | 'cancelled' | 'waiting';
   errorCode?: string;
+  agentControl?: AgentControl;
 }
 export interface WorkProcessingStore {
   commandReceipt(key: WorkRunCommandKey): Promise<
@@ -207,6 +234,41 @@ export interface WorkProcessingStore {
     | null
   >;
   rememberCommand(receipt: WorkRunCommandReceipt): Promise<boolean>;
+  getAgentRun(ref: AgentRunRef): Promise<{
+    id: string;
+    status:
+      | 'queued'
+      | 'running'
+      | 'waiting'
+      | 'stopped'
+      | 'succeeded'
+      | 'partial'
+      | 'failed'
+      | 'cancelled';
+    kind: 'work.analysis' | 'work.chat';
+    documentIds: string[];
+    sourceRevisions: RunSourceRevision[];
+    settingsRevision: number | null;
+    actorId: string;
+    agentControl?: AgentControl;
+  } | null>;
+  agentRuns(
+    workspaceId: string,
+    workId: string,
+  ): Promise<
+    Array<{
+      id: string;
+      status: 'queued' | 'running' | 'waiting' | 'stopped';
+      kind: 'analysis' | 'chat';
+      waitingForSources: boolean;
+      wait?: AgentWait;
+    }>
+  >;
+  stopAgentRun(ref: AgentRunRef, agentControl: AgentControl): Promise<boolean>;
+  resumeAgentRun(
+    ref: AgentRunRef,
+    agentControl: AgentControl,
+  ): Promise<boolean>;
   waitingAnalyses(): Promise<
     Pick<
       WorkRunSnapshot,

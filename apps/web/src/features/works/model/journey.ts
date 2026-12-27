@@ -123,7 +123,9 @@ export const runStatusLabels: Record<Run['status'], string> = {
   succeeded: 'Готово',
   partial: 'Готово частично',
   failed: 'Ошибка',
-  cancelled: 'Остановлено',
+  cancelled: 'Отменено',
+  stopped: 'Остановлено',
+  waiting: 'Ожидает ответа',
 };
 export const stepStatusLabels: Record<Run['steps'][number]['status'], string> =
   {

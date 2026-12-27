@@ -155,11 +155,21 @@ export const workRunSchema = z.object({
     'partial',
     'failed',
     'cancelled',
+    'stopped',
+    'waiting',
   ]),
   errorCode: z.string().nullable(),
   createdAt: z.iso.datetime(),
   steps: z.array(workStepSchema),
 });
+const workAgentRunSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(['analysis', 'chat']),
+  status: z.enum(['queued', 'running', 'waiting', 'stopped']),
+  waitingForSources: z.boolean(),
+  wait: z.object({ question: z.string(), remaining: z.string() }).optional(),
+});
+
 export const generationSchema = z.object({
   id: z.uuid(),
   revision: z.number().int(),
@@ -277,6 +287,7 @@ export const workResponseSchema = z.object({
   sourceCoverage: workSourceCoverageSchema.optional(),
   facts: factsSchema,
   runs: z.array(workRunSchema),
+  agentRuns: z.array(workAgentRunSchema).optional(),
   generations: z.array(generationSchema),
   cursor: z.string().regex(/^\d+$/),
   cleanupPending: z.boolean(),

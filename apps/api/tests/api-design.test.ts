@@ -48,7 +48,9 @@ const actions = new Set([
   'generate',
   'resolve',
   'restore',
+  'resume',
   'retry',
+  'stop',
   'upgrade',
 ]);
 const globals = new Map([
@@ -235,7 +237,7 @@ test('operation names are unique and use verbResource camelCase', () => {
       entry.name,
       `${label(entry)}: назовите экспорт глаголом и ресурсом в camelCase`,
     ).toMatch(
-      /^(?:get|list|create|upload|download|stream|save|revoke|delete|remove|retry|analyze|attach|edit|confirm|generate|resolve|restore|upgrade)[A-Z][a-zA-Z0-9]*$/,
+      /^(?:get|list|create|upload|download|stream|save|revoke|delete|remove|retry|analyze|attach|edit|confirm|generate|resolve|restore|resume|stop|upgrade)[A-Z][a-zA-Z0-9]*$/,
     );
     const previous = seen.get(entry.name);
     if (previous)

@@ -82,6 +82,8 @@ function createWorkSourceTools(input: SourceInput) {
       if (allowed) reads++;
       else denied = true;
       result = allowed ? await execute() : readLimitResponse;
+      signal.throwIfAborted();
+      await input.assertCurrent();
     } catch (error) {
       await input.traceTool?.({
         input: payload,

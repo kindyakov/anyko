@@ -77,7 +77,10 @@ export function useWorkEvents(
         if (change.kind !== 'work.deleting') refresh(['work-detail']);
         return;
       }
-      if (change?.kind === 'chat.checkpoint') refresh(['chat']);
+      if (change?.kind === 'processing.stopped') {
+        client.setQueryData<ChatProgress[]>(progressKey, []);
+        refresh(['work-detail', 'chat', 'history', 'runs']);
+      } else if (change?.kind === 'chat.checkpoint') refresh(['chat']);
       else if (change?.kind === 'agent.history') refresh(['history']);
       else if (change?.kind === 'checklist.changed') refresh(['checklist']);
       else if (change) {

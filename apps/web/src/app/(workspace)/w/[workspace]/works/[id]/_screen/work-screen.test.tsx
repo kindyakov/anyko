@@ -1531,3 +1531,50 @@ test('merged values show their included findings and keep them out of attention'
     review.getAllByRole('button', { name: 'Подставить это значение' }),
   ).toHaveLength(1);
 });
+
+test('the agent panel stops a queued order and continues only after a click', async () => {
+  const runId = 'c0ddfc06-079a-4026-bf60-1d3d5ab32076';
+  const address = workAddress + '/runs/' + runId;
+  let status: 'queued' | 'stopped' = 'queued';
+  let waitingForSources = true;
+  const requests = serveApi(({ method, url }) => {
+    if (method === 'POST' && url === address + '/stop') {
+      status = 'stopped';
+      return json(200, { runId, status });
+    }
+    if (method === 'POST' && url === address + '/resume') {
+      status = 'queued';
+      waitingForSources = false;
+      return json(202, { runId, status });
+    }
+    if (url.startsWith(workAddress + '/messages')) {
+      return json(200, {
+        items: [],
+        page: 1,
+        pageSize: 10,
+        total: 0,
+        canSend: true,
+        canEdit: true,
+      });
+    }
+    return json(200, {
+      ...workView,
+      agentRuns: [{ id: runId, kind: 'analysis', status, waitingForSources }],
+    });
+  });
+  const user = userEvent.setup();
+  renderWork(['works.edit']);
+  await user.click(await screen.findByRole('button', { name: 'Агент' }));
+  expect(await screen.findByText('Ожидает распознавания')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Остановить' }));
+  expect(await screen.findByText('Поручение остановлено')).toBeTruthy();
+  expect(requests.filter(({ method }) => method === 'POST')).toHaveLength(1);
+  await user.click(screen.getByRole('button', { name: 'Продолжить' }));
+  expect(await screen.findByText('Поручение в очереди')).toBeTruthy();
+  const commands = requests.filter(({ method }) => method === 'POST');
+  expect(commands.map(({ url }) => url)).toEqual([
+    address + '/stop',
+    address + '/resume',
+  ]);
+  expect(commands[1]?.body).toEqual({ revision: workView.work.revision });
+});

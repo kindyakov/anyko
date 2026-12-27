@@ -29,6 +29,8 @@ export const runStatuses: Record<
   partial: { text: 'Частично', tone: 'warning' },
   failed: { text: 'Ошибка', tone: 'danger' },
   cancelled: { text: 'Отменено', tone: 'neutral' },
+  stopped: { text: 'Остановлено', tone: 'neutral' },
+  waiting: { text: 'Ожидает ответа', tone: 'warning' },
 };
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', {

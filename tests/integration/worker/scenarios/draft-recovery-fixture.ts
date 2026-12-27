@@ -189,11 +189,14 @@ async function draftRecoveryFixture(databaseUrl: string) {
     });
   }
 
-  async function draft(scan: ScanKind = 'contract') {
+  async function draft(
+    scan: ScanKind = 'contract',
+    { prepareSource = true, packageVersion = 'bfl-bankruptcy-v16' } = {},
+  ) {
     scanKind = scan;
     const { intake, review, views } = api.workHttp;
     const workId = await intake.createWork(scope, {
-      packageVersion: 'bfl-bankruptcy-v16',
+      packageVersion,
       title: 'Восстановление черновика',
     });
     const source = await intake.uploadDocument(scope, {
@@ -206,10 +209,11 @@ async function draftRecoveryFixture(databaseUrl: string) {
       correlationId: crypto.randomUUID(),
       requestKey: crypto.randomUUID(),
     });
-    await dispatch();
+    if (prepareSource) await dispatch();
     const view = () => views.get(scope, workId);
     const base = await view();
-    expect(base.documents[0]?.readyRevision).toBeGreaterThan(0);
+    if (prepareSource)
+      expect(base.documents[0]?.readyRevision).toBeGreaterThan(0);
     const requestKey = crypto.randomUUID();
     const app = fixtureWorkApp(api, logger, workspaceId, userId);
     const url = `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}`;
@@ -240,6 +244,23 @@ async function draftRecoveryFixture(databaseUrl: string) {
         return workResponseSchema.parse(await response.json());
       },
       send,
+      sendLifecycle: (
+        runId: string,
+        action: 'stop' | 'resume',
+        key: string,
+        body?: { revision: number; answer?: string },
+      ) =>
+        app.handle(
+          new Request(url + '/runs/' + runId + '/' + action, {
+            method: 'POST',
+            headers: {
+              origin: api.workHttp.origin,
+              'content-type': 'application/json',
+              'idempotency-key': key,
+            },
+            ...(body && { body: JSON.stringify(body) }),
+          }),
+        ),
       sourceId: source.id,
       workId,
       revisions: () =>

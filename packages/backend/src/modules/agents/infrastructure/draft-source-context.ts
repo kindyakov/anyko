@@ -78,7 +78,7 @@ export async function continueDraftWindow(input: {
     context: {
       ...message.context,
       inlineSources: undefined,
-      continuation: {
+      coverageContinuation: {
         decisions: fit(decisions, 1200),
         reviewFields: facts.needsReview ?? [],
         evidence: fit(evidence, 1000),

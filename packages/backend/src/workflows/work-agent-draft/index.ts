@@ -5,7 +5,7 @@ import type {
   ObservedMaterialFinding,
 } from '../../modules/agents';
 import { withObligationRows, type WorkFacts } from '../../modules/facts';
-import type { WorkAttempt } from '../../modules/processing';
+import type { AgentWait, WorkAttempt } from '../../modules/processing';
 import { WorkError, type WorkSummary } from '../../modules/works';
 import type { Tx } from '../../platform/transactions';
 import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
@@ -95,7 +95,8 @@ export async function runWorkAgentDraft(
     )
       throw new WorkError('INVALID_WORK_INPUT');
   }
-  const saved = await readDraftOperationsCheckpoint(attempt);
+  const stored = await readDraftOperationsCheckpoint(attempt);
+  const resume = run.agentControl?.resume;
   const basis = {
     sessionId: input.sessionId,
     sessionRevision: input.sessionRevision,
@@ -104,8 +105,21 @@ export async function runWorkAgentDraft(
       .map(({ id, revision }) => ({ id, revision }))
       .sort((left, right) => left.id.localeCompare(right.id)),
   };
-  if (saved && !isDeepStrictEqual(saved.basis, basis))
+  if (resume && resume.revision !== work.revision)
     throw new WorkError('REVISION_CONFLICT');
+  const checkpointCurrent =
+    stored &&
+    stored.baseRevision === work.revision &&
+    stored.packageVersion === work.packageVersion &&
+    isDeepStrictEqual(stored.basis, basis);
+  if (
+    stored &&
+    !checkpointCurrent &&
+    (!resume || stored.packageVersion !== work.packageVersion)
+  )
+    throw new WorkError('REVISION_CONFLICT');
+  const saved = checkpointCurrent ? stored : null;
+  const waiting = run.agentControl?.wait;
   const interactionId = saved?.interactionId ?? deps.newId();
   const evidence = trackDraftEvidence(
     input.sourceReader,
@@ -185,7 +199,7 @@ export async function runWorkAgentDraft(
   const recovered = saved && !saved.response ? execution.recovered() : [];
   const draftFacts = saved ? await execution.currentFacts() : input.facts;
   const rows = saved ? rowAddresses(draftFacts) : initialRows;
-  const response =
+  const response: DraftModelAnswer & { wait?: AgentWait } =
     saved?.response ??
     (await callModel({
       logger: deps.logger,
@@ -224,6 +238,10 @@ export async function runWorkAgentDraft(
               },
             }),
             rows,
+            ...(waiting &&
+              resume?.answer && {
+                continuation: { ...waiting, answer: resume.answer },
+              }),
             ...(recovered.length > 0 && { recovered }),
             ...(input.unreadable?.length && {
               unreadable: input.unreadable,
@@ -237,6 +255,10 @@ export async function runWorkAgentDraft(
           writeField: () => Promise.resolve({ errorCode: 'FORBIDDEN' }),
         }),
     }));
+  if (response.wait) {
+    await execution.pause(response.wait, response.usage);
+    return;
+  }
   await execution.publish(response);
   if (reports.length)
     saveChecklistFindingsAfterRun(deps, run, async () => {
