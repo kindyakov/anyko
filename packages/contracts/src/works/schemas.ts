@@ -93,7 +93,7 @@ export const factsSchema = z
           field: fieldKeySchema,
           runId: z.uuid(),
           explanation: z.string().min(1).max(2000),
-          evidence: z.array(evidenceSchema).min(1).max(12),
+          evidence: z.array(evidenceSchema).max(12),
           previous: fieldValueSchema,
           previousEvidence: z.array(evidenceSchema),
           proposed: fieldValueSchema.optional(),

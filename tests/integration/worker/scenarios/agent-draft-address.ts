@@ -2,6 +2,8 @@ import { expect } from 'bun:test';
 
 import { z } from 'zod';
 
+import { getWork } from '@anyko/contracts/works';
+
 import {
   brandDocumentId,
   type WorkId,
@@ -178,10 +180,21 @@ export async function verifyAddressedDraftDetachment(
     );
     expect((await send(true, after.work.revision)).status).toBe('partial');
     const withQuestion = await read();
-    const [question] = withQuestion.facts.questions ?? [];
+    const response = await app.handle(
+      new Request(
+        'http://localhost/api/v1/workspaces/' +
+          scope.workspaceId +
+          '/works/' +
+          workId,
+      ),
+    );
+    expect(response.status).toBe(200);
+    const view = getWork.response.schema.parse(await response.json());
+    const [question] = view.facts.questions ?? [];
     expect(question).toMatchObject({
       field: 'debts',
       explanation: 'Для изменения не найдено допустимое основание.',
+      evidence: [],
     });
     if (!question) throw new Error('DRAFT_QUESTION_MISSING');
     expect(withQuestion.facts.values.debts).toEqual(after.facts.values.debts);
