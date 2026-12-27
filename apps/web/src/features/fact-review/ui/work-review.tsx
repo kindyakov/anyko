@@ -24,6 +24,7 @@ import { CandidateList } from './review/candidate-list';
 import { EditConflicts } from './review/edit-conflicts';
 import { EmploymentReview } from './review/employment-review';
 import type { OpenSource } from './review/source-fragments';
+import { DraftRevisions } from './revisions/changes';
 import { SessionContext } from './session-context';
 
 export function WorkReview({
@@ -39,7 +40,8 @@ export function WorkReview({
 }) {
   const { values } = facts;
   const [filter, setFilter] = useState<ReviewFilter>('attention');
-  const [panel, setPanel] = useState<'facts' | 'drafts'>('facts');
+  const [panel, setPanel] = useState<'facts' | 'drafts' | 'revisions'>('facts');
+  const hasDraftHistory = view.facts.questions !== undefined;
   const reviewBar = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<{ key: FieldKey; nonce: number }>();
   const {
@@ -73,6 +75,9 @@ export function WorkReview({
           items={[
             { value: 'facts', label: 'Сведения из файлов' },
             { value: 'drafts', label: 'Черновики документов' },
+            ...(hasDraftHistory
+              ? [{ value: 'revisions' as const, label: 'История редакций' }]
+              : []),
           ]}
         />
         {panel === 'facts' && total > 0 && (
@@ -217,6 +222,7 @@ export function WorkReview({
               facts.change(patch);
             }}
             busy={busy}
+            unsaved={facts.hasEdits}
             jump={jump}
             onOpen={onOpen}
           />
@@ -236,6 +242,13 @@ export function WorkReview({
           </Disclosure>
         )}
       </section>
+      {panel === 'revisions' && hasDraftHistory && (
+        <DraftRevisions
+          view={view}
+          busy={busy || facts.hasEdits}
+          onOpen={onOpen}
+        />
+      )}
       {panel === 'drafts' && (
         <section
           aria-labelledby="paper-title"

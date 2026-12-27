@@ -28,19 +28,41 @@ import { withWorkerTestDatabase } from './support/isolated-database';
 import { fixtureWorkApp } from './support/work-app';
 
 const usage = { inputTokens: 7, outputTokens: 9 };
+let reconciliationCalls = 0;
 const agents: DocumentAgents = {
   ready: () => Promise.resolve(),
   stop: () => Promise.resolve(),
   eraseThread: () => Promise.resolve(),
-  describe: () => {
-    throw new Error('UNEXPECTED_VISION');
-  },
+  describe: () => Promise.resolve({ description: 'Фотография СНИЛС', usage }),
   extract: () => Promise.resolve({ candidates: [], usage }),
   reconcile: (input) => {
     expect(input).not.toHaveProperty('checklistRequirements');
+    reconciliationCalls++;
+    const pdf = input.documents.find(
+      ({ filename }) => filename === 'fixture.pdf',
+    );
+    const photo = input.documents.find(
+      ({ filename }) => filename === 'scan.png',
+    );
+    if (!pdf || !photo) throw new Error('MISSING_FIXTURE_SOURCE');
     return Promise.resolve({
       summary: 'Проверены исходники',
       candidates: [],
+      materialFindings: [
+        {
+          requirementKey: 'snils',
+          documentId: pdf.id,
+          fragmentId: 'pdf.2.snils',
+        },
+        { requirementKey: 'snils', documentId: photo.id },
+        { requirementKey: 'debt-certificate', documentId: pdf.id, page: 6 },
+        { requirementKey: 'inn', documentId: 'fabricated' },
+        {
+          requirementKey: 'passport',
+          documentId: pdf.id,
+          fragmentId: 'nonexistent',
+        },
+      ],
       usage,
     });
   },
@@ -114,8 +136,28 @@ test('work commands continue while the checklist read is blocked', () =>
           parser: {
             parseDocument: () =>
               Promise.resolve({
-                markdown: 'Синтетический материал для проверки',
+                markdown: 'СНИЛС, справка о долге, упоминание паспорта.',
                 processorVersion: 'fixture',
+                fragmentCatalog: {
+                  version: 1,
+                  truncated: false,
+                  fragments: [
+                    {
+                      id: 'pdf.2.snils',
+                      position: { type: 'pdf', page: 2 },
+                      kind: 'text',
+                      origin: 'native',
+                      text: 'СНИЛС',
+                    },
+                    {
+                      id: 'pdf.6.debt',
+                      position: { type: 'pdf', page: 6 },
+                      kind: 'text',
+                      origin: 'native',
+                      text: 'справка о долге',
+                    },
+                  ],
+                },
                 images: [],
               }),
             eraseAttempt: () => Promise.resolve(),
@@ -201,6 +243,15 @@ test('work commands continue while the checklist read is blocked', () =>
           correlationId: crypto.randomUUID(),
           requestKey: crypto.randomUUID(),
         });
+        const photo = await intake.uploadDocument(scope, {
+          workId,
+          filename: 'scan.png',
+          bytes: Uint8Array.fromBase64(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=',
+          ),
+          correlationId: crypto.randomUUID(),
+          requestKey: crypto.randomUUID(),
+        });
         const queued = await until((view) => view.pendingUploadCount === 0);
         expect(queued.runs).toEqual([]);
         await analyze();
@@ -209,6 +260,47 @@ test('work commands continue while the checklist read is blocked', () =>
           ({ id }) => id === source.id,
         )?.processingRevision;
         if (!ocrRevision) throw new Error('CHECKLIST_SOURCE_NOT_RECOGNISED');
+        const getIndicator = async () => {
+          const response = await app.handle(new Request(checklistUrl));
+          expect(response.status).toBe(200);
+          return workChecklistResponseSchema.parse(await response.json())
+            .checklist;
+        };
+        const beforeChecklist = reconciliationCalls;
+        const findings = await getIndicator();
+        const snils = findings.find(({ key }) => key === 'snils');
+        expect(snils?.status).toBe('found');
+        expect(snils?.sources).toHaveLength(2);
+        expect(
+          snils?.sources.find(({ documentId }) => documentId === source.id),
+        ).toEqual({
+          documentId: source.id,
+          status: 'found',
+          quote: null,
+          page: 2,
+          revision: ocrRevision,
+          fragmentId: 'pdf.2.snils',
+        });
+        expect(
+          snils?.sources.find(({ documentId }) => documentId === photo.id),
+        ).toMatchObject({
+          quote: null,
+          page: null,
+        });
+        expect(
+          findings.find(({ key }) => key === 'debt-certificate'),
+        ).toMatchObject({
+          status: 'found',
+          sources: [
+            expect.objectContaining({ documentId: source.id, page: 6 }),
+          ],
+        });
+        expect(findings.find(({ key }) => key === 'passport')?.sources).toEqual(
+          [],
+        );
+        expect(findings.find(({ key }) => key === 'inn')?.sources).toEqual([]);
+        expect(await getIndicator()).toEqual(findings);
+        expect(reconciliationCalls).toBe(beforeChecklist);
         const statementBefore = await generate();
         const before = await read();
         expect((await set(crypto.randomUUID(), null)).status).toBe(404);
@@ -313,10 +405,15 @@ test('work commands continue while the checklist read is blocked', () =>
               await review.editValues(scope, {
                 workId,
                 revision: latest.work.revision,
-                values: { ...latest.facts.values, firstName: 'Синтетика' },
+                values: {
+                  ...latest.facts.values,
+                  firstName: 'Синтетика',
+                  inn: '990000000041',
+                },
               });
               const edited = await read();
               expect(edited.facts.values.firstName).toBe('Синтетика');
+              expect(edited.facts.values.inn).toBe('990000000041');
               await review.confirmFacts(scope, {
                 workId,
                 revision: edited.work.revision,
@@ -340,6 +437,9 @@ test('work commands continue while the checklist read is blocked', () =>
         const retained = await reader.handle(new Request(checklistUrl));
         expect(retained.status).toBe(200);
         expect(await retained.json()).toEqual(savedIndicator);
+        expect(
+          (await getIndicator()).find(({ key }) => key === 'inn')?.sources,
+        ).toEqual([]);
         const beforeCorruption = await read();
         await db.workChecklistLink.updateMany({
           where: {
@@ -354,6 +454,52 @@ test('work commands continue while the checklist read is blocked', () =>
           500,
         );
         expect(await read()).toEqual(beforeCorruption);
+
+        const remove = async (id: string) => {
+          const response = await app.handle(
+            new Request(`${workUrl}/documents/${id}`, {
+              method: 'DELETE',
+              headers: { origin: api.workHttp.origin },
+            }),
+          );
+          expect(response.status).toBe(202);
+          await until(
+            ({ cleanupPending, documents }) =>
+              !cleanupPending &&
+              !documents.some((document) => document.id === id),
+          );
+        };
+        await remove(source.id);
+        const surviving = await getIndicator();
+        expect(surviving.find(({ key }) => key === 'snils')).toMatchObject({
+          status: 'found',
+          sources: [expect.objectContaining({ documentId: photo.id })],
+        });
+        expect(
+          surviving.find(({ key }) => key === 'debt-certificate')?.sources,
+        ).toEqual([]);
+        expect(surviving.find(({ key }) => key === 'inn')?.sources).toEqual([]);
+        await remove(photo.id);
+        expect(
+          (await getIndicator()).find(({ key }) => key === 'snils')?.sources,
+        ).toEqual([]);
+        const beforeRelink = reconciliationCalls;
+        await intake.attachDocuments(scope, {
+          workId,
+          documentIds: [source.id],
+        });
+        const reattached = await until(({ documents }) =>
+          documents.some(
+            ({ id, processingRevision }) =>
+              id === source.id && processingRevision === ocrRevision,
+          ),
+        );
+        expect(reattached.documents).toHaveLength(1);
+        expect(
+          (await getIndicator()).find(({ key }) => key === 'debt-certificate')
+            ?.sources,
+        ).toEqual([]);
+        expect(reconciliationCalls).toBe(beforeRelink);
       } finally {
         await worker?.stop();
         await backend.stop();

@@ -86,6 +86,20 @@ export const factsSchema = z
     candidates: z.array(candidateSchema).max(500),
     discrepancyFields: z.array(fieldKeySchema),
     obligations: obligationStateSchema.optional(),
+    questions: z
+      .array(
+        z.strictObject({
+          id: z.uuid(),
+          field: fieldKeySchema,
+          runId: z.uuid(),
+          explanation: z.string().min(1).max(2000),
+          evidence: z.array(evidenceSchema).min(1).max(12),
+          previous: fieldValueSchema,
+          previousEvidence: z.array(evidenceSchema),
+          proposed: fieldValueSchema.optional(),
+        }),
+      )
+      .optional(),
   })
   .strict();
 export type WorkFacts = z.infer<typeof factsSchema>;
@@ -188,6 +202,12 @@ const checklistItemSchema = z.object({
       status: checklistSourceStatusSchema,
       quote: z.string().nullable(),
       page: z.number().int().positive().nullable(),
+      fragmentId: z
+        .string()
+        .regex(/^[a-z][a-z0-9.]{0,63}$/u)
+        .optional(),
+      block: z.number().int().positive().optional(),
+      revision: z.number().int().positive().optional(),
     }),
   ),
 });
@@ -195,6 +215,7 @@ export type WorkChecklistItem = z.infer<typeof checklistItemSchema>;
 export const workChecklistResponseSchema = z.object({
   checklist: z.array(checklistItemSchema),
   canEditChecklist: z.boolean(),
+  indicatorOnly: z.literal(true).optional(),
 });
 export type WorkChecklistView = z.infer<typeof workChecklistResponseSchema>;
 export const editChecklistLinkSchema = z.strictObject({

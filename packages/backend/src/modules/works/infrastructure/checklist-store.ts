@@ -1,10 +1,14 @@
 import type { Database } from '@anyko/database';
 
 import type { WorkStore } from '..';
+import { readChecklistFindings } from '../checklist';
 
 export function createChecklistStore(
-  db: Pick<Database, 'workChecklistLink'>,
-): Pick<WorkStore, 'checklistLinks' | 'saveChecklistLink'> {
+  db: Pick<Database, 'workChecklistLink' | '$queryRaw'>,
+): Pick<
+  WorkStore,
+  'checklistLinks' | 'checklistFindings' | 'saveChecklistLink'
+> {
   return {
     checklistLinks: (workspaceId, workId) =>
       db.workChecklistLink.findMany({
@@ -19,6 +23,18 @@ export function createChecklistStore(
         },
         orderBy: [{ requirementKey: 'asc' }, { documentId: 'asc' }],
       }),
+    async checklistFindings(workspaceId, workId) {
+      const events = await db.$queryRaw<{ materialFindings: unknown }[]>`
+        SELECT "materialFindings"
+        FROM "WorkEvent"
+        WHERE "workspaceId" = ${workspaceId} AND "workId" = ${workId}
+          AND "materialFindings" IS NOT NULL
+        ORDER BY id
+      `;
+      return events.flatMap(({ materialFindings }) =>
+        readChecklistFindings(materialFindings),
+      );
+    },
     async saveChecklistLink(workspaceId, workId, link) {
       const { documentId, requirementKey, ...update } = link;
       await db.workChecklistLink.upsert({

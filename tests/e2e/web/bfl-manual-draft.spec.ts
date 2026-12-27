@@ -123,11 +123,32 @@ test('saves one registration address and keeps unknown, yes, no and zero distinc
   await choice.click();
   await page.getByRole('option', { name: 'Нет', exact: true }).click();
   await saveDraft(page);
-  expect((await readWork(page, endpoint)).facts.values).toMatchObject({
+  const saved = await readWork(page, endpoint);
+  expect(saved.facts.values).toMatchObject({
     registrationAddress: address,
     majorTransactionsAnswer: 'no',
     cashOnHand: '0.00',
   });
+
+  await page
+    .getByRole('button', { name: 'История редакций', exact: true })
+    .click();
+  const history = page.getByRole('region', {
+    name: 'История редакций',
+    exact: true,
+  });
+  await expect(history.getByText(address, { exact: true })).toBeVisible();
+  await history
+    .getByRole('button', { name: 'Принять редакцию', exact: true })
+    .click();
+  await expect(
+    history.getByText(
+      `Точка сравнения · редакция ${String(saved.work.revision)}`,
+    ),
+  ).toBeVisible();
+  await expect(
+    history.getByText('Изменений нет', { exact: true }),
+  ).toBeVisible();
 
   await page.reload();
   await openDrafts(page);

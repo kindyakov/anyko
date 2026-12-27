@@ -8,6 +8,7 @@ import {
 
 import type { WorkReadContext } from '..';
 import { fieldKeySchema } from '../../../profiles/fields';
+import type { MaterialLocation } from '../application/material-findings';
 
 import type { encodeModelFieldValue } from './model-field-value';
 
@@ -20,6 +21,18 @@ const textPageSchema = z.object({
   text: z.string(),
   nextOffset: z.number().nullable(),
 });
+const sourcePageSchema = textPageSchema.extend({
+  locations: z
+    .array(
+      z.object({
+        fragmentId: z.string(),
+        page: z.number().optional(),
+        block: z.number().optional(),
+        excerpt: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
 
 type SourceInput = Pick<
   WorkReadContext,
@@ -29,7 +42,12 @@ type SourceInput = Pick<
   pageCharacters: number;
   maxReads?: number | undefined;
   reserveRead?(limit: number): Promise<boolean>;
-  documents: { id: string; filename?: string; images?: string[] }[];
+  documents: {
+    id: string;
+    filename?: string;
+    images?: string[];
+    materialLocations?: readonly MaterialLocation[];
+  }[];
   listSourceMetadata?: boolean;
   listSourceImages?(documentId: string): Promise<string[]>;
   onSourcePage?(
@@ -89,7 +107,7 @@ function createWorkSourceTools(input: SourceInput) {
       imagePath: z.string().max(240).nullable().default(null),
       offset: z.number().int().min(0).max(2_000_000).default(0),
     }),
-    outputSchema: z.union([textPageSchema, readLimitSchema]),
+    outputSchema: z.union([sourcePageSchema, readLimitSchema]),
     execute: ({ documentId, imagePath, offset }, context) =>
       withHistory(
         'read-work-source',
@@ -104,7 +122,26 @@ function createWorkSourceTools(input: SourceInput) {
             imagePath,
             context.agent?.toolCallId,
           );
-          return { text, nextOffset: end < source.length ? end : null };
+          const locations = input.documents
+            .find(({ id }) => id === documentId)
+            ?.materialLocations?.filter(
+              ({ excerpt, imagePath: locationImage }) =>
+                imagePath === null
+                  ? !!excerpt && text.includes(excerpt)
+                  : locationImage === imagePath,
+            )
+            .slice(0, 6)
+            .map(({ id: fragmentId, page, block, excerpt }) => ({
+              fragmentId,
+              page,
+              block,
+              excerpt,
+            }));
+          return {
+            text,
+            nextOffset: end < source.length ? end : null,
+            ...(locations?.length && { locations }),
+          };
         },
       ),
   });

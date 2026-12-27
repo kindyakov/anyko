@@ -38,3 +38,13 @@ async function lockMembership(tx: Tx, workspaceId: string, userId: string) {
   `;
   return member;
 }
+
+export function createWorkspaceActorNames(db: MembershipDb) {
+  return async (workspaceId: string, userIds: string[]) => {
+    const members = await db.membership.findMany({
+      where: { workspaceId, userId: { in: userIds } },
+      select: { userId: true, user: { select: { name: true } } },
+    });
+    return new Map(members.map(({ userId, user }) => [userId, user.name]));
+  };
+}

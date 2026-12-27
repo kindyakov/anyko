@@ -1,5 +1,6 @@
 import type { TemplateContext } from '@anyko/document-values/template-filling';
 
+import type { MaterialType } from '../modules/agents';
 import type { DocumentPackage } from '../modules/templates';
 import type { FactPolicy } from '../profiles/fact-policy';
 import type { FieldValues } from '../profiles/fields';
@@ -12,6 +13,10 @@ export interface WorkPackage {
   requiresFillingPreview: boolean;
   analysis: WorkAnalysisDefinition;
   factPolicy?: FactPolicy | undefined;
+  materialChecklist?: {
+    types: readonly MaterialType[];
+    indicatorOnly: boolean;
+  };
   templateBytes: (templateVersion: string) => Uint8Array;
   templateData(
     values: FieldValues,

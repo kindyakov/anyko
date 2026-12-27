@@ -8,6 +8,8 @@ import {
 } from '../domain/obligation-draft';
 import { editFacts } from '../domain/values';
 
+import { saveDraftRevision } from './draft-history';
+
 // Ручная правка значений: поля, изменённые юристом, помечаются как ручные (правила в editFacts).
 export const editValues =
   (deps: { store: FactsStore }) =>
@@ -44,6 +46,12 @@ export const editValues =
         })
       : current;
     const next = editFacts(edited, values, input.fields);
-    await deps.store.save(scope.workspaceId, input.workId, next);
+    await saveDraftRevision(
+      deps.store,
+      { workspaceId: scope.workspaceId, workId: input.workId },
+      current,
+      next,
+      input.revisionOrigin,
+    );
     return { before: current.values, after: next.values };
   };
