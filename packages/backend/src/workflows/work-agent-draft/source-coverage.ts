@@ -194,7 +194,11 @@ export async function createDraftSourceCoverage(
         const newParts = parts
           .filter(({ fragmentId }) => !known.has(fragmentId))
           .map((part) => ({ ...part, delivered: [] }));
-        if (current && !newParts.length) return;
+        if (
+          current?.incompleteCatalog === incompleteCatalog &&
+          !newParts.length
+        )
+          return;
         const state = {
           documentId,
           revision,
