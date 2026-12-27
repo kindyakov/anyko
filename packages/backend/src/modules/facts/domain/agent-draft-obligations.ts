@@ -1,3 +1,5 @@
+import { normalizeObligationContractNumber } from '@anyko/document-values/obligations';
+
 import type { FieldDefinition } from '../../../profiles/fields';
 import type {
   ObligationCellEvidence,
@@ -29,7 +31,11 @@ function sameContractIdentity(
   left: ObligationEdit['cells'],
   right: ObligationEdit['cells'],
 ) {
-  if (!left.contractNumber || left.contractNumber !== right.contractNumber)
+  const number = normalizeObligationContractNumber(left.contractNumber);
+  if (
+    !number ||
+    number !== normalizeObligationContractNumber(right.contractNumber)
+  )
     return false;
   if (left.creditorRef && left.creditorRef === right.creditorRef) return true;
   // Новый адрес сам по себе не подтверждает, что это другой кредитор.

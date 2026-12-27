@@ -6,6 +6,7 @@ const name = 'Банк Тестовый';
 const otherName = 'Кредитный союз Пример';
 const quote =
   'Банк Тестовый. Договоры № BFL-301, BFL-302 и BFL-303. Остатки 10,00 руб. и 15,00 руб. на 01.02.2026. ' +
+  'Банк Тестовый. Договор с буквами в номере No BFL-301. Остаток 10,00 руб. ' +
   'Кредитный союз Пример. Договор № BFL-301. Остаток 10,00 руб.';
 const liveId = crypto.randomUUID();
 const excludedId = crypto.randomUUID();
@@ -21,7 +22,7 @@ function cells(contractNumber: string) {
 }
 
 test(
-  'новая ссылка не возрождает дубль, другой договор и другой кредитор учитываются отдельно',
+  'пересмотр различает оформление номера, буквенный номер, кредиторов и исключённые договоры',
   withBflDraftAgent(
     [bflDraftFragment('contracts.1', quote, 'native', 1)],
     async ({ api, scope, workId, upload, finished }) => {
@@ -79,6 +80,7 @@ test(
       expect(facts.values.debts).toEqual([
         expect.objectContaining(cells('BFL-301')),
         expect.objectContaining(cells('BFL-303')),
+        expect.objectContaining(cells('No BFL-301')),
         expect.objectContaining({
           ...cells('BFL-301'),
           name: otherName,
@@ -104,13 +106,14 @@ test(
               { ...cells('BFL-301'), creditorRef },
               { ...cells('BFL-302'), creditorRef },
               cells('BFL-303'),
+              cells('No BFL-301'),
               {
-                ...cells('BFL-301'),
+                ...cells('№ BFL-301'),
                 amount: '15.00',
                 amountDate: '2026-02-01',
               },
               {
-                ...cells('BFL-302'),
+                ...cells('№ BFL-302'),
                 amount: '15.00',
                 amountDate: '2026-02-01',
               },
