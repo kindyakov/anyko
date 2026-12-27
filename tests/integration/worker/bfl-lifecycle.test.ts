@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 
+import { brandDocumentId } from '../../../packages/backend/src/platform/ids';
+
 import { withDraftRecovery } from './scenarios/draft-recovery-fixture';
 import {
   waitQuestion,
@@ -296,6 +298,102 @@ test(
     expect((await work.httpView()).runs).toMatchObject([
       { id: runId, status: 'queued' },
     ]);
+  }),
+  60_000,
+);
+
+test(
+  'detaching a source aborts the active order and removes its context before replay',
+  withDraftRecovery(async (fixture) => {
+    const work = await fixture.draft();
+    const { intake, views } = fixture.api.workHttp;
+    const target = {
+      workId: work.workId,
+      documentId: brandDocumentId(work.sourceId),
+    };
+    const source = () =>
+      views.source(fixture.scope, target.workId, target.documentId);
+    expect(await source()).toBeDefined();
+    const started = Promise.withResolvers<undefined>();
+    const released = Promise.withResolvers<undefined>();
+    const cancelled = Promise.withResolvers<undefined>();
+    fixture.provider.configure(work.sourceId, {
+      readScan: true,
+      beforeDecision: async (signal) => {
+        if (fixture.provider.calls.length !== 3) return;
+        signal?.addEventListener(
+          'abort',
+          () => {
+            cancelled.resolve(undefined);
+          },
+          { once: true },
+        );
+        started.resolve(undefined);
+        await released.promise;
+      },
+    });
+    const runId = await work.send();
+    const delivering = fixture.dispatch(true);
+    try {
+      await Promise.race([
+        started.promise,
+        delivering.then(() => {
+          throw new Error('DRAFT_DELIVERY_RETURNED_EARLY');
+        }),
+      ]);
+      expect(fixture.provider.visionCalls()).toBe(1);
+      expect(
+        (await work.history(runId)).items.some(
+          ({ kind, status }) => kind === 'tool' && status === 'succeeded',
+        ),
+      ).toBe(true);
+      await intake.removeDocument(fixture.scope, {
+        ...target,
+        revision: (await work.view()).work.revision,
+      });
+      expect(await source().catch((error: unknown) => error)).toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      expect(
+        await work.history(runId).catch((error: unknown) => error),
+      ).toMatchObject({
+        code: 'CLEANUP_PENDING',
+      });
+      await Promise.race([
+        cancelled.promise,
+        Bun.sleep(4000).then(() => {
+          throw new Error('DETACHED_DRAFT_PROVIDER_WAS_NOT_CANCELLED');
+        }),
+      ]);
+    } finally {
+      released.resolve(undefined);
+      await delivering;
+    }
+    await fixture.restart();
+    await fixture.reconcile();
+    const redeliver = fixture.deliveries.get(runId);
+    if (!redeliver) throw new Error('DRAFT_DELIVERY_EXPECTED');
+    await redeliver();
+    await fixture.dispatch();
+    expect(fixture.provider.calls).toHaveLength(3);
+    await fixture.cleanup();
+    await redeliver();
+
+    expect(await work.view()).toMatchObject({
+      cleanupPending: false,
+      documents: [],
+      session: null,
+    });
+    expect((await work.view()).facts.values.debts).toEqual(
+      work.base.facts.values.debts,
+    );
+    expect(await work.turn(runId)).toBeUndefined();
+    expect(
+      await work.history(runId).catch((error: unknown) => error),
+    ).toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(fixture.provider.calls).toHaveLength(3);
   }),
   60_000,
 );

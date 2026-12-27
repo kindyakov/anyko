@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { calculationConfigSchema } from '../modules/agents/infrastructure/isolated-calculation';
+
 import { deletionJournalConfig } from './deletion-journal';
 
 const postgresUrl = z
@@ -58,6 +60,7 @@ const backendConfigSchema = z
         chatMaxModelCalls: z.number().int().min(1).max(64).optional(),
         draftMaxModelCalls: z.number().int().min(1).max(64).optional(),
         draftMaxReads: z.number().int().min(1).max(256).optional(),
+        calculation: calculationConfigSchema.optional(),
         reconcileMaxModelCalls: z.number().int().min(1).max(64).optional(),
         reconcileMaxReads: z.number().int().min(1).max(256).optional(),
         visionMaxOutputTokens: z.number().int().min(1).max(16384).optional(),

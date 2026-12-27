@@ -249,3 +249,71 @@ test('workload queue configuration defaults to all and rejects unknown and empty
       'WORKER_QUEUES',
     );
 });
+
+test('isolated Python calculation requires a pinned image and has a bounded timeout', () => {
+  expect(
+    parseBackendEnv(backendEnv, worker).worker.calculation,
+  ).toBeUndefined();
+  const image = 'python@sha256:' + 'a'.repeat(64);
+  expect(
+    parseBackendEnv(
+      {
+        ...backendEnv,
+        ANYKO_CALCULATION_IMAGE: image,
+      },
+      worker,
+    ).worker.calculation,
+  ).toEqual({
+    image,
+    timeoutMs: 5000,
+    cleanupTimeoutMs: 3000,
+    maxConcurrent: 1,
+  });
+  expect(
+    parseBackendEnv(
+      {
+        ...backendEnv,
+        ANYKO_CALCULATION_IMAGE: image,
+        ANYKO_CALCULATION_CLEANUP_TIMEOUT_MS: '1500',
+        ANYKO_CALCULATION_MAX_CONCURRENT: '2',
+      },
+      worker,
+    ).worker.calculation,
+  ).toEqual({
+    image,
+    timeoutMs: 5000,
+    cleanupTimeoutMs: 1500,
+    maxConcurrent: 2,
+  });
+  for (const [field, value] of [
+    ['ANYKO_CALCULATION_CLEANUP_TIMEOUT_MS', '99'],
+    ['ANYKO_CALCULATION_MAX_CONCURRENT', '0'],
+    ['ANYKO_CALCULATION_MAX_CONCURRENT', '9'],
+  ] as const) {
+    expect(() =>
+      parseBackendEnv(
+        { ...backendEnv, ANYKO_CALCULATION_IMAGE: image, [field]: value },
+        worker,
+      ),
+    ).toThrow(field);
+  }
+  expect(() =>
+    parseBackendEnv(
+      {
+        ...backendEnv,
+        ANYKO_CALCULATION_IMAGE: 'python:latest',
+      },
+      worker,
+    ),
+  ).toThrow('ANYKO_CALCULATION_IMAGE');
+  expect(() =>
+    parseBackendEnv(
+      {
+        ...backendEnv,
+        ANYKO_CALCULATION_IMAGE: image,
+        ANYKO_CALCULATION_TIMEOUT_MS: '30001',
+      },
+      worker,
+    ),
+  ).toThrow('ANYKO_CALCULATION_TIMEOUT_MS');
+});

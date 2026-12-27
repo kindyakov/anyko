@@ -18,7 +18,25 @@ const DOCX =
 export function createWorkGenerationRun(deps: WorkDependencies) {
   return async (attempt: WorkAttempt, signal: AbortSignal) => {
     const { run } = attempt;
-    const { current, step } = createRunState(deps, attempt);
+    const record =
+      run.generationId &&
+      (await deps.generation.internal.get(
+        run.workspaceId,
+        run.workId,
+        run.generationId,
+      ));
+    if (!record)
+      throw new DiagnosticError({
+        code: 'GENERATION_MISSING',
+        message: 'Не найдены данные задания на формирование документов.',
+        operation: 'work.generation.load',
+      });
+    const { current, step } = createRunState(
+      deps,
+      attempt,
+      record.packageVersion,
+    );
+    await current();
     const write: WorkAttempt['write'] = (apply) =>
       deps.locks.run(
         workLockKey(run.workspaceId, run.workId),
@@ -36,19 +54,6 @@ export function createWorkGenerationRun(deps: WorkDependencies) {
         },
         signal,
       );
-    const record =
-      run.generationId &&
-      (await deps.generation.internal.get(
-        run.workspaceId,
-        run.workId,
-        run.generationId,
-      ));
-    if (!record)
-      throw new DiagnosticError({
-        code: 'GENERATION_MISSING',
-        message: 'Не найдены данные задания на формирование документов.',
-        operation: 'work.generation.load',
-      });
     const resolved = deps.resolvePackage(record.packageVersion);
     await step({ stage: 'generation', status: 'running' });
     for (const file of record.files) {

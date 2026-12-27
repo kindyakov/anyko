@@ -1,9 +1,5 @@
 import { expect } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
-import { createDatabasePool } from '@anyko/database';
 import type { Logger } from '@anyko/logger';
 
 import type { DocumentAgents } from '../../../../packages/backend/src/modules/agents';
@@ -19,6 +15,7 @@ import {
 import { memberScope } from '../../../../packages/backend/tests/support/scope';
 
 import { integrationConfig } from './composition';
+import { withRestoredWorkerDatabase } from './restored-database';
 
 const digest = (bytes: Uint8Array) =>
   new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
@@ -66,52 +63,7 @@ export async function verifyRestoredCopy({
   const copiedBlobs = new Map(
     [...blobs].map(([key, bytes]) => [key, Uint8Array.from(bytes)]),
   );
-  const controlUrl = new URL(databaseUrl);
-  controlUrl.pathname = '/postgres';
-  const control = createDatabasePool(controlUrl.href);
-  const restoreName = `anyko_test_115_restore_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
-  const restoreUrl = new URL(databaseUrl);
-  restoreUrl.pathname = `/${restoreName}`;
-  const scratch = await mkdtemp(join(tmpdir(), 'anyko-bfl-copy-'));
-  const dump = join(scratch, 'copy.dump');
-  const executable = (name: string) =>
-    process.env.ANYKO_TEST_PG_BIN
-      ? join(process.env.ANYKO_TEST_PG_BIN, name)
-      : name;
-  const runPg = async (args: string[], connection: URL) => {
-    const process = Bun.spawn(args, {
-      stdout: 'ignore',
-      stderr: 'inherit',
-      env: {
-        ...globalThis.process.env,
-        PGHOST: connection.hostname,
-        PGPORT: connection.port,
-        PGUSER: decodeURIComponent(connection.username),
-        PGPASSWORD: decodeURIComponent(connection.password),
-        PGDATABASE: connection.pathname.slice(1),
-      },
-    });
-    if (await process.exited) throw new Error('PostgreSQL copy command failed');
-  };
-  let created = false;
-  try {
-    await runPg(
-      [executable('pg_dump'), '--format=custom', '--file', dump],
-      new URL(databaseUrl),
-    );
-    await control.query(`CREATE DATABASE "${restoreName}" TEMPLATE template0`);
-    created = true;
-    await runPg(
-      [
-        executable('pg_restore'),
-        '--no-owner',
-        '--no-acl',
-        '--dbname',
-        restoreName,
-        dump,
-      ],
-      restoreUrl,
-    );
+  await withRestoredWorkerDatabase(databaseUrl, async (restoredUrl) => {
     let providerCalls = 0;
     const unavailable = () => {
       providerCalls += 1;
@@ -132,7 +84,7 @@ export async function verifyRestoredCopy({
       },
     };
     const restored = createBackend(
-      integrationConfig({ databaseUrl: restoreUrl.href, redisUrl }),
+      integrationConfig({ databaseUrl: restoredUrl, redisUrl }),
       {
         logger,
         role: 'api',
@@ -190,9 +142,5 @@ export async function verifyRestoredCopy({
     } finally {
       await restored.stop();
     }
-  } finally {
-    if (created) await control.query(`DROP DATABASE "${restoreName}"`);
-    await control.end();
-    await rm(scratch, { recursive: true, force: true });
-  }
+  });
 }

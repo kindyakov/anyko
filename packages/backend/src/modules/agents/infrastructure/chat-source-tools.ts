@@ -12,8 +12,10 @@ import type {
   SourceRead,
 } from '../application/source-coverage';
 
+import { createCalculationTool } from './calculation-tool';
 import { createDraftCoverageTools } from './draft-coverage-tools';
 import { sourceText } from './draft-source-context';
+import type { createIsolatedCalculation } from './isolated-calculation';
 import type { createMaterialReadProof } from './material-read-proof';
 import type { createWorkReadTools } from './work-read-tools';
 
@@ -45,6 +47,8 @@ export function createChatSourceTools(input: {
   reader: ChatSourceReader;
   documents: readonly { id: string; filename: string }[];
   pageCharacters: number;
+  calculate?: ReturnType<typeof createIsolatedCalculation> | undefined;
+  assertCurrent: () => Promise<void>;
   signal: AbortSignal;
   withHistory: ReturnType<typeof createWorkReadTools>['withHistory'];
   material?: ReturnType<typeof createMaterialReadProof> | undefined;
@@ -263,6 +267,16 @@ export function createChatSourceTools(input: {
         };
       }),
   });
+  const calculateTable =
+    input.calculate &&
+    createCalculationTool({
+      calculate: input.calculate,
+      withHistory,
+      findFragment: fragmentFor,
+      cite,
+      assertCurrent: input.assertCurrent,
+      signal: input.signal,
+    });
   async function originalAt(
     args: z.infer<typeof pageRef> & { materialFindings?: unknown },
     toolCallId: string | undefined,
@@ -375,6 +389,7 @@ export function createChatSourceTools(input: {
       ...coverageTools,
       readFragment,
       readTable,
+      ...(calculateTable && { calculateTable }),
       readOriginal,
       ...(repeatOriginal && { repeatOriginal }),
     },
