@@ -31,8 +31,8 @@ function sameContractIdentity(
 ) {
   if (!left.contractNumber || left.contractNumber !== right.contractNumber)
     return false;
-  if (left.creditorRef && right.creditorRef)
-    return left.creditorRef === right.creditorRef;
+  if (left.creditorRef && left.creditorRef === right.creditorRef) return true;
+  // Новый адрес сам по себе не подтверждает, что это другой кредитор.
   return Boolean(left.name && left.name === right.name);
 }
 

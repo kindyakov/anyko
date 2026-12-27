@@ -3,12 +3,15 @@ import { expect, test } from 'bun:test';
 import { bflDraftFragment, withBflDraftAgent } from './support/bfl-draft-agent';
 
 const name = 'Банк Тестовый';
+const otherName = 'Кредитный союз Пример';
 const quote =
-  'Банк Тестовый. Договоры № BFL-301, BFL-302 и BFL-303. Остатки 10,00 руб. и 15,00 руб. на 01.02.2026.';
+  'Банк Тестовый. Договоры № BFL-301, BFL-302 и BFL-303. Остатки 10,00 руб. и 15,00 руб. на 01.02.2026. ' +
+  'Кредитный союз Пример. Договор № BFL-301. Остаток 10,00 руб.';
 const liveId = crypto.randomUUID();
 const excludedId = crypto.randomUUID();
 const creditorRef = crypto.randomUUID();
 const otherCreditorRef = crypto.randomUUID();
+const unrelatedReference = crypto.randomUUID();
 let materialId = '';
 let requests = 0;
 let reasons: string[] = [];
@@ -18,7 +21,7 @@ function cells(contractNumber: string) {
 }
 
 test(
-  'пересмотр не создаёт точный повтор или исключённый дубль и принимает другой договор того же банка',
+  'новая ссылка не возрождает дубль, другой договор и другой кредитор учитываются отдельно',
   withBflDraftAgent(
     [bflDraftFragment('contracts.1', quote, 'native', 1)],
     async ({ api, scope, workId, upload, finished }) => {
@@ -64,20 +67,21 @@ test(
           (text) =>
             text.includes('OBLIGATION_EXCLUDED') && text.includes(excludedId),
         ),
-      ).toHaveLength(2);
+      ).toHaveLength(3);
       expect(
-        reasons.some(
+        reasons.filter(
           (text) =>
             text.includes('OBLIGATION_IDENTITY_CONFLICT') &&
             text.includes(liveId),
         ),
-      ).toBe(true);
+      ).toHaveLength(2);
       const { facts } = await read();
       expect(facts.values.debts).toEqual([
         expect.objectContaining(cells('BFL-301')),
         expect.objectContaining(cells('BFL-303')),
         expect.objectContaining({
           ...cells('BFL-301'),
+          name: otherName,
           creditorRef: otherCreditorRef,
         }),
       ]);
@@ -110,7 +114,13 @@ test(
                 amount: '15.00',
                 amountDate: '2026-02-01',
               },
-              { ...cells('BFL-301'), creditorRef: otherCreditorRef },
+              { ...cells('BFL-301'), creditorRef: unrelatedReference },
+              { ...cells('BFL-302'), creditorRef: unrelatedReference },
+              {
+                ...cells('BFL-301'),
+                name: otherName,
+                creditorRef: otherCreditorRef,
+              },
             ].map((values, index) => ({
               name: 'applyDraftOperations',
               args: {
