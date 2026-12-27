@@ -5,6 +5,7 @@
       "entry": [
         "tests/architecture/**/*.test.ts",
         "tests/e2e/playwright.config.ts",
+        "tests/integration/worker/support/prepare-template.ts",
         "tests/processor/create-junction.mjs",
         "infra/windows/bootstrap.mjs",
         "scripts/provision-production.ts",
