@@ -923,7 +923,8 @@ test('pilot chat cannot record a major transaction answer, but the lawyer can', 
       mode: 'edit',
       correlationId: crypto.randomUUID(),
     });
-    const afterChat = await until(input, async () => {
+    let status: string | undefined;
+    await until(input, async () => {
       const { items } = await chat.list(scope, {
         workId,
         page: 1,
@@ -932,8 +933,11 @@ test('pilot chat cannot record a major transaction answer, but the lawyer can', 
       const turn = items.find(
         (item) => item.kind === 'chat' && item.runId === runId,
       );
-      return !!turn && !['queued', 'running'].includes(turn.status);
+      status = turn?.status;
+      return status !== undefined && !['queued', 'running'].includes(status);
     });
+    expect(status).toBe('partial');
+    const afterChat = await apiBackend.workHttp.views.get(scope, workId);
     expect(afterChat.facts.values.majorTransactionsAnswer ?? null).toBeNull();
     expect(afterChat.facts.values.firstName).toBe('Синтетика');
     await review.editValues(scope, {
