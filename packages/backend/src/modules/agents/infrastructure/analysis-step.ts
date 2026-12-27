@@ -102,7 +102,11 @@ export function createAnalysisStepAgent(options: {
       const hasEvidence = async (candidate: Candidate) =>
         !!(await bindEvidence(candidate.evidence)).evidence;
       const materialTypes = input.materialTypes ?? [];
-      const material = createMaterialReadProof(materialTypes, input.documents);
+      const material = createMaterialReadProof(
+        materialTypes,
+        input.documents,
+        budget.processor,
+      );
       const read = createWorkReadTools({
         ...input,
         ...(materialTypes.length > 0 && { material }),
@@ -339,7 +343,7 @@ export function createAnalysisStepAgent(options: {
         id: 'stepwise-work-analysis',
         name: 'Агент работы',
         mastra: options.mastra,
-        inputProcessors: [budget.processor],
+        inputProcessors: [material.processor],
         model: options.gateway.model(
           input.connection,
           {

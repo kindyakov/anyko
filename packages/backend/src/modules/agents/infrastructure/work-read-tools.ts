@@ -126,24 +126,45 @@ function createWorkSourceTools(input: SourceInput) {
             imagePath,
             context.agent?.toolCallId,
           );
-          const locations = input.documents
-            .find(({ id }) => id === documentId)
-            ?.materialLocations?.filter(
-              ({ excerpt, imagePath: locationImage }) =>
-                imagePath === null
-                  ? !!excerpt && text.includes(excerpt)
-                  : locationImage === imagePath,
+          const fragments =
+            input.documents.find(({ id }) => id === documentId)
+              ?.materialLocations ?? [];
+          const unique = new Map<string, MaterialLocation | null>();
+          for (const fragment of fragments) {
+            const anchor =
+              imagePath === null ? fragment.excerpt : fragment.imagePath;
+            if (
+              !anchor ||
+              (imagePath === null
+                ? !text.includes(anchor) ||
+                  source.indexOf(anchor) !== source.lastIndexOf(anchor)
+                : anchor !== imagePath)
             )
-            .slice(0, 6)
-            .map(({ id: fragmentId, page, block, excerpt }) => ({
-              fragmentId,
-              page,
-              block,
-              excerpt,
-            }));
-          input.material?.recordRead(documentId, text, locations ?? []);
+              continue;
+            unique.set(anchor, unique.has(anchor) ? null : fragment);
+          }
+          const locations = [...unique.values()]
+            .flatMap((fragment) =>
+              fragment
+                ? [
+                    {
+                      fragmentId: fragment.id,
+                      page: fragment.page,
+                      block: fragment.block,
+                      excerpt: fragment.excerpt,
+                    },
+                  ]
+                : [],
+            )
+            .slice(0, 6);
           if ('materialFindings' in args)
             input.material?.accept(args.materialFindings);
+          input.material?.recordRead(
+            context.agent?.toolCallId,
+            documentId,
+            text,
+            locations ?? [],
+          );
           return {
             text,
             nextOffset: end < source.length ? end : null,

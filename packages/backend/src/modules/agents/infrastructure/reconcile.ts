@@ -57,7 +57,11 @@ export function createReconciliationAgent(options: {
     const budget = createWorkContextBudget(limits);
     const available = modelFields(input.fields, input.policy.modelFields);
     const materialTypes = input.materialTypes ?? [];
-    const material = createMaterialReadProof(materialTypes, input.documents);
+    const material = createMaterialReadProof(
+      materialTypes,
+      input.documents,
+      budget.processor,
+    );
     const { tools, readLimitReached } = createWorkReadTools({
       ...input,
       fields: available,
@@ -150,7 +154,7 @@ export function createReconciliationAgent(options: {
       mastra: options.mastra,
       name: 'Продолжение работы с документами',
       memory: options.memory,
-      inputProcessors: [budget.processor],
+      inputProcessors: [material.processor],
       model: options.gateway.model(
         input.connection,
         {

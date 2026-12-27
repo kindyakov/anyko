@@ -700,6 +700,8 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
           materialLocations: [
             { id: 'pdf.2.snils', page: 2, excerpt: 'Имя: Анна.' },
             { id: 'pdf.30.snils', page: 30, excerpt: 'Невидимый фрагмент.' },
+            { id: 'pdf.31.header', page: 31, excerpt: 'Место рождения: Тула.' },
+            { id: 'pdf.32.header', page: 32, excerpt: 'Место рождения: Тула.' },
           ],
         },
         {
@@ -751,7 +753,15 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
     const finding = { requirementKey: 'snils', documentId, page: 2 };
     const photoFinding = { requirementKey: 'snils', documentId: photoId };
     const readMaterials = (materialFindings: unknown) => [
-      { name: 'readSource', args: { documentId, imagePath: null, offset: 0 } },
+      {
+        name: 'readSource',
+        args: {
+          documentId,
+          imagePath: null,
+          offset: 0,
+          materialFindings: [{ ...finding, fragmentId: 'pdf.2.snils' }],
+        },
+      },
       {
         name: 'readSource',
         args: {
@@ -775,6 +785,8 @@ test('real coordinator validates source evidence, keeps its scope, and removes p
       { ...finding, page: -1 },
       { ...finding, page: 30 },
       { ...finding, page: 30, fragmentId: 'pdf.30.snils' },
+      { ...finding, page: 31, fragmentId: 'pdf.31.header' },
+      { ...finding, page: 32, fragmentId: 'pdf.32.header' },
       { ...finding, requirementKey: 'passport' },
     ]);
     const withFindings = await invoke();

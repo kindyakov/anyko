@@ -6,12 +6,16 @@ import {
   parseMaterialFindings,
 } from '../application/material-findings';
 
+import { observeToolResponses } from './observe-tool-responses';
+
 type Address = { fragmentId: string; page?: number | undefined };
 
 export function createMaterialReadProof(
   types: readonly MaterialType[],
   documents: readonly { id: string; materialRaster?: boolean }[],
+  budget: Parameters<typeof observeToolResponses>[0],
 ) {
+  const { processor, record } = observeToolResponses(budget);
   const available = new Set(types.map(({ key }) => key));
   const images = new Set(
     documents
@@ -25,6 +29,7 @@ export function createMaterialReadProof(
     ReturnType<typeof parseMaterialFindings>[number]
   >();
   return {
+    processor: types.length ? processor : budget,
     input: types.length ? { materialFindings: z.unknown().optional() } : {},
     instructions: types.length
       ? ' В уже нужном вызове можно добавить materialFindings — необязательный массив отметок вида {requirementKey, documentId, page?, fragmentId?}. ' +
@@ -35,15 +40,18 @@ export function createMaterialReadProof(
         '.'
       : '',
     recordRead(
+      toolCallId: string | undefined,
       documentId: string,
       text: string,
       locations: readonly Address[],
     ) {
-      if (text && images.has(documentId)) readImages.add(documentId);
-      const known = addresses.get(documentId) ?? new Map<string, Address>();
-      for (const location of locations)
-        known.set(location.fragmentId, location);
-      addresses.set(documentId, known);
+      record(toolCallId, () => {
+        if (text && images.has(documentId)) readImages.add(documentId);
+        const known = addresses.get(documentId) ?? new Map<string, Address>();
+        for (const location of locations)
+          known.set(location.fragmentId, location);
+        addresses.set(documentId, known);
+      });
     },
     accept(input: unknown) {
       for (const finding of parseMaterialFindings(input)) {
