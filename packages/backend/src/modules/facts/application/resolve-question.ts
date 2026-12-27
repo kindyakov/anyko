@@ -1,3 +1,5 @@
+import { obligationFields } from '@anyko/document-values/obligations';
+
 import type { FactsStore } from '..';
 import { AppError } from '../../../platform/errors';
 import {
@@ -24,7 +26,7 @@ export const resolveQuestion =
       ({ id, resolved }) => id === questionId && !resolved,
     );
     if (!question) return false;
-    const { field } = question;
+    const { field, rowId, column } = question;
     const tracked = trackedObligationFields(fields).some(
       (key) => key === field,
     );
@@ -39,6 +41,25 @@ export const resolveQuestion =
       });
       if (!parsed.success) throw new AppError('INVALID_WORK_INPUT', 'invalid');
       next = editFacts(current, parsed.data, fields);
+    } else if (rowId && column) {
+      const key = obligationFields.find((entry) => entry === field);
+      const collection = key && current.obligations?.[key];
+      if (key && collection) {
+        next = {
+          ...current,
+          obligations: {
+            ...current.obligations,
+            [key]: {
+              ...collection,
+              rows: collection.rows.map((row) =>
+                row.id === rowId
+                  ? { ...row, manual: [...new Set([...row.manual, column])] }
+                  : row,
+              ),
+            },
+          },
+        };
+      }
     }
     await saveDraftRevision(
       store,

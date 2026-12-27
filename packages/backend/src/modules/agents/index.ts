@@ -29,6 +29,7 @@ import type {
 export { fieldWriteTool } from './application/chat';
 export type {
   ChatMode,
+  ChatOriginalRead,
   ChatSourceFragment,
   ChatSourceReader,
 } from './application/chat';

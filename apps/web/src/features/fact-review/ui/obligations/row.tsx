@@ -12,7 +12,7 @@ import type {
 import { Button, Disclosure, Select } from '@anyko/ui';
 
 import type { FactsForm } from '../facts-form';
-import type { OpenSource } from '../review/source-fragments';
+import { type OpenSource, SourceFragments } from '../review/source-fragments';
 import { TextSlot } from '../work-fields';
 
 import { ObligationEvidence } from './evidence';
@@ -41,7 +41,7 @@ export function ObligationRow({
   row,
   field,
   decision,
-  savedAmount,
+  savedCells,
   index,
   length,
   disabled,
@@ -56,7 +56,7 @@ export function ObligationRow({
   row: ObligationEdit;
   field: Definition;
   decision: RowDecision | undefined;
-  savedAmount: string | null | undefined;
+  savedCells: FieldRow | undefined;
   index: number;
   length: number;
   disabled: boolean;
@@ -77,32 +77,61 @@ export function ObligationRow({
   const amountEvidence =
     row.balanceEvidence === undefined &&
     row.cells.amount != null &&
-    row.cells.amount === savedAmount
+    row.cells.amount === savedCells?.amount
       ? decision?.cellEvidence?.amount
       : undefined;
-  const renderColumn = (column: Definition['columns'][number]) => (
-    <Field.Root key={column.key} className="grid gap-1">
-      <Field.Label className="text-muted text-xs">{column.label}</Field.Label>
-      <TextSlot
-        label={`${label}, ${column.label}`}
-        inputRef={column.key === 'amount' ? amountInput : undefined}
-        value={row.cells[column.key] ?? null}
-        disabled={disabled}
-        multiline={column.key === 'basis'}
-        maxLength={column.maxLength}
-        tone="panel"
-        onChange={(next) => {
-          onChange({ ...row, cells: { ...row.cells, [column.key]: next } });
-        }}
-      />
-      {column.key === 'amount' && row.cells.amount == null && (
-        <span className="text-muted text-xs">Остаток неизвестен</span>
-      )}
-      {decision?.manual.includes(column.key) && (
-        <span className="text-muted text-xs">Решение юриста</span>
-      )}
-    </Field.Root>
-  );
+  const renderColumn = (column: Definition['columns'][number]) => {
+    const evidence =
+      row.cells[column.key] === savedCells?.[column.key]
+        ? (decision?.cellEvidence?.[column.key]?.flatMap(
+            ({ documentId, revision, fragmentId, quote, scanCheck }) =>
+              scanCheck
+                ? [
+                    {
+                      documentId,
+                      imagePath: null,
+                      quote: quote ?? '',
+                      fragment: { revision, id: fragmentId },
+                      scanCheck,
+                    },
+                  ]
+                : [],
+          ) ?? [])
+        : [];
+    return (
+      <Field.Root key={column.key} className="grid gap-1">
+        <Field.Label className="text-muted text-xs">{column.label}</Field.Label>
+        <TextSlot
+          label={`${label}, ${column.label}`}
+          inputRef={column.key === 'amount' ? amountInput : undefined}
+          value={row.cells[column.key] ?? null}
+          disabled={disabled}
+          multiline={column.key === 'basis'}
+          maxLength={column.maxLength}
+          tone="panel"
+          onChange={(next) => {
+            onChange({ ...row, cells: { ...row.cells, [column.key]: next } });
+          }}
+        />
+        {column.key === 'amount' && row.cells.amount == null && (
+          <span className="text-muted text-xs">Остаток неизвестен</span>
+        )}
+        {decision?.manual.includes(column.key) && (
+          <span className="text-muted text-xs">Решение юриста</span>
+        )}
+        {evidence.length > 0 && (
+          <Disclosure title="Чтения по оригиналу">
+            <SourceFragments
+              title="Фрагменты реквизита"
+              evidence={evidence}
+              documents={view.documents}
+              onOpen={onOpen}
+            />
+          </Disclosure>
+        )}
+      </Field.Root>
+    );
+  };
   const ref = row.cells.creditorRef ?? '';
   const choices = [
     { value: ref, label: 'Текущая связь' },

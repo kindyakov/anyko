@@ -2,6 +2,7 @@ import { expect } from 'bun:test';
 
 import { z } from 'zod';
 
+import { workResponseSchema } from '@anyko/contracts/works';
 import { createDatabase, createDatabasePool } from '@anyko/database';
 import { createLogger } from '@anyko/logger';
 
@@ -18,9 +19,10 @@ import { withWorkerTestDatabase } from '../support/isolated-database';
 import { fixtureWorkApp } from '../support/work-app';
 
 import {
+  identityReading,
   recoveryProvider,
   scanFragment,
-  scanQuote,
+  scanReading,
 } from './draft-recovery-provider';
 
 async function draftRecoveryFixture(databaseUrl: string) {
@@ -40,6 +42,10 @@ async function draftRecoveryFixture(databaseUrl: string) {
     { write: () => {} },
   );
   const files = new Map<string, Uint8Array>();
+  const imageBytes = Uint8Array.fromBase64(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=',
+  );
+  let scanKind: 'contract' | 'identity' = 'contract';
   const storage: SourceStorage = {
     exists: (key) => Promise.resolve(files.has(key)),
     get(key) {
@@ -84,8 +90,11 @@ async function draftRecoveryFixture(databaseUrl: string) {
               id: scanFragment,
               kind: 'text',
               origin: 'ocr',
-              position: { type: 'pdf', page: 2 },
-              text: scanQuote,
+              position:
+                scanKind === 'identity'
+                  ? { type: 'raster', frame: 1 }
+                  : { type: 'pdf', page: 2 },
+              text: scanKind === 'identity' ? identityReading : scanReading,
               imagePath,
             });
             return Promise.resolve({
@@ -94,9 +103,7 @@ async function draftRecoveryFixture(databaseUrl: string) {
                 {
                   path: imagePath,
                   contentType: 'image/png',
-                  bytes: Uint8Array.fromBase64(
-                    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=',
-                  ),
+                  bytes: imageBytes,
                 },
               ],
             });
@@ -176,7 +183,8 @@ async function draftRecoveryFixture(databaseUrl: string) {
     });
   }
 
-  async function draft() {
+  async function draft(scan: 'contract' | 'identity' = 'contract') {
+    scanKind = scan;
     const { intake, review, views } = api.workHttp;
     const workId = await intake.createWork(scope, {
       packageVersion: 'bfl-bankruptcy-v16',
@@ -184,8 +192,11 @@ async function draftRecoveryFixture(databaseUrl: string) {
     });
     const source = await intake.uploadDocument(scope, {
       workId,
-      filename: 'fixture.pdf',
-      bytes: new TextEncoder().encode('%PDF-1.7\nSynthetic fixture'),
+      filename: scan === 'identity' ? 'fixture.png' : 'fixture.pdf',
+      bytes:
+        scan === 'identity'
+          ? imageBytes
+          : new TextEncoder().encode('%PDF-1.7\nSynthetic fixture'),
       correlationId: crypto.randomUUID(),
       requestKey: crypto.randomUUID(),
     });
@@ -217,6 +228,11 @@ async function draftRecoveryFixture(databaseUrl: string) {
     return {
       base,
       view,
+      async httpView() {
+        const response = await app.handle(new Request(url));
+        expect(response.status).toBe(200);
+        return workResponseSchema.parse(await response.json());
+      },
       send,
       sourceId: source.id,
       workId,
