@@ -24,6 +24,10 @@ export const amountFragmentId = 'amount.6';
 export const amountQuote = 'Задолженность: 11 500 рублей.';
 export const numberFragmentId = 'contract.7';
 export const numberQuote = 'Номер договора 11500.';
+export const paymentFragmentId = 'payment.9';
+export const paymentQuote = 'Ежемесячный платёж: 11 500 рублей.';
+export const tableBalanceFragmentId = 'table.10';
+export const tableBalanceQuote = 'Договор | Остаток; C-103 | 11500';
 
 export async function verifySequentialDraftDetachment({
   api,
@@ -200,8 +204,21 @@ export async function verifySequentialDraftDetachment({
               documentId: creditorSource,
               ...(index === 0
                 ? { fragmentId: numberFragmentId, quote: numberQuote }
-                : { fragmentId: amountFragmentId, quote: amountQuote }),
+                : {
+                    fragmentId: tableBalanceFragmentId,
+                    quote: tableBalanceQuote,
+                    independent: true,
+                  }),
             },
+            ...(index === 0
+              ? [
+                  {
+                    documentId: creditorSource,
+                    fragmentId: paymentFragmentId,
+                    quote: paymentQuote,
+                  },
+                ]
+              : []),
           ],
         },
       ],

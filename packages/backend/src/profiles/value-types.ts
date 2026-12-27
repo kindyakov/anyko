@@ -57,15 +57,6 @@ export function typedEvidence(
   }
 }
 
-export function literalEvidence(value: string, quote: string) {
-  const words = value.trim().split(/\s+/u).map(RegExp.escape).join('\\s+');
-  const wholeValue = new RegExp(
-    '(?<![\\p{L}\\p{M}\\p{N}‐‑-])' + words + '(?![\\p{L}\\p{M}\\p{N}‐‑-])',
-    'u',
-  );
-  return wholeValue.test(quote);
-}
-
 export function identifierDigits(value: string) {
   return value.normalize('NFKC').replace(/[\s‐‑-]/g, '');
 }

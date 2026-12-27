@@ -28,6 +28,10 @@ import {
   longBalanceQuote,
   numberFragmentId,
   numberQuote,
+  paymentFragmentId,
+  paymentQuote,
+  tableBalanceFragmentId,
+  tableBalanceQuote,
   verifySequentialDraftDetachment,
 } from './scenarios/agent-draft-two-sources';
 import { integrationConfig } from './support/composition';
@@ -92,6 +96,8 @@ test.each([
           fragment(creditorFragmentId, creditorQuote, 'native', 5),
           fragment(amountFragmentId, amountQuote, 'native', 6),
           fragment(numberFragmentId, numberQuote, 'native', 7),
+          fragment(paymentFragmentId, paymentQuote, 'native', 9),
+          fragment(tableBalanceFragmentId, tableBalanceQuote, 'native', 10),
           fragment(
             creditorCorrectionFragmentId,
             creditorCorrectionQuote,

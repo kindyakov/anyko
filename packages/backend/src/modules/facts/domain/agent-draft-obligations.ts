@@ -10,7 +10,9 @@ import type { WorkFacts } from '../schemas';
 import { editObligations } from './obligation-draft';
 import { balanceColumns } from './obligation-evidence';
 
-type Evidence = WorkFacts['candidates'][number]['evidence'][number];
+type Evidence = WorkFacts['candidates'][number]['evidence'][number] & {
+  independent?: true;
+};
 
 function copyRows(facts: WorkFacts, field: ObligationField): ObligationEdit[] {
   const values = facts.values[field];
@@ -73,17 +75,19 @@ export function draftAgentObligations(
         }
         row.balanceEvidence = null;
       }
-      const exact = evidence.flatMap(({ documentId, fragment, quote }) =>
-        fragment
-          ? [
-              {
-                documentId,
-                revision: fragment.revision,
-                fragmentId: fragment.id,
-                quote,
-              },
-            ]
-          : [],
+      const exact = evidence.flatMap(
+        ({ documentId, fragment, quote, independent }) =>
+          fragment
+            ? [
+                {
+                  documentId,
+                  revision: fragment.revision,
+                  fragmentId: fragment.id,
+                  quote,
+                  ...(independent && { independent }),
+                },
+              ]
+            : [],
       );
       if (exact.length && change.value !== null)
         sources.set(change.column, exact);

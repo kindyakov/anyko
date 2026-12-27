@@ -287,7 +287,13 @@ export async function applyAgentDraftOperation(
     if (isCell) {
       if (Array.isArray(value))
         return { errorCode: 'INVALID_FORMAT', field } as const;
-      if (!obligations.write(rowField, { ...item, value }, evidence)) continue;
+      const cellEvidence = verified.flatMap((proof, index) => {
+        if (!proof || proof === 'SCAN_REPEAT_REQUIRED') return [];
+        const independent = item.evidence[index]?.independent;
+        return [{ ...proof, ...(independent && { independent }) }];
+      });
+      if (!obligations.write(rowField, { ...item, value }, cellEvidence))
+        continue;
     } else {
       const candidate =
         value !== null && evidence.length

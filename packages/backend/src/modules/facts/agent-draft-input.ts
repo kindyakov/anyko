@@ -19,6 +19,10 @@ const change = z.object({
 });
 const writeField = change.strict().extend({ value: fieldValueSchema });
 const writeCell = change.strict().extend({
+  evidence: z
+    .array(evidenceRef.extend({ independent: z.literal(true).optional() }))
+    .max(12)
+    .default([]),
   rowId: z
     .string()
     .regex(

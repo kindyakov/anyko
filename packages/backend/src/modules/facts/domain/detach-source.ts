@@ -213,7 +213,6 @@ export function detachDraftSource(
       collection,
       values[field],
       documentId,
-      definitions.get(field)?.columns ?? [],
     );
     const { value, collection: remaining } = remainingBalances(
       exact.collection,

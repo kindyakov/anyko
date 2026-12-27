@@ -1,9 +1,6 @@
-import { moneyAmountsInText } from '@anyko/document-values/money';
 import { obligationFields } from '@anyko/document-values/obligations';
 
 import { factEvidenceQuoteMaxLength } from '../../../profiles/candidate';
-import type { FieldColumn } from '../../../profiles/fields';
-import { literalEvidence, typedEvidence } from '../../../profiles/value-types';
 import {
   balanceEvidenceKey,
   type ObligationCellSources,
@@ -92,25 +89,11 @@ export function obligationFieldEvidence(facts: WorkFacts, field: string) {
   return [...sources.values()];
 }
 
-function supportsRetainedCell(
-  column: FieldColumn,
-  value: string,
-  quote: string,
-) {
-  if (column.valueType === 'money')
-    return moneyAmountsInText(quote, { allowBare: false }).includes(value);
-  const check =
-    typedEvidence({ ...column, evidence: undefined }) ?? literalEvidence;
-  return check(value, quote);
-}
-
 export function remainingObligationCellEvidence(
   collection: Collection,
   value: WorkFacts['values'][string] | undefined,
   documentId: string,
-  columns: readonly FieldColumn[],
 ) {
-  const definitions = new Map(columns.map((column) => [column.key, column]));
   const affected = new Set<string>();
   const cells = Array.isArray(value) ? [...value] : undefined;
   const rows = collection.rows.map(
@@ -131,17 +114,8 @@ export function remainingObligationCellEvidence(
             (source) => source.documentId !== documentId,
           );
           if (remaining.length === sources.length) return [[column, remaining]];
-          const definition = definitions.get(column);
-          const cell = next[column];
-          if (
-            definition &&
-            cell &&
-            remaining.some(
-              ({ quote }) =>
-                quote && supportsRetainedCell(definition, cell, quote),
-            )
-          )
-            return [[column, remaining]];
+          const independent = remaining.filter((proof) => proof.independent);
+          if (independent.length) return [[column, independent]];
           next[column] = null;
           manual.delete(column);
           affected.add(row.id);
