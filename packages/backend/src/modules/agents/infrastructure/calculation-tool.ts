@@ -15,22 +15,15 @@ import type { createWorkReadTools } from './work-read-tools';
 export function createCalculationTool(input: {
   calculate: ReturnType<typeof createIsolatedCalculation>;
   withHistory: ReturnType<typeof createWorkReadTools>['withHistory'];
-  findFragment(
-    this: void,
-    request: { documentId: string; fragmentId: string },
-  ): Promise<
-    | {
-        fragment: ChatSourceFragment;
-        revision: number;
-      }
-    | undefined
-  >;
-  cite(
-    this: void,
+  findFragment: (request: {
+    documentId: string;
+    fragmentId: string;
+  }) => Promise<{ fragment: ChatSourceFragment; revision: number } | undefined>;
+  cite: (
     documentId: string,
     revision: number,
     fragment: ChatSourceFragment,
-  ): string;
+  ) => string;
   assertCurrent: () => Promise<void>;
   signal: AbortSignal;
 }) {
