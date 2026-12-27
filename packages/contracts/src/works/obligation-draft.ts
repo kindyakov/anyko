@@ -30,6 +30,12 @@ const rowDecision = z.strictObject({
   id: obligationId,
   manual: z.array(z.string()),
   balanceEvidence: balanceEvidence.nullable(),
+  cellEvidence: z
+    .record(
+      z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/u),
+      z.array(balanceEvidence).min(1).max(12),
+    )
+    .optional(),
 });
 const change = z.strictObject({
   id: obligationId,

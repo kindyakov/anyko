@@ -10,6 +10,10 @@ const balanceEvidence = z.strictObject({
   revision: z.number().int().positive(),
   fragmentId: z.string().regex(/^[a-z][a-z0-9.]{0,63}$/u),
 });
+const obligationCellEvidence = balanceEvidence.extend({
+  quote: z.string().max(4000).optional(),
+});
+export type ObligationCellEvidence = z.infer<typeof obligationCellEvidence>;
 const exclusionReason = z.string().trim().min(1).max(500);
 const cells = z.record(
   z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/u),
@@ -31,6 +35,12 @@ const rowDecision = z.strictObject({
   manual: z.array(z.string()),
   balanceQuote: z.string().max(4000).optional(),
   balanceEvidence: balanceEvidence.nullable(),
+  cellEvidence: z
+    .record(
+      z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/u),
+      z.array(obligationCellEvidence).min(1).max(12),
+    )
+    .optional(),
 });
 const change = z.strictObject({
   id: obligationId,

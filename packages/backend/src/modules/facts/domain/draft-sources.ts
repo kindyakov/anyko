@@ -23,7 +23,11 @@ export function draftSourceFields(facts: WorkFacts, documentId: string) {
     const collection = facts.obligations?.[field];
     if (
       collection?.rows.some(
-        ({ balanceEvidence }) => balanceEvidence?.documentId === documentId,
+        ({ balanceEvidence, cellEvidence }) =>
+          balanceEvidence?.documentId === documentId ||
+          Object.values(cellEvidence ?? {}).some((entries) =>
+            entries.some((entry) => entry.documentId === documentId),
+          ),
       ) ||
       collection?.history.some(
         ({ beforeEvidence, afterEvidence }) =>

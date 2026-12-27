@@ -6789,19 +6789,17 @@ const pilotFixture: DraftHistoryFixture = {
   },
   app: fixtureApp,
   upload,
-  analyze,
   rejects,
   until,
   async withModelFixtures(run) {
-    const saved = { parseFixture, extractFixture, reconcileHook };
+    const saved = { parseFixture, chatHook };
     try {
-      await run(({ parse, extract, reconcile }) => {
+      await run(({ parse, chat }) => {
         if (parse) parseFixture = parse;
-        if (extract) extractFixture = extract;
-        if (reconcile) reconcileHook = reconcile;
+        if (chat) chatHook = chat;
       });
     } finally {
-      ({ parseFixture, extractFixture, reconcileHook } = saved);
+      ({ parseFixture, chatHook } = saved);
     }
   },
 };

@@ -1,0 +1,159 @@
+import { expect } from 'bun:test';
+
+import { z } from 'zod';
+
+import {
+  brandDocumentId,
+  type WorkId,
+} from '../../../../packages/backend/src/platform/ids';
+import type { WorkspaceScope } from '../../../../packages/backend/src/platform/scope/workspace-scope';
+import type { ApiBackend } from '../../../../packages/backend/src/runtime';
+import type { fixtureWorkApp } from '../support/work-app';
+
+export const balanceQuote =
+  'Остаток по договору B на 01.12.2026 составляет 700 руб.';
+export const balanceFragmentId = 'balance.4';
+
+export async function verifyAddressedDraftDetachment(input: {
+  api: ApiBackend;
+  app: ReturnType<typeof fixtureWorkApp>;
+  scope: WorkspaceScope;
+  workId: WorkId;
+  sourceId: string;
+  configure(
+    operations: { changes: Record<string, unknown>[] }[],
+    outcomes: string[],
+  ): void;
+  checkingDraft(check: () => Promise<void>): void;
+  finished(runId: string): Promise<{ status: string }>;
+}) {
+  const { api, app, scope, workId, sourceId } = input;
+  const read = () => api.workHttp.views.get(scope, workId);
+  const rowA = crypto.randomUUID();
+  const rowB = crypto.randomUUID();
+  const first = { name: 'Банк', contractNumber: 'A', amount: '500.00' };
+  const second = {
+    name: 'Банк',
+    contractNumber: 'B',
+    amount: '1000.00',
+    amountDate: '01.12.2026',
+  };
+  const blank = await read();
+  await api.workHttp.review.editValues(scope, {
+    workId,
+    revision: blank.work.revision,
+    values: {},
+    obligations: {
+      debts: [
+        { id: rowA, cells: first },
+        { id: rowB, cells: second },
+      ],
+    },
+  });
+  const before = await read();
+  const operations = [rowA, rowB].map((rowId) => ({
+    changes: [
+      {
+        field: 'debts',
+        rowId,
+        column: 'amount',
+        value: '700',
+        evidence: [
+          {
+            documentId: sourceId,
+            fragmentId: balanceFragmentId,
+            quote: balanceQuote,
+          },
+        ],
+      },
+    ],
+  }));
+  input.checkingDraft(async () => {
+    const during = await read();
+    expect(during.work.revision).toBe(before.work.revision);
+    expect(during.facts.values.debts).toEqual([first, second]);
+  });
+  const send = async (allowProtected: boolean) => {
+    const url =
+      'http://localhost/api/v1/workspaces/' +
+      scope.workspaceId +
+      '/works/' +
+      workId +
+      '/messages';
+    const response = await app.handle(
+      new Request(url, {
+        method: 'POST',
+        headers: {
+          origin: api.workHttp.origin,
+          'content-type': 'application/json',
+          'idempotency-key': crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          userText: 'Исправь сумму договора B по справке.',
+          mode: 'edit',
+          editTarget: {
+            revision: before.work.revision,
+            field: 'debts',
+            rowId: rowB,
+            column: 'amount',
+            allowProtected,
+          },
+        }),
+      }),
+    );
+    expect(response.status).toBe(202);
+    return input.finished(
+      z.object({ runId: z.uuid() }).parse(await response.json()).runId,
+    );
+  };
+  input.configure(operations, ['PROTECTED_DECISION', 'ADDRESS_NOT_ALLOWED']);
+  expect((await send(false)).status).toBe('failed');
+  expect((await read()).work.revision).toBe(before.work.revision);
+  input.configure(operations, ['applied', 'ADDRESS_NOT_ALLOWED']);
+  expect((await send(true)).status).toBe('partial');
+
+  const after = await read();
+  expect(after.work.revision).toBe(before.work.revision + 1);
+  expect(after.facts.values.debts).toEqual([
+    first,
+    { ...second, amount: '700.00' },
+  ]);
+  expect(after.facts.obligations?.debts?.rows[1]?.cellEvidence).toMatchObject({
+    amount: [{ documentId: sourceId, fragmentId: balanceFragmentId }],
+  });
+  const revisions = () =>
+    api.workHttp.review.revisions(scope, { workId, page: 1, pageSize: 10 });
+  expect(
+    (await revisions()).items.filter(({ author }) => author.kind === 'agent'),
+  ).toHaveLength(1);
+  const documentId = brandDocumentId(sourceId);
+  expect(
+    (await api.workHttp.intake.removalImpact(scope, { workId, documentId }))
+      .affectedFields,
+  ).toContain('Кредиторы: личные обязательства');
+  await api.workHttp.intake.removeDocument(scope, {
+    workId,
+    documentId,
+    revision: after.work.revision,
+  });
+  for (let retry = 0; retry < 150; retry++) {
+    const state = await read();
+    if (
+      !state.cleanupPending &&
+      !state.documents.some(({ id }) => id === sourceId)
+    ) {
+      expect(state.facts.values.debts).toEqual([
+        first,
+        { ...second, amount: null },
+      ]);
+      for (const data of [state.facts, await revisions()]) {
+        const response = JSON.stringify(data);
+        expect(response).not.toContain(sourceId);
+        expect(response).not.toContain('700.00');
+      }
+      return;
+    }
+    await Bun.sleep(50);
+  }
+  throw new Error('DRAFT_SOURCE_NOT_DETACHED');
+}

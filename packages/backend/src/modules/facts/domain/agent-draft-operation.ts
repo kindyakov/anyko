@@ -16,17 +16,12 @@ import {
   agentDraftOperationSchema,
   type AgentEvidenceRef,
 } from '../agent-draft-input';
-import {
-  balanceEvidenceKey,
-  type ObligationEdit,
-  type ObligationEdits,
-  type ObligationField,
-} from '../obligation-schema';
+import type { ObligationField } from '../obligation-schema';
 import type { WorkFacts } from '../schemas';
 
+import { draftAgentObligations } from './agent-draft-obligations';
 import { candidateIdentity, combineCandidates } from './candidates';
 import {
-  editObligations,
   trackedObligationFields,
   withObligationRows,
 } from './obligation-draft';
@@ -133,16 +128,6 @@ function addQuestion(
   };
 }
 
-function copyRows(facts: WorkFacts, field: ObligationField): ObligationEdit[] {
-  const values = facts.values[field];
-  return (
-    facts.obligations?.[field]?.rows.map(({ id }, index) => ({
-      id,
-      cells: Array.isArray(values) ? { ...values[index] } : {},
-    })) ?? []
-  );
-}
-
 function validateCellValue(value: string | null, field: ValueDefinition) {
   return value === null ? null : normalizedValue(field, value);
 }
@@ -183,13 +168,7 @@ export async function applyAgentDraftOperation(
   let next = facts;
   const values = { ...facts.values };
   const tracked = new Set<string>(trackedObligationFields(context.fields));
-  const edits: ObligationEdits = {};
-  const nextRowIds = new Map<string, string>();
-  const rowProofs = new Map<
-    string,
-    { field: ObligationField; row: ObligationEdit; evidence: Evidence[] }
-  >();
-  const quotes = new Map<string, string>();
+  const obligations = draftAgentObligations(base, context);
   const changed = new Set<string>();
   const candidates: WorkFacts['candidates'] = [];
   let proposalRejection: AnalysisDiscrepancy['proposalRejection'];
@@ -304,39 +283,7 @@ export async function applyAgentDraftOperation(
     if (isCell) {
       if (Array.isArray(value))
         return { errorCode: 'INVALID_FORMAT', field } as const;
-      const rows = edits[rowField] ?? copyRows(base, rowField);
-      edits[rowField] = rows;
-      const newRowKey = field + '/' + item.rowId;
-      let id = nextRowIds.get(newRowKey) ?? item.rowId;
-      if (isNew && !nextRowIds.has(newRowKey)) {
-        id = context.newId();
-        nextRowIds.set(newRowKey, id);
-      }
-      const existing = rows.find((row) => row.id === id);
-      const row: ObligationEdit = existing ?? { id, cells: {} };
-      if (!existing) rows.push(row);
-      if ((row.cells[item.column] ?? null) === value && !evidence.length)
-        continue;
-      row.cells[item.column] = value;
-      const rowProof = rowProofs.get(id) ?? {
-        field: rowField,
-        row,
-        evidence: [],
-      };
-      rowProof.evidence.push(...evidence);
-      rowProofs.set(id, rowProof);
-      if (item.column === 'amount' || item.column === 'amountDate') {
-        const proof = evidence[0];
-        row.balanceEvidence = proof?.fragment
-          ? {
-              documentId: proof.documentId,
-              revision: proof.fragment.revision,
-              fragmentId: proof.fragment.id,
-            }
-          : null;
-        if (row.balanceEvidence && proof)
-          quotes.set(balanceEvidenceKey(row.balanceEvidence), proof.quote);
-      }
+      if (!obligations.write(rowField, { ...item, value }, evidence)) continue;
     } else {
       const candidate =
         value !== null && evidence.length
@@ -355,38 +302,23 @@ export async function applyAgentDraftOperation(
     changed.add(field);
   }
   next = { ...next, values };
-  if (Object.keys(edits).length) {
-    try {
-      next = editObligations(next, edits, context.readableFields, {
-        authorKind: 'agent',
-        actorId: context.actorId,
-        revision: context.revision,
-        quotes,
-      });
-    } catch (error) {
-      if (!isAppError(error)) throw error;
-      return { errorCode: 'INVALID_FORMAT' } as const;
-    }
-  }
-  for (const { field, row, evidence } of rowProofs.values()) {
-    if (evidence.length)
-      candidates.push({
-        field,
-        value: [row.cells],
-        evidence: evidence.slice(0, 12),
-        origin: 'document',
-      });
+  try {
+    next = obligations.finish(next);
+  } catch (error) {
+    if (!isAppError(error)) throw error;
+    return { errorCode: 'INVALID_FORMAT' } as const;
   }
   if (changed.size === 0) return { facts, changed: [] } as const;
   if (next.candidates.length + candidates.length > 500)
     return { errorCode: 'EVIDENCE_LIMIT' } as const;
+  const createdRows = obligations.createdRows();
   return {
     facts: {
       ...next,
       candidates: combineCandidates(next.candidates, candidates),
     },
     changed: [...changed],
-    ...(nextRowIds.size && { createdRows: Object.fromEntries(nextRowIds) }),
+    ...(createdRows && { createdRows }),
     ...(proposalRejection && { proposalRejection }),
   };
 }

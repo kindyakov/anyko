@@ -12,6 +12,11 @@ import { publishRegisteredPackages } from '../../../packages/backend/src/runtime
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
+import {
+  balanceFragmentId,
+  balanceQuote,
+  verifyAddressedDraftDetachment,
+} from './scenarios/agent-draft-address';
 import { integrationConfig } from './support/composition';
 import { withWorkerTestDatabase } from './support/isolated-database';
 import { fixtureWorkApp } from './support/work-app';
@@ -57,6 +62,7 @@ test.each(['chat', 'analysis', 'address'] as const)(
           fragment('first.1', firstQuote, 'native', 1),
           fragment('last.2', lastQuote, 'native', 2),
           fragment('scan.3', passportQuote, 'ocr', 3),
+          fragment(balanceFragmentId, balanceQuote, 'native', 4),
         ];
         let proposed = [
           { changes: [{ field: 'firstName', value: 'Семён' }] },
@@ -201,7 +207,7 @@ test.each(['chat', 'analysis', 'address'] as const)(
             title: 'Пилотный черновик',
           });
           const read = () => api.workHttp.views.get(scope, workId);
-          if (mode === 'analysis') {
+          if (mode !== 'chat') {
             const source = await api.workHttp.intake.uploadDocument(scope, {
               workId,
               filename: 'Синтетический.pdf',
@@ -284,54 +290,24 @@ test.each(['chat', 'analysis', 'address'] as const)(
               'SCAN_REPEAT_REQUIRED',
             ];
           }
-          const rowA = crypto.randomUUID();
-          const rowB = crypto.randomUUID();
           if (mode === 'address') {
-            const blank = await read();
-            await api.workHttp.review.editValues(scope, {
+            if (!sourceId) throw new Error('DRAFT_SOURCE_MISSING');
+            await verifyAddressedDraftDetachment({
+              api,
+              app: fixtureWorkApp(api, logger, workspaceId, userId),
+              scope,
               workId,
-              revision: blank.work.revision,
-              values: {},
-              obligations: {
-                debts: [
-                  {
-                    id: rowA,
-                    cells: { name: 'Банк', contractNumber: 'A', amount: '500' },
-                  },
-                  {
-                    id: rowB,
-                    cells: {
-                      name: 'Банк',
-                      contractNumber: 'B',
-                      amount: '1000',
-                    },
-                  },
-                ],
+              sourceId,
+              finished,
+              configure(operations, outcomes) {
+                proposed = operations;
+                outcomeCodes = outcomes;
+              },
+              checkingDraft(check) {
+                whenFinishing = check;
               },
             });
-            proposed = [
-              {
-                changes: [
-                  {
-                    field: 'debts',
-                    rowId: rowA,
-                    column: 'amount',
-                    value: '700',
-                  },
-                ],
-              },
-              {
-                changes: [
-                  {
-                    field: 'debts',
-                    rowId: rowB,
-                    column: 'amount',
-                    value: '700',
-                  },
-                ],
-              },
-            ];
-            outcomeCodes = ['PROTECTED_DECISION', 'ADDRESS_NOT_ALLOWED'];
+            return;
           }
           const before = await read();
           whenFinishing = async () => {
@@ -355,57 +331,21 @@ test.each(['chat', 'analysis', 'address'] as const)(
               expect(release).toMatchObject({ code: 'WORK_BUSY' });
             }
           };
-          const app = fixtureWorkApp(api, logger, workspaceId, userId);
-          async function sendAddress(allowProtected: boolean) {
-            const response = await app.handle(
-              new Request(
-                'http://localhost/api/v1/workspaces/' +
-                  workspaceId +
-                  '/works/' +
-                  workId +
-                  '/messages',
-                {
-                  method: 'POST',
-                  headers: {
-                    origin: api.workHttp.origin,
-                    'content-type': 'application/json',
-                    'idempotency-key': crypto.randomUUID(),
-                  },
-                  body: JSON.stringify({
-                    userText: 'Исправь сумму договора A на 700 руб.',
-                    mode: 'edit',
-                    editTarget: {
-                      revision: before.work.revision,
-                      field: 'debts',
-                      rowId: rowA,
-                      column: 'amount',
-                      allowProtected,
-                    },
-                  }),
-                },
-              ),
-            );
-            expect(response.status).toBe(202);
-            return z.object({ runId: z.uuid() }).parse(await response.json())
-              .runId;
-          }
           const correlationId = crypto.randomUUID();
           const runId =
-            mode === 'address'
-              ? await sendAddress(false)
-              : mode === 'chat'
-                ? (
-                    await api.workHttp.chat.send(scope, {
-                      workId,
-                      correlationId,
-                      userText: 'Укажи имя Семён и фамилию Лабораторный.',
-                      mode: 'edit',
-                    })
-                  ).runId
-                : await api.workHttp.intake.analyzeWork(scope, {
+            mode === 'chat'
+              ? (
+                  await api.workHttp.chat.send(scope, {
                     workId,
                     correlationId,
-                  });
+                    userText: 'Укажи имя Семён и фамилию Лабораторный.',
+                    mode: 'edit',
+                  })
+                ).runId
+              : await api.workHttp.intake.analyzeWork(scope, {
+                  workId,
+                  correlationId,
+                });
           async function finished(id: string) {
             for (let retry = 0; retry < 150; retry++) {
               const timeline = await api.workHttp.chat.list(scope, {
@@ -421,28 +361,6 @@ test.each(['chat', 'analysis', 'address'] as const)(
             throw new Error('DRAFT_RUN_NOT_FINISHED');
           }
           const result = await finished(runId);
-          if (mode === 'address') {
-            expect(result.status).toBe('failed');
-            expect((await read()).work.revision).toBe(before.work.revision);
-            outcomeCodes = ['applied', 'ADDRESS_NOT_ALLOWED'];
-            const authorized = await finished(await sendAddress(true));
-            expect(authorized.status).toBe('partial');
-            const after = await read();
-            expect(after.work.revision).toBe(before.work.revision + 1);
-            expect(after.facts.values.debts).toEqual([
-              { name: 'Банк', contractNumber: 'A', amount: '700.00' },
-              { name: 'Банк', contractNumber: 'B', amount: '1000.00' },
-            ]);
-            const history = await api.workHttp.review.revisions(scope, {
-              workId,
-              page: 1,
-              pageSize: 10,
-            });
-            expect(
-              history.items.filter(({ author }) => author.kind === 'agent'),
-            ).toHaveLength(1);
-            return;
-          }
           expect(result.status).toBe(mode === 'chat' ? 'succeeded' : 'partial');
           const after = await read();
           expect(after.work.revision).toBe(before.work.revision + 1);

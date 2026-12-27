@@ -89,11 +89,25 @@ export function filterObligationEvidence(
     if (!collection) continue;
     result[key] = {
       rows: collection.rows.map(
-        ({ balanceQuote, balanceEvidence, ...decision }) => {
+        ({ balanceQuote, balanceEvidence, cellEvidence, ...decision }) => {
           const evidence = available(balanceEvidence);
+          const cells = Object.fromEntries(
+            Object.entries(cellEvidence ?? {}).flatMap(([column, sources]) => {
+              const allowed = sources
+                .filter(({ documentId }) => allows(documentId))
+                .map(({ documentId, revision, fragmentId, quote }) => ({
+                  documentId,
+                  revision,
+                  fragmentId,
+                  ...(includeQuotes && quote && { quote }),
+                }));
+              return allowed.length ? [[column, allowed]] : [];
+            }),
+          );
           return {
             ...decision,
             balanceEvidence: evidence,
+            ...(Object.keys(cells).length && { cellEvidence: cells }),
             ...(includeQuotes &&
               evidence &&
               balanceQuote !== undefined && { balanceQuote }),
@@ -255,11 +269,17 @@ function editCollection(
       balanceEvidence &&
       (context.quotes.get(balanceEvidenceKey(balanceEvidence)) ??
         (!sourceChanged ? existing?.row.balanceQuote : undefined));
+    const cellEvidence = Object.fromEntries(
+      Object.entries(existing?.row.cellEvidence ?? {}).filter(
+        ([column]) => (before?.[column] ?? null) === (after[column] ?? null),
+      ),
+    );
     rows.push({
       id,
       manual: [...manual],
       balanceEvidence,
       ...(balanceQuote && { balanceQuote }),
+      ...(Object.keys(cellEvidence).length && { cellEvidence }),
     });
     values.push(after);
   }

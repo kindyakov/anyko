@@ -9,6 +9,7 @@ import type {
 import type { ObligationField } from '../obligation-schema';
 import type { WorkFacts } from '../schemas';
 
+import { remainingObligationCellEvidence } from './agent-draft-obligations';
 import { sameFactValue, supportedFactParts } from './values';
 
 const balanceColumns = [
@@ -50,10 +51,17 @@ function remainingBalances(
         )
           return row;
         return Object.fromEntries(
-          Object.entries(row).map(([key, cell]) => [
-            key,
-            balanceColumns.includes(key) ? null : cell,
-          ]),
+          Object.entries(row).map(([key, cell]) => {
+            const keepsProof = decision.cellEvidence?.[key]?.length;
+            const manual =
+              !decision.balanceEvidence && decision.manual.includes(key);
+            return [
+              key,
+              balanceColumns.includes(key) && !keepsProof && !manual
+                ? null
+                : cell,
+            ];
+          }),
         );
       })
     : value;
@@ -170,9 +178,14 @@ export function detachDraftSource(
   for (const field of obligationFields) {
     const collection = obligations[field];
     if (!collection) continue;
-    const { value, collection: remaining } = remainingBalances(
+    const exact = remainingObligationCellEvidence(
       collection,
       values[field],
+      documentId,
+    );
+    const { value, collection: remaining } = remainingBalances(
+      exact.collection,
+      exact.value,
       documentId,
     );
     if (!sameFactValue(values[field] ?? null, value ?? null))
