@@ -19,14 +19,14 @@ const env = parseE2eConfig(process.env);
 const fixturePool = createDatabasePool(env.E2E_DATABASE_URL);
 const fixtureDb = createDatabase(fixturePool);
 function processingPause() {
-  let gate: ReturnType<typeof Promise.withResolvers<void>> | undefined;
+  let gate: ReturnType<typeof Promise.withResolvers<undefined>> | undefined;
   let entered = false;
   return {
-    hold() {
-      gate ??= Promise.withResolvers<void>();
+    hold: () => {
+      gate ??= Promise.withResolvers<undefined>();
     },
-    release() {
-      gate?.resolve();
+    release: () => {
+      gate?.resolve(undefined);
       gate = undefined;
       entered = false;
     },

@@ -456,14 +456,15 @@ test('removes a work source from a second tab while DOCX is being written', asyn
   await live;
   const fixture = 'http://127.0.0.1:3031/__e2e/generation';
   await expect(await page.request.post(fixture + '/hold')).toBeOK();
-  const latePatch = Promise.withResolvers<void>();
-  const patchWaiting = Promise.withResolvers<void>();
+  const latePatch = Promise.withResolvers<undefined>();
+  const patchWaiting = Promise.withResolvers<undefined>();
   try {
     await startRelease(page);
     await expect
       .poll(async () => {
         const response = await page.request.get(fixture + '/held');
-        return response.json();
+        const body: unknown = await response.json();
+        return body;
       })
       .toEqual({ entered: true });
 
@@ -472,7 +473,7 @@ test('removes a work source from a second tab while DOCX is being written', asyn
     await phone.fill('+7 495 000-03-04');
     await page.route('**/fields', async (route) => {
       if (route.request().method() === 'PATCH') {
-        patchWaiting.resolve();
+        patchWaiting.resolve(undefined);
         await latePatch.promise;
       }
       await route.continue();
@@ -515,7 +516,7 @@ test('removes a work source from a second tab while DOCX is being written', asyn
       .toBe(false);
     expect((await page.request.get(oldLink)).status()).toBe(404);
 
-    latePatch.resolve();
+    latePatch.resolve(undefined);
     const rejected = await lateResult;
     expect(rejected.status()).toBe(409);
     expect(await rejected.json()).toMatchObject({
@@ -527,7 +528,7 @@ test('removes a work source from a second tab while DOCX is being written', asyn
     await page.getByRole('tab', { name: /Документы/u }).click();
     await expect(downloads).toHaveCount(0);
   } finally {
-    latePatch.resolve();
+    latePatch.resolve(undefined);
     await page.request.post(fixture + '/release');
   }
 });

@@ -224,13 +224,13 @@ export function registerSourceDetachmentScenarios(
         firstName: 'Вера',
         lastName: 'Тестова',
       });
-      expect(
-        analyzed.facts.candidates
-          .filter(({ field }) => field === 'lastName')
-          .flatMap(({ evidence }) =>
-            evidence.map(({ documentId }) => documentId),
-          ),
-      ).toEqual(expect.arrayContaining([first, second]));
+      const lastNameSources = analyzed.facts.candidates
+        .filter(({ field }) => field === 'lastName')
+        .flatMap(({ evidence }) =>
+          evidence.map(({ documentId }) => documentId),
+        );
+      expect(lastNameSources).toContain(first);
+      expect(lastNameSources).toContain(second);
       const question = analyzed.facts.questions?.find(
         ({ field }) => field === 'middleName',
       );
@@ -266,9 +266,8 @@ export function registerSourceDetachmentScenarios(
         lastName: 'Тестова',
         middleName: null,
       });
-      expect(after.facts.needsReview).toEqual(
-        expect.arrayContaining(['firstName', 'middleName']),
-      );
+      expect(after.facts.needsReview).toContain('firstName');
+      expect(after.facts.needsReview).toContain('middleName');
       for (const data of [
         after.facts,
         await review.revisions(scope, { workId, page: 1, pageSize: 10 }),
