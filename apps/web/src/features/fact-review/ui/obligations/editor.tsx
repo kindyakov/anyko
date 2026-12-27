@@ -92,6 +92,7 @@ export function ObligationEditor({
             disabled={disabled}
             creditors={creditors}
             errors={errors.filter(({ path }) => path[2] === index)}
+            onOpen={onOpen}
             onChange={(updated) => {
               facts.changeObligations(
                 fieldKey,

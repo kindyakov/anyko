@@ -3,10 +3,12 @@ import { useState } from 'react';
 
 import type { DocumentFragment } from '@anyko/contracts/documents';
 import type { BalanceEvidence, WorkView } from '@anyko/contracts/works';
-import { Select } from '@anyko/ui';
+import { Button, Select } from '@anyko/ui';
 
 import { documentResultQueryOptions } from '@/features/document-recognition';
 import { useWorkspaceId } from '@/lib/api/workspace';
+
+import type { OpenSource } from '../review/source-fragments';
 
 function fragmentLabel(fragment: DocumentFragment) {
   const { position } = fragment;
@@ -42,17 +44,22 @@ export function ObligationEvidence({
   value,
   disabled,
   label,
+  onOpen,
   onChange,
 }: {
   view: WorkView;
   value: BalanceEvidence | null;
   disabled: boolean;
   label: string;
+  onOpen: OpenSource;
   onChange: (value: BalanceEvidence | null) => void;
 }) {
   const [picked, setPicked] = useState<string>();
   const documentId = picked ?? value?.documentId ?? '';
   const workspaceId = useWorkspaceId();
+  const evidenceDocument = view.documents.find(
+    ({ id }) => id === value?.documentId,
+  );
   const sources = view.documents.filter(({ readyRevision }) => readyRevision);
   const document = sources.find(({ id }) => id === documentId);
   const revision = document?.readyRevision ?? undefined;
@@ -125,9 +132,26 @@ export function ObligationEvidence({
         </div>
       )}
       {value && (
-        <p className="text-muted text-xs sm:col-span-2">
-          Основание расчёта · {evidenceLabel(view, value)}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:col-span-2">
+          <p className="text-muted text-xs">
+            Основание расчёта · {evidenceLabel(view, value)}
+          </p>
+          {evidenceDocument && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="text-rose-200"
+              onClick={() => {
+                onOpen(evidenceDocument, undefined, {
+                  revision: value.revision,
+                  fragmentId: value.fragmentId,
+                });
+              }}
+            >
+              Открыть основание расчёта
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

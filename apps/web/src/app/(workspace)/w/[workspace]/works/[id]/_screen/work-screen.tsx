@@ -2,7 +2,7 @@
 import { Tabs } from '@base-ui/react/tabs';
 import { RotateCw } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { type WorkView } from '@anyko/contracts/works';
 import { Button, Notice, Skeleton, useWideLayout } from '@anyko/ui';
@@ -120,6 +120,8 @@ function WorkBody({
   const workspaceId = useWorkspaceId();
   const [step, setStep] = useState<StepKey>();
   const [viewing, setViewing] = useState<ViewedDocument>();
+  const sourceReturnFocus = useRef<HTMLElement | null>(null);
+  const lastDraftField = useRef<HTMLElement | null>(null);
   const [agentOpen, setAgentOpen] = useState(false);
   const [releasePreview, setReleasePreview] = useState(false);
   const [comparingPackages, setComparingPackages] = useState(false);
@@ -175,7 +177,9 @@ function WorkBody({
     document: Document,
     page?: number,
     selection?: SourceSelection,
+    returnFocus?: HTMLElement,
   ) => {
+    sourceReturnFocus.current = returnFocus ?? null;
     setViewing({
       id: document.id,
       filename: document.filename,
@@ -189,6 +193,10 @@ function WorkBody({
     });
   };
   const current = step ?? stepOf(stage);
+  useLayoutEffect(() => {
+    if (current === 'review' && lastDraftField.current?.isConnected)
+      lastDraftField.current.focus();
+  }, [current]);
   const openedSource = view.documents.find(({ id }) => id === viewing?.id);
   const openedRevision = openedSource?.processingRevision;
   const docked = wide && agentOpen;
@@ -330,7 +338,15 @@ function WorkBody({
                   onAnalyze={analyze}
                 />
               </Tabs.Panel>
-              <Tabs.Panel value="review" className="animate-rise outline-none">
+              <Tabs.Panel
+                value="review"
+                keepMounted
+                className="animate-rise outline-none"
+                onFocusCapture={({ target }) => {
+                  if (target.matches('input, textarea, [role="combobox"]'))
+                    lastDraftField.current = target;
+                }}
+              >
                 <WorkReview
                   view={view}
                   facts={facts}
@@ -403,6 +419,7 @@ function WorkBody({
       {commands.uploadMatchDialog}
       <UnsavedFactsBar facts={facts} busy={commands.editingBlocked} />
       <DocumentViewer
+        finalFocus={sourceReturnFocus}
         document={
           viewing && openedSource
             ? {

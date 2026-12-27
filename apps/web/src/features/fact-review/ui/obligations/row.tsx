@@ -1,5 +1,6 @@
 import { Field } from '@base-ui/react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
+import { useRef } from 'react';
 
 import type { DocumentPackage, FieldRow } from '@anyko/contracts/catalog';
 import type {
@@ -11,6 +12,7 @@ import type {
 import { Button, Disclosure, Select } from '@anyko/ui';
 
 import type { FactsForm } from '../facts-form';
+import type { OpenSource } from '../review/source-fragments';
 import { TextSlot } from '../work-fields';
 
 import { ObligationEvidence } from './evidence';
@@ -44,6 +46,7 @@ export function ObligationRow({
   disabled,
   creditors,
   errors,
+  onOpen,
   onChange,
   onMove,
   onRemove,
@@ -57,10 +60,12 @@ export function ObligationRow({
   disabled: boolean;
   creditors: Map<string, FieldRow>;
   errors: NonNullable<FactsForm['obligationErrors']>;
+  onOpen: OpenSource;
   onChange: (row: ObligationEdit) => void;
   onMove: (to: number) => void;
   onRemove: () => void;
 }) {
+  const amountInput = useRef<HTMLTextAreaElement>(null);
   const number = String(index + 1);
   const label = `${field.label}, строка ${number}`;
   const evidence =
@@ -72,6 +77,7 @@ export function ObligationRow({
       <Field.Label className="text-muted text-xs">{column.label}</Field.Label>
       <TextSlot
         label={`${label}, ${column.label}`}
+        inputRef={column.key === 'amount' ? amountInput : undefined}
         value={row.cells[column.key] ?? null}
         disabled={disabled}
         multiline={column.key === 'basis'}
@@ -183,6 +189,9 @@ export function ObligationRow({
         label={label}
         value={evidence}
         disabled={disabled}
+        onOpen={(document, page, selection) => {
+          onOpen(document, page, selection, amountInput.current ?? undefined);
+        }}
         onChange={(balanceEvidence) => {
           const changed =
             evidence &&
