@@ -3,11 +3,18 @@ import { z } from 'zod';
 import { candidateSchema } from './candidate';
 import { fieldKeySchema } from './fields';
 
+export const proposalRejectionSchema = z.enum([
+  'multiple_fields',
+  'invalid_value',
+  'not_in_evidence',
+]);
+
 export const analysisDiscrepancySchema = z.strictObject({
   fields: z.array(fieldKeySchema).min(1).max(8),
   explanation: z.string().trim().min(1).max(2000),
   evidence: candidateSchema.shape.evidence.min(2),
-  proposed: z.string().trim().min(1).max(12000).optional(),
+  proposed: z.string().min(1).max(12000).optional(),
+  proposalRejection: proposalRejectionSchema.optional(),
 });
 export type AnalysisDiscrepancy = z.infer<typeof analysisDiscrepancySchema>;
 

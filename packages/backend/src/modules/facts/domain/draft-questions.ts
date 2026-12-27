@@ -61,6 +61,7 @@ export function mergeDraftQuestions(
         (prior) =>
           prior.field === question.field &&
           prior.explanation === question.explanation &&
+          prior.proposalRejection === question.proposalRejection &&
           sameFactValue(prior.proposed ?? null, question.proposed ?? null) &&
           JSON.stringify(prior.evidence) === JSON.stringify(question.evidence),
       )

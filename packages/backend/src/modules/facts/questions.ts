@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import type { AnalysisDiscrepancy } from '../../profiles/analysis-discrepancy';
+import {
+  type AnalysisDiscrepancy,
+  proposalRejectionSchema,
+} from '../../profiles/analysis-discrepancy';
 import { candidateSchema } from '../../profiles/candidate';
 import { fieldKeySchema, fieldValueSchema } from '../../profiles/fields';
 
@@ -13,6 +16,7 @@ export const draftQuestionSchema = z.strictObject({
   previous: fieldValueSchema,
   previousEvidence: z.array(candidateSchema.shape.evidence.element),
   proposed: fieldValueSchema.optional(),
+  proposalRejection: proposalRejectionSchema.optional(),
   resolved: z.literal(true).optional(),
 });
 

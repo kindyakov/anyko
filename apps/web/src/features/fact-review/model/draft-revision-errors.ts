@@ -3,6 +3,7 @@ import type {
   listDraftRevisions,
   resolveDraftQuestion,
   restoreDraftRevision,
+  WorkView,
 } from '@anyko/contracts/works';
 
 import { describeApiError, sharedCodeTexts } from '@/lib/api/errors';
@@ -41,3 +42,15 @@ export function draftActionError(
     codes: mode === 'history' ? historyCodes : actionCodes,
   });
 }
+
+type ProposalRejection = NonNullable<
+  NonNullable<WorkView['facts']['questions']>[number]['proposalRejection']
+>;
+
+export const proposalRejectionText = {
+  multiple_fields:
+    'Вариант отклонён, потому что вопрос относится к нескольким полям.',
+  invalid_value:
+    'Вариант отклонён, потому что значение не подходит для этого поля.',
+  not_in_evidence: 'Вариант отклонён, потому что цитаты его не подтверждают.',
+} satisfies Record<ProposalRejection, string>;

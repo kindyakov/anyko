@@ -97,6 +97,9 @@ export const factsSchema = z
           previous: fieldValueSchema,
           previousEvidence: z.array(evidenceSchema),
           proposed: fieldValueSchema.optional(),
+          proposalRejection: z
+            .enum(['multiple_fields', 'invalid_value', 'not_in_evidence'])
+            .optional(),
         }),
       )
       .optional(),

@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { z } from 'zod';
 
+import { workResponseSchema } from '@anyko/contracts/works';
 import { createDatabase, createDatabasePool } from '@anyko/database';
 import { createLogger } from '@anyko/logger';
 import { startJobWorker } from '@anyko/worker/queues';
@@ -91,6 +92,9 @@ test.each([
     const regionQuote = 'Субъект места жительства: Московская область.';
     const districtQuote = 'Район: Задонский район.';
     const cash = 'Наличные денежные средства: 2 300,00 руб.';
+    const surname = 'Фамилия: Петрова';
+    const anotherSurname = 'Фамилия: Сидорова';
+    const anotherCash = 'Наличные денежные средства: 15 000 руб.';
     const document = [
       quote,
       otherQuote,
@@ -98,6 +102,7 @@ test.each([
       cash,
       regionQuote,
       districtQuote,
+      ...(pilotIndicator ? [surname, anotherSurname, anotherCash] : []),
     ].join('\n');
     const steps: string[] = [];
     const systemMessages = new Set<string>();
@@ -107,6 +112,7 @@ test.each([
     let proposedCourt = false;
     let proposedDistrict = false;
     let pilotReports = 0;
+    const pilotFeedback: string[] = [];
     let triedDistrictRewrite = false;
     let recordedReasons = false;
     let finishRequested = false;
@@ -374,6 +380,7 @@ test.each([
                 ...evidence(quote),
                 ...evidence(otherQuote),
               ];
+              if (pilotReports > 0) pilotFeedback.push(resultText);
               const reports = [
                 {
                   fields: ['middleName'],
@@ -392,6 +399,30 @@ test.each([
                   explanation: 'Вопрос затрагивает два поля.',
                   evidence: evidenceForReport,
                   proposed: 'Лабораторович',
+                },
+                {
+                  fields: ['lastName'],
+                  explanation: 'Вариант совпадает только с частью фамилии.',
+                  evidence: [...evidence(surname), ...evidence(anotherSurname)],
+                  proposed: 'Петров',
+                },
+                {
+                  fields: ['cashOnHand'],
+                  explanation: 'Вариант содержит только единицу денег.',
+                  evidence: [...evidence(cash), ...evidence(anotherCash)],
+                  proposed: 'руб.',
+                },
+                {
+                  fields: ['cashOnHand'],
+                  explanation: 'Цифры взяты из середины суммы.',
+                  evidence: [...evidence(cash), ...evidence(anotherCash)],
+                  proposed: '000',
+                },
+                {
+                  fields: ['cashOnHand'],
+                  explanation: 'Целая сумма из второй цитаты.',
+                  evidence: [...evidence(cash), ...evidence(anotherCash)],
+                  proposed: '15 000 руб.',
                 },
               ];
               const report = reports[pilotReports++];
@@ -810,7 +841,7 @@ test.each([
         expect(providerCalls).toBe(beforeChecklist);
         expect(draft.runs[0]?.status).toBe('succeeded');
         expect(draft.facts.values.middleName).toBeNull();
-        const questions = draft.facts.questions ?? [];
+        const questions = workResponseSchema.parse(draft).facts.questions ?? [];
         expect(
           questions.find(
             ({ explanation }) =>
@@ -836,6 +867,39 @@ test.each([
               explanation === 'Модель указала вариант без основания.',
           ),
         ).not.toHaveProperty('proposed');
+        const rejected = [
+          {
+            explanation: 'Вариант совпадает только с частью фамилии.',
+            reason: 'not_in_evidence',
+            feedback: 3,
+          },
+          {
+            explanation: 'Вариант содержит только единицу денег.',
+            reason: 'invalid_value',
+            feedback: 4,
+          },
+          {
+            explanation: 'Цифры взяты из середины суммы.',
+            reason: 'not_in_evidence',
+            feedback: 5,
+          },
+        ];
+        for (const { explanation, reason, feedback } of rejected) {
+          const question = questions.find(
+            (entry) => entry.explanation === explanation,
+          );
+          expect(question).not.toHaveProperty('proposed');
+          expect(question).toMatchObject({ proposalRejection: reason });
+          expect(pilotFeedback[feedback]).toContain(reason);
+        }
+        expect(
+          questions.find(
+            ({ explanation }) =>
+              explanation === 'Целая сумма из второй цитаты.',
+          ),
+        ).toMatchObject({
+          proposed: '15 000 руб.',
+        });
         const sharedQuestions = questions.filter(
           ({ explanation }) => explanation === 'Вопрос затрагивает два поля.',
         );
@@ -844,7 +908,10 @@ test.each([
           'lastName',
         ]);
         expect(
-          sharedQuestions.every(({ proposed }) => proposed === undefined),
+          sharedQuestions.every(
+            ({ proposed, proposalRejection }) =>
+              proposed === undefined && proposalRejection === 'multiple_fields',
+          ),
         ).toBe(true);
         return;
       }

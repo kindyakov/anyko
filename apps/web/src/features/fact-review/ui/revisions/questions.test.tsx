@@ -11,7 +11,23 @@ import { navigation } from '../../../../../test/next-navigation';
 
 import { DraftQuestions } from './questions';
 
-test('shows the explanation and source for a question without a proposed value', () => {
+test.each([
+  {
+    label: 'no proposal',
+    rejection: undefined,
+    text: 'Агент не указал вариант',
+  },
+  {
+    label: 'an unsupported proposal',
+    rejection: 'not_in_evidence' as const,
+    text: 'Вариант отклонён, потому что цитаты его не подтверждают.',
+  },
+  {
+    label: 'an invalid value',
+    rejection: 'invalid_value' as const,
+    text: 'Вариант отклонён, потому что значение не подходит для этого поля.',
+  },
+])('shows the question and its source after $label', ({ rejection, text }) => {
   navigation.params = { workspace: workspaceId };
   try {
     render(
@@ -33,6 +49,7 @@ test('shows the explanation and source for a question without a proposed value',
               ],
               previous: 'Алина',
               previousEvidence: [],
+              ...(rejection && { proposalRejection: rejection }),
             },
           ]}
           busy={false}
@@ -48,7 +65,7 @@ test('shows the explanation and source for a question without a proposed value',
       questions.getByText('В двух исходниках указаны разные имена.'),
     ).toBeTruthy();
     expect(questions.getByText('Имя: Анна.')).toBeTruthy();
-    expect(questions.getByText('Агент не указал вариант')).toBeTruthy();
+    expect(questions.getByText(text)).toBeTruthy();
     expect(
       questions.getByRole('button', { name: 'Оставить сохранённое значение' }),
     ).toBeTruthy();

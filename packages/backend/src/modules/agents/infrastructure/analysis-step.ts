@@ -10,11 +10,16 @@ import { isAppError } from '../../../platform/errors';
 import { literalSourceQuote } from '../../../platform/source-quote';
 import type { FactSourceText } from '../../../profiles/agent-policy';
 import {
+  type AnalysisDiscrepancy,
   analysisDiscrepancySchema,
   analysisMissingFieldSchema,
 } from '../../../profiles/analysis-discrepancy';
 import { candidateSchema } from '../../../profiles/candidate';
-import { packageValuesSchema } from '../../../profiles/fields';
+import {
+  type FieldDefinition,
+  packageValuesSchema,
+} from '../../../profiles/fields';
+import { canonicalScalar, typedEvidence } from '../../../profiles/value-types';
 
 import {
   analysisProposalsSchema,
@@ -40,6 +45,36 @@ import {
 import { createWorkReadTools } from './work-read-tools';
 
 type Candidate = WorkFacts['candidates'][number];
+
+function validateDiscrepancyProposal(
+  proposed: unknown,
+  field: FieldDefinition | undefined,
+  evidence: AnalysisDiscrepancy['evidence'],
+): Pick<AnalysisDiscrepancy, 'proposed' | 'proposalRejection'> {
+  if (proposed === undefined) return {};
+  if (!field) return { proposalRejection: 'multiple_fields' };
+  if (
+    typeof proposed !== 'string' ||
+    !proposed.trim() ||
+    !packageValuesSchema([field], { strictFields: true }).safeParse({
+      [field.key]: proposed,
+    }).success ||
+    canonicalScalar(field, proposed) === undefined
+  ) {
+    return { proposalRejection: 'invalid_value' };
+  }
+
+  const check = typedEvidence(field);
+  const words = proposed.trim().split(/\s+/u).map(RegExp.escape).join('\\s+');
+  const wholeValue = new RegExp(
+    '(?<![\\p{L}\\p{M}\\p{N}‐‑-])' + words + '(?![\\p{L}\\p{M}\\p{N}‐‑-])',
+    'u',
+  );
+  const supported = evidence.some(({ quote }) =>
+    check ? check(proposed, quote) : wholeValue.test(quote),
+  );
+  return supported ? { proposed } : { proposalRejection: 'not_in_evidence' };
+}
 
 function evidenceBinder(input: AnalysisStepInput) {
   const documents = new Map(
@@ -285,7 +320,7 @@ export function createAnalysisStepAgent(options: {
             ? ' При одном поле можно передать proposed — конкретный вариант из цитаты строкой. Если подходящего варианта в источнике нет, опусти proposed.'
             : ''),
         inputSchema: analysisDiscrepancySchema
-          .omit({ proposed: true })
+          .omit({ proposed: true, proposalRejection: true })
           .extend(
             input.draftQuestions ? { proposed: z.unknown().optional() } : {},
           ),
@@ -312,38 +347,24 @@ export function createAnalysisStepAgent(options: {
             fields.length === 1
               ? input.fields.find(({ key }) => key === fields[0])
               : undefined;
-          const proposed =
-            'proposed' in discrepancy &&
-            typeof discrepancy.proposed === 'string'
-              ? discrepancy.proposed.trim()
-              : undefined;
-          const parsed =
-            definition &&
-            proposed &&
-            evidence.some(
-              ({ quote }) => literalSourceQuote(quote, proposed) !== undefined,
-            )
-              ? packageValuesSchema([definition], {
-                  strictFields: true,
-                }).safeParse({
-                  [definition.key]: proposed,
-                })
-              : undefined;
-          const value =
-            parsed?.success && definition
-              ? parsed.data[definition.key]
-              : undefined;
           const report = {
             fields,
             explanation,
             evidence,
-            ...(typeof value === 'string' &&
-              value.length && { proposed: value }),
+            ...validateDiscrepancyProposal(
+              'proposed' in discrepancy ? discrepancy.proposed : undefined,
+              definition,
+              evidence,
+            ),
           };
-          const result = await input.reportDiscrepancy(
+          const status = await input.reportDiscrepancy(
             agent.toolCallId,
             report,
           );
+          const result =
+            status === 'saved' && report.proposalRejection
+              ? { status, proposalRejection: report.proposalRejection }
+              : status;
           await input.traceTool?.({
             input: JSON.stringify({
               tool: 'report-discrepancy',
