@@ -45,7 +45,8 @@ async function draftRecoveryFixture(databaseUrl: string) {
   const imageBytes = Uint8Array.fromBase64(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=',
   );
-  let scanKind: 'contract' | 'identity' = 'contract';
+  type ScanKind = 'contract' | 'identity' | 'unread';
+  let scanKind: ScanKind = 'contract';
   const storage: SourceStorage = {
     exists: (key) => Promise.resolve(files.has(key)),
     get(key) {
@@ -88,13 +89,18 @@ async function draftRecoveryFixture(databaseUrl: string) {
             const imagePath = 'images/fixture.png';
             material.fragmentCatalog?.fragments.push({
               id: scanFragment,
-              kind: 'text',
-              origin: 'ocr',
+              ...(scanKind === 'unread'
+                ? { kind: 'gap', origin: 'unread', reason: 'text-unread' }
+                : {
+                    kind: 'text',
+                    origin: 'ocr',
+                    text:
+                      scanKind === 'identity' ? identityReading : scanReading,
+                  }),
               position:
                 scanKind === 'identity'
                   ? { type: 'raster', frame: 1 }
                   : { type: 'pdf', page: 2 },
-              text: scanKind === 'identity' ? identityReading : scanReading,
               imagePath,
             });
             return Promise.resolve({
@@ -183,7 +189,7 @@ async function draftRecoveryFixture(databaseUrl: string) {
     });
   }
 
-  async function draft(scan: 'contract' | 'identity' = 'contract') {
+  async function draft(scan: ScanKind = 'contract') {
     scanKind = scan;
     const { intake, review, views } = api.workHttp;
     const workId = await intake.createWork(scope, {
