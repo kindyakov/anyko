@@ -2,7 +2,7 @@ import { obligationFields } from '@anyko/document-values/obligations';
 
 import type { WorkFacts } from '../schemas';
 
-import { changeUsesSource } from './obligation-evidence';
+import { obligationCollectionUsesSource } from './obligation-evidence';
 
 export function draftSourceFields(facts: WorkFacts, documentId: string) {
   const hasSource = ({ documentId: id }: { documentId: string }) =>
@@ -23,16 +23,7 @@ export function draftSourceFields(facts: WorkFacts, documentId: string) {
     fields.add('submittedAttachments');
   for (const field of obligationFields) {
     const collection = facts.obligations?.[field];
-    if (
-      collection?.rows.some(
-        ({ balanceEvidence, cellEvidence }) =>
-          balanceEvidence?.documentId === documentId ||
-          Object.values(cellEvidence ?? {}).some((entries) =>
-            entries.some((entry) => entry.documentId === documentId),
-          ),
-      ) ||
-      collection?.history.some((change) => changeUsesSource(change, documentId))
-    )
+    if (collection && obligationCollectionUsesSource(collection, documentId))
       fields.add(field);
   }
   return fields;

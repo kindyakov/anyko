@@ -3,6 +3,7 @@ import type { FieldDefinition, FieldKey } from '../../../profiles/fields';
 import type { AgentDraftReview, DraftQuestion } from '../questions';
 import type { WorkFacts } from '../schemas';
 
+import { obligationFieldEvidence } from './obligation-evidence';
 import {
   type FactEvidence,
   markSelectedCandidates,
@@ -25,7 +26,10 @@ export function priorQuestionValue(
   }
   return (field: FieldKey) => ({
     previous: current.values[field] ?? null,
-    previousEvidence: byField.get(field) ?? [],
+    previousEvidence: [
+      ...(byField.get(field) ?? []),
+      ...obligationFieldEvidence(current, field),
+    ],
   });
 }
 

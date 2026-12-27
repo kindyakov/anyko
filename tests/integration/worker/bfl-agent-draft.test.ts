@@ -40,6 +40,7 @@ test.each([
   'overwritten',
   'excluded',
   'two sources',
+  'question',
 ] as const)(
   'a v16 %s turn publishes valid independent changes as one revision',
   (mode) =>
@@ -307,7 +308,8 @@ test.each([
             mode === 'address' ||
             mode === 'overwritten' ||
             mode === 'excluded' ||
-            mode === 'two sources'
+            mode === 'two sources' ||
+            mode === 'question'
           ) {
             if (!sourceId) throw new Error('DRAFT_SOURCE_MISSING');
             const verify =
@@ -321,7 +323,9 @@ test.each([
               workId,
               sourceId,
               followUp:
-                mode === 'overwritten' || mode === 'excluded'
+                mode === 'overwritten' ||
+                mode === 'excluded' ||
+                mode === 'question'
                   ? mode
                   : undefined,
               finished,

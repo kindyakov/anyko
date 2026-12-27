@@ -20,7 +20,7 @@ export type AddressedDraftScenario = {
   scope: WorkspaceScope;
   workId: WorkId;
   sourceId: string;
-  followUp?: 'overwritten' | 'excluded' | undefined;
+  followUp?: 'overwritten' | 'excluded' | 'question' | undefined;
   configure(
     operations: { changes: Record<string, unknown>[] }[],
     outcomes: string[],
@@ -78,7 +78,10 @@ export async function verifyAddressedDraftDetachment(
     expect(during.work.revision).toBe(before.work.revision);
     expect(during.facts.values.debts).toEqual([first, second]);
   });
-  const send = async (allowProtected: boolean) => {
+  const send = async (
+    allowProtected: boolean,
+    revision = before.work.revision,
+  ) => {
     const url =
       'http://localhost/api/v1/workspaces/' +
       scope.workspaceId +
@@ -97,7 +100,7 @@ export async function verifyAddressedDraftDetachment(
           userText: 'Исправь сумму договора B по справке.',
           mode: 'edit',
           editTarget: {
-            revision: before.work.revision,
+            revision,
             field: 'debts',
             rowId: rowB,
             column: 'amount',
@@ -131,8 +134,44 @@ export async function verifyAddressedDraftDetachment(
   expect(
     (await revisions()).items.filter(({ author }) => author.kind === 'agent'),
   ).toHaveLength(1);
+  const questioned =
+    input.followUp === 'question' ? await askForUnsupportedBalance() : after;
+  async function askForUnsupportedBalance() {
+    input.checkingDraft(async () => {
+      expect((await read()).work.revision).toBe(after.work.revision);
+    });
+    input.configure(
+      [
+        {
+          changes: [
+            { field: 'debts', rowId: rowB, column: 'amount', value: '900' },
+          ],
+        },
+      ],
+      ['EVIDENCE_REQUIRED'],
+    );
+    expect((await send(true, after.work.revision)).status).toBe('partial');
+    const withQuestion = await read();
+    const [question] = withQuestion.facts.questions ?? [];
+    expect(question).toMatchObject({
+      field: 'debts',
+      explanation: 'Для изменения не найдено допустимое основание.',
+    });
+    if (!question) throw new Error('DRAFT_QUESTION_MISSING');
+    expect(withQuestion.facts.values.debts).toEqual(after.facts.values.debts);
+    await api.workHttp.review.resolveQuestion(scope, {
+      workId,
+      revision: withQuestion.work.revision,
+      questionId: question.id,
+      action: 'keep',
+    });
+    expect((await read()).facts.questions).toEqual([]);
+    return withQuestion;
+  }
+  const edited =
+    input.followUp === 'overwritten' || input.followUp === 'excluded';
   const revisedAmount = '850.00';
-  const afterLawyer = input.followUp
+  const afterLawyer = edited
     ? await api.workHttp.review
         .editValues(scope, {
           workId,
@@ -152,12 +191,12 @@ export async function verifyAddressedDraftDetachment(
           },
         })
         .then(read)
-    : after;
+    : await read();
   expect(JSON.stringify(afterLawyer.facts.obligations)).toContain('700.00');
   const expectedRows =
     input.followUp === 'excluded'
       ? [first]
-      : [first, { ...second, amount: input.followUp ? revisedAmount : null }];
+      : [first, { ...second, amount: edited ? revisedAmount : null }];
 
   const documentId = brandDocumentId(sourceId);
   const impact = await api.workHttp.intake.removalImpact(scope, {
@@ -187,7 +226,7 @@ export async function verifyAddressedDraftDetachment(
       await api.workHttp.review.restoreRevision(scope, {
         workId,
         revision: state.work.revision,
-        targetRevision: after.work.revision,
+        targetRevision: questioned.work.revision,
       });
       const restored = await read();
       expect(restored.facts.values.debts).toEqual([
@@ -195,7 +234,9 @@ export async function verifyAddressedDraftDetachment(
         { ...second, amount: null },
       ]);
       expect(JSON.stringify(restored.facts)).not.toContain('700.00');
-      if (input.followUp) {
+      if (input.followUp === 'question')
+        expect(restored.facts.questions).toEqual([]);
+      if (edited) {
         await api.workHttp.review.restoreRevision(scope, {
           workId,
           revision: restored.work.revision,

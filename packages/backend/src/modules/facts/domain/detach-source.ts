@@ -10,7 +10,11 @@ import type { ObligationField } from '../obligation-schema';
 import type { WorkFacts } from '../schemas';
 
 import { remainingObligationCellEvidence } from './agent-draft-obligations';
-import { balanceColumns, changeUsesSource } from './obligation-evidence';
+import {
+  balanceColumns,
+  changeUsesSource,
+  obligationCollectionUsesSource,
+} from './obligation-evidence';
 import { sameFactValue, supportedFactParts } from './values';
 
 function remainingBalances(
@@ -119,9 +123,15 @@ export function detachDraftSource(
     return value == null ? [] : [{ ...candidate, value, evidence }];
   });
   const questions = current.questions?.filter((question) => {
-    const hasPrevious = question.previousEvidence.some(removed);
+    const key = obligationFields.find((key) => key === question.field);
+    const collection = key && current.obligations?.[key];
+    const hasPrevious =
+      question.previousEvidence.some(removed) ||
+      (Array.isArray(question.previous) &&
+        collection &&
+        obligationCollectionUsesSource(collection, documentId));
     const hasEvidence = question.evidence.some(removed);
-    if (hasPrevious || (hasEvidence && question.resolved))
+    if (!collection && (hasPrevious || (hasEvidence && question.resolved)))
       affected.add(question.field);
     // Даже при доступном предложении пояснение может пересказывать прежнее основание.
     return !hasPrevious && !hasEvidence;

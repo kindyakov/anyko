@@ -25,6 +25,7 @@ import {
   trackedObligationFields,
   withObligationRows,
 } from './obligation-draft';
+import { obligationFieldEvidence } from './obligation-evidence';
 import { sameFactValue } from './values';
 
 type Evidence = WorkFacts['candidates'][number]['evidence'][number];
@@ -121,7 +122,10 @@ function addQuestion(
         explanation,
         evidence,
         previous,
-        previousEvidence,
+        previousEvidence: [
+          ...previousEvidence,
+          ...obligationFieldEvidence(facts, field),
+        ],
         ...proposal,
       },
     ],
