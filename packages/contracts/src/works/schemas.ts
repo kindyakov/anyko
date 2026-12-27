@@ -16,6 +16,7 @@ import {
   obligationId,
   obligationStateSchema,
 } from './obligation-draft';
+import { scanCheckSchema } from './scan-check';
 export type {
   BalanceEvidence,
   ObligationEdit,
@@ -31,6 +32,7 @@ export const evidenceSchema = z
     documentId: z.uuid(),
     imagePath: z.string().max(240).nullable(),
     quote: z.string().max(2000),
+    scanCheck: scanCheckSchema.optional(),
     page: z.number().int().positive().optional(),
     fragment: z
       .strictObject({

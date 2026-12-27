@@ -1,6 +1,7 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 
+import { scanRequisiteSchema } from '../../../profiles/scan-reading';
 import type {
   ChatCitation,
   ChatSourceFragment,
@@ -263,7 +264,7 @@ export function createChatSourceTools(input: {
   async function originalAt(
     args: z.infer<typeof pageRef> & { materialFindings?: unknown },
     toolCallId: string | undefined,
-    question: string | null,
+    question: string | readonly string[],
     read: () => ReturnType<ChatSourceReader['original']>,
   ) {
     const found = await fragmentFor(args);
@@ -279,6 +280,8 @@ export function createChatSourceTools(input: {
     const common = {
       kind: original.kind,
       position: fragment.position,
+      ...(original.kind !== 'native' &&
+        original.costs && { costs: original.costs }),
     };
     if (original.kind === 'unavailable')
       return { ...common, link: cite(args.documentId, revision, fragment) };
@@ -326,16 +329,18 @@ export function createChatSourceTools(input: {
     createTool({
       id: 'repeat-work-original',
       description:
-        'Повторно прочитать фрагмент оригинала без подсказки для проверки обязательных реквизитов скана.',
+        'Повторно прочитать один фрагмент оригинала без подсказки. В requisites перечисли все проверяемые реквизиты этого фрагмента. Если чтения не совпадают или оригинал недоступен, сохрани вопрос для юриста.',
       inputSchema: pageRef.extend({
+        requisites: z.array(scanRequisiteSchema).min(1).max(5),
         ...material?.input,
       }),
       execute: (args, { agent }) =>
-        withHistory('repeat-work-original', args, () =>
-          originalAt(args, agent?.toolCallId, null, () =>
-            repeat(args.documentId, args.fragmentId, input.signal),
-          ),
-        ),
+        withHistory('repeat-work-original', args, () => {
+          const requisites = [...new Set(args.requisites)].sort();
+          return originalAt(args, agent?.toolCallId, requisites, () =>
+            repeat(args.documentId, args.fragmentId, requisites, input.signal),
+          );
+        }),
     });
   const coverageTools =
     coverage &&

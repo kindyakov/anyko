@@ -155,7 +155,8 @@ export async function runWorkAgentDraft(
       readableFields: pack.description.fields,
       rules: pack.authoring?.evidence ?? [],
       userText: run.kind === 'chat' ? input.userText : undefined,
-      verifyEvidence: (ref, repeat) => evidence.verifyEvidence(ref, repeat),
+      verifyEvidence: (ref, requisite) =>
+        evidence.verifyEvidence(ref, requisite),
       visualReads: evidence.visualReads,
     },
     saved ?? {

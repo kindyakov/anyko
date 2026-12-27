@@ -82,6 +82,8 @@ export function obligationFieldEvidence(facts: WorkFacts, field: string) {
         documentId: source.documentId,
         imagePath: null,
         quote: source.quote?.slice(0, factEvidenceQuoteMaxLength) ?? '',
+        ...('scanCheck' in source &&
+          source.scanCheck && { scanCheck: source.scanCheck }),
         fragment: { revision: source.revision, id: source.fragmentId },
       });
     }

@@ -1,4 +1,5 @@
 import { isAppError } from '../../../platform/errors';
+import { literalScanQuote } from '../../../platform/source-quote';
 import type { AgentDraftTarget } from '../../../profiles/agent-draft-target';
 import { validateDiscrepancyProposal } from '../../../profiles/analysis-discrepancy';
 import {
@@ -7,6 +8,10 @@ import {
   packageValuesSchema,
   type ValueDefinition,
 } from '../../../profiles/fields';
+import {
+  type ScanRequisite,
+  scanRequisiteSchema,
+} from '../../../profiles/scan-reading';
 import { canonicalScalar, typedEvidence } from '../../../profiles/value-types';
 import {
   type AgentDraftChange,
@@ -30,8 +35,8 @@ type Evidence = WorkFacts['candidates'][number]['evidence'][number];
 
 type VerifyEvidence = (
   reference: AgentEvidenceRef,
-  repeat: boolean,
-) => Promise<Evidence | 'SCAN_REPEAT_REQUIRED' | null>;
+  requisite?: ScanRequisite,
+) => Promise<Evidence | { missingRepeat: Evidence } | null>;
 type Rule = {
   field: string;
   columns?: readonly string[] | undefined;
@@ -113,7 +118,18 @@ function addQuestion(
     )
   )
     return facts;
-  const previous = facts.values[field] ?? null;
+  const obligation =
+    field === 'debts' || field === 'businessDebts'
+      ? facts.obligations?.[field]
+      : undefined;
+  const rowIndex =
+    obligation?.rows.findIndex(({ id }) => id === details.rowId) ?? -1;
+  const values = facts.values[field];
+  const previous = details.column
+    ? ((Array.isArray(values)
+        ? values[rowIndex]?.[details.column]
+        : undefined) ?? null)
+    : (values ?? null);
   const previousEvidence = facts.candidates
     .filter(
       (candidate) =>
@@ -191,10 +207,10 @@ export async function applyAgentDraftOperation(
     const isCell = isCellChange(item);
     const rowId = 'rowId' in item ? item.rowId : undefined;
     const columnKey = 'column' in item ? item.column : undefined;
-    const address =
-      rowId && !rowId.startsWith('new:')
-        ? { rowId, ...(columnKey && { column: columnKey }) }
-        : {};
+    const address = {
+      ...(rowId && !rowId.startsWith('new:') && { rowId }),
+      ...(columnKey && { column: columnKey }),
+    };
     const definition = (
       isQuestion ? context.readableFields : context.fields
     ).find(({ key }) => key === field);
@@ -240,18 +256,25 @@ export async function applyAgentDraftOperation(
     if (value === undefined)
       return { errorCode: 'INVALID_FORMAT', field } as const;
 
-    const repeat = context.rules.some(
+    const requiresRepeat = context.rules.some(
       (rule) =>
         rule.field === field &&
         rule.repeatRead &&
-        (!rule.columns || (isCell && rule.columns.includes(item.column))),
+        (!rule.columns ||
+          (columnKey !== undefined && rule.columns.includes(columnKey))),
     );
+    const requisite = requiresRepeat
+      ? scanRequisiteSchema.safeParse(columnKey ?? field).data
+      : undefined;
     const verified = await Promise.all(
-      item.evidence.map((ref) => context.verifyEvidence(ref, repeat)),
+      item.evidence.map((ref) => context.verifyEvidence(ref, requisite)),
+    );
+    const questionEvidence = verified.flatMap((proof) =>
+      proof ? ['missingRepeat' in proof ? proof.missingRepeat : proof] : [],
     );
     const evidence = verified.filter(
       (proof): proof is Evidence =>
-        proof !== null && proof !== 'SCAN_REPEAT_REQUIRED',
+        proof !== null && !('missingRepeat' in proof),
     );
     if (isQuestion) {
       const affected = [...new Set([field, ...item.relatedFields])];
@@ -273,22 +296,40 @@ export async function applyAgentDraftOperation(
       if (proposal.proposalRejection)
         proposalRejection = proposal.proposalRejection;
       for (const key of affected) {
-        next = addQuestion(next, key, item.question, evidence, context, {
-          ...address,
-          ...proposal,
-        });
+        next = addQuestion(
+          next,
+          key,
+          item.question,
+          questionEvidence,
+          context,
+          {
+            ...address,
+            ...proposal,
+          },
+        );
         changed.add(key);
       }
       continue;
     }
     const explicit = userSupplied(context, item, column ?? definition);
-    const missing =
-      repeat && verified.includes('SCAN_REPEAT_REQUIRED')
-        ? 'SCAN_REPEAT_REQUIRED'
-        : 'EVIDENCE_REQUIRED';
+    const missing = verified.some((proof) => proof && 'missingRepeat' in proof)
+      ? 'SCAN_REPEAT_REQUIRED'
+      : 'EVIDENCE_REQUIRED';
+    const scanProofs = evidence.filter(({ scanCheck }) => scanCheck);
+    const supportsValue = typedEvidence({
+      ...(column ?? definition),
+      evidence: undefined,
+    });
     if (
       (item.evidence.length > 0 && verified.length !== evidence.length) ||
-      (!evidence.length && !explicit)
+      (!evidence.length && !explicit) ||
+      (typeof value === 'string' &&
+        scanProofs.length > 0 &&
+        !scanProofs.some(({ quote }) =>
+          supportsValue
+            ? supportsValue(value, quote)
+            : literalScanQuote(quote, value),
+        ))
     ) {
       return {
         errorCode: missing,
@@ -297,7 +338,7 @@ export async function applyAgentDraftOperation(
           facts,
           field,
           questionReason[missing],
-          evidence,
+          questionEvidence,
           context,
           address,
         ),
@@ -307,7 +348,7 @@ export async function applyAgentDraftOperation(
       if (Array.isArray(value))
         return { errorCode: 'INVALID_FORMAT', field } as const;
       const cellEvidence = verified.flatMap((proof, index) => {
-        if (!proof || proof === 'SCAN_REPEAT_REQUIRED') return [];
+        if (!proof || 'missingRepeat' in proof) return [];
         const independent = item.evidence[index]?.independent;
         return [{ ...proof, ...(independent && { independent }) }];
       });
