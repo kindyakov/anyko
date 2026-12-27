@@ -41,6 +41,9 @@ export function ChatComposer({
   const [grant, setGrant] = useState<string>();
   const editTargets = obligationTargets(view);
   const selected = editTargets.find(({ value }) => value === targetValue);
+  const targetUnavailable =
+    canEdit && allowEdit && targetValue !== '' && !selected;
+  const canSubmit = canSend && !targetUnavailable;
   const scopeFor = (text: string) =>
     JSON.stringify([
       view.work.packageVersion,
@@ -62,7 +65,7 @@ export function ChatComposer({
     defaultValues: { message: initialText ?? '' },
     async onSubmit({ value, formApi }) {
       const userText = value.message.trim();
-      if (!canSend || send.isPending || !userText) return;
+      if (!canSubmit || send.isPending || !userText) return;
       const mode = canEdit && allowEdit ? 'edit' : 'question';
       const editTarget =
         mode === 'edit' && selected
@@ -152,7 +155,7 @@ export function ChatComposer({
                     )
                       return;
                     event.preventDefault();
-                    if (canSend && ready && !submitting)
+                    if (canSubmit && ready && !submitting)
                       event.currentTarget.closest('form')?.requestSubmit();
                   }}
                 />
@@ -164,7 +167,7 @@ export function ChatComposer({
             size="icon"
             className="rounded-full"
             loading={submitting}
-            disabled={!canSend || !ready}
+            disabled={!canSubmit || !ready}
             aria-label="Отправить"
           >
             <ArrowUp size={20} aria-hidden />
@@ -196,55 +199,63 @@ export function ChatComposer({
           Разрешить правки в этом поручении
         </label>
       )}
-      {canEdit && allowEdit && editTargets.length > 0 && (
-        <div className="mt-2 space-y-2">
-          <Select
-            label="Договор для правки"
-            items={[
-              { value: '', label: 'Без выбора договора' },
-              ...editTargets,
-            ]}
-            value={selected?.value ?? ''}
-            disabled={submitting}
-            onValueChange={(value) => {
-              setTargetValue(value);
-              setGrant(undefined);
-            }}
-          />
-          {selected && (
-            <label
-              htmlFor={allowProtectedId}
-              className="text-muted inline-flex items-center gap-2 text-xs"
-            >
-              <Checkbox.Root
-                id={allowProtectedId}
-                checked={grant === scopeFor(message)}
-                onCheckedChange={(checked) => {
-                  setGrant(checked ? scopeFor(message) : undefined);
-                }}
-                disabled={submitting || !ready}
-                className="border-line focus-visible:outline-brand-hot grid size-4 shrink-0 place-items-center rounded border focus-visible:outline-2"
+      {canEdit &&
+        allowEdit &&
+        (editTargets.length > 0 || targetUnavailable) && (
+          <div className="mt-2 space-y-2">
+            <Select
+              key={targetUnavailable ? targetValue : undefined}
+              label="Договор для правки"
+              items={[
+                { value: '', label: 'Без выбора договора' },
+                ...editTargets,
+                ...(targetUnavailable
+                  ? [{ value: targetValue, label: 'Договор недоступен' }]
+                  : []),
+              ]}
+              value={targetValue}
+              disabled={submitting}
+              onValueChange={(value) => {
+                setTargetValue(value);
+                setGrant(undefined);
+              }}
+            />
+            {selected && (
+              <label
+                htmlFor={allowProtectedId}
+                className="text-muted inline-flex items-center gap-2 text-xs"
               >
-                <Checkbox.Indicator>
-                  <Check size={12} aria-hidden />
-                </Checkbox.Indicator>
-              </Checkbox.Root>
-              Разрешить изменить защищённые решения по этому договору
-            </label>
-          )}
-        </div>
-      )}
+                <Checkbox.Root
+                  id={allowProtectedId}
+                  checked={grant === scopeFor(message)}
+                  onCheckedChange={(checked) => {
+                    setGrant(checked ? scopeFor(message) : undefined);
+                  }}
+                  disabled={submitting || !ready}
+                  className="border-line focus-visible:outline-brand-hot grid size-4 shrink-0 place-items-center rounded border focus-visible:outline-2"
+                >
+                  <Checkbox.Indicator>
+                    <Check size={12} aria-hidden />
+                  </Checkbox.Indicator>
+                </Checkbox.Root>
+                Разрешить изменить защищённые решения по этому договору
+              </label>
+            )}
+          </div>
+        )}
       <p
         role="status"
         className="mt-1.5 min-h-4 px-1 text-[11px] text-zinc-500"
       >
         {submitting
           ? 'Отправляем сообщение…'
-          : (unavailableText ?? (
-              <span className="hidden sm:inline">
-                Enter — отправить · Shift + Enter — новая строка
-              </span>
-            ))}
+          : targetUnavailable
+            ? 'Выбранный договор больше недоступен. Выберите договор заново или отмените выбор.'
+            : (unavailableText ?? (
+                <span className="hidden sm:inline">
+                  Enter — отправить · Shift + Enter — новая строка
+                </span>
+              ))}
       </p>
     </footer>
   );
