@@ -160,7 +160,7 @@ interface WorkRunCommandReceipt extends WorkRunCommandKey {
   runId: string;
 }
 
-export const agentWaitSchema = z.strictObject({
+const agentWaitSchema = z.strictObject({
   question: z.string().trim().min(1).max(4000),
   remaining: z.string().trim().min(1).max(4000),
 });
