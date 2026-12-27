@@ -81,6 +81,7 @@ export async function verifyAddressedDraftDetachment(
   const send = async (
     allowProtected: boolean,
     revision = before.work.revision,
+    wholeRow = false,
   ) => {
     const url =
       'http://localhost/api/v1/workspaces/' +
@@ -103,7 +104,7 @@ export async function verifyAddressedDraftDetachment(
             revision,
             field: 'debts',
             rowId: rowB,
-            column: 'amount',
+            ...(!wholeRow && { column: 'amount' }),
             allowProtected,
           },
         }),
@@ -134,6 +135,31 @@ export async function verifyAddressedDraftDetachment(
   expect(
     (await revisions()).items.filter(({ author }) => author.kind === 'agent'),
   ).toHaveLength(1);
+  if (!input.followUp) {
+    input.checkingDraft(async () => {
+      expect((await read()).work.revision).toBe(after.work.revision);
+    });
+    input.configure(
+      [
+        {
+          changes: [
+            {
+              ...operations[1]?.changes[0],
+              field: 'debts',
+              rowId: rowB,
+              column: 'creditorLegalName',
+              value: 'Полное наименование без проверки',
+            },
+          ],
+        },
+      ],
+      ['ADDRESS_NOT_ALLOWED'],
+    );
+    expect((await send(true, after.work.revision, true)).status).toBe('failed');
+    const unchanged = await read();
+    expect(unchanged.work.revision).toBe(after.work.revision);
+    expect(unchanged.facts.values.debts).toEqual(after.facts.values.debts);
+  }
   const questioned =
     input.followUp === 'question' ? await askForUnsupportedBalance() : after;
   async function askForUnsupportedBalance() {

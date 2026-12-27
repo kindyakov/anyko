@@ -9,6 +9,7 @@ import type { WorkAttempt } from '../../modules/processing';
 import { WorkError, type WorkSummary } from '../../modules/works';
 import type { Tx } from '../../platform/transactions';
 import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
+import { modelFields } from '../../profiles/agent-policy';
 import { callModel } from '../work-analysis/model-call';
 import type { WorkDependencies } from '../work-dependencies';
 import { saveChecklistFindingsAfterRun } from '../work-execution/save-checklist-findings';
@@ -64,10 +65,9 @@ export async function runWorkAgentDraft(
   const { run } = attempt;
   const stage =
     run.kind === 'chat' ? ('chat' as const) : ('reconciliation' as const);
-  const manualFields = pack.analysis.policy.chatManualFields?.(
-    work.packageVersion,
-  );
-  const fields = pack.analysis.fields.filter(
+  const policy = pack.analysis.policy;
+  const manualFields = policy.chatManualFields?.(work.packageVersion);
+  const fields = modelFields(pack.analysis.fields, policy.modelFields).filter(
     ({ key }) => !manualFields?.includes(key),
   );
   const obligations = withObligationRows(

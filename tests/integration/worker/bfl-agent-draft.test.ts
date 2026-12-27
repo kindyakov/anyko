@@ -104,6 +104,7 @@ test.each([
           { changes: [{ field: 'lastName', value: 'Лабораторный' }] },
         ] as { changes: Record<string, unknown>[] }[];
         let outcomeCodes = ['applied', 'applied'];
+        let observedOutcomes: string[] | undefined;
         const agents = createDocumentAgents({
           pool,
           fetch: Object.assign(
@@ -122,17 +123,9 @@ test.each([
               ).toContain(name);
               if (received) {
                 await whenFinishing?.();
-                const outcomes = body.messages
+                observedOutcomes = body.messages
                   .filter(({ role }) => role === 'tool')
                   .map(({ content }) => JSON.stringify(content));
-                expect(outcomes).toHaveLength(outcomeCodes.length);
-                for (const code of new Set(outcomeCodes)) {
-                  expect(
-                    outcomes.filter((outcome) => outcome.includes(code)),
-                  ).toHaveLength(
-                    outcomeCodes.filter((other) => other === code).length,
-                  );
-                }
               }
               const calls = received
                 ? []
@@ -316,6 +309,38 @@ test.each([
                   },
                 ],
               },
+              {
+                changes: [
+                  {
+                    field: 'debts',
+                    rowId: 'new:registry',
+                    column: 'name',
+                    value: 'Синтетический кредитор',
+                    evidence: evidence(creditorFragmentId, creditorQuote),
+                  },
+                  {
+                    field: 'debts',
+                    rowId: 'new:registry',
+                    column: 'creditorLegalName',
+                    value: 'Полное наименование без проверки',
+                    evidence: evidence(creditorFragmentId, creditorQuote),
+                  },
+                ],
+              },
+              {
+                changes: [
+                  {
+                    field: 'submittedAttachments',
+                    value: [
+                      {
+                        documentId: sourceId,
+                        description: 'Синтетическая справка',
+                      },
+                    ],
+                    evidence: evidence(creditorFragmentId, creditorQuote),
+                  },
+                ],
+              },
             ];
             outcomeCodes = [
               'applied',
@@ -323,6 +348,8 @@ test.each([
               'INVALID_FORMAT',
               'ADDRESS_NOT_ALLOWED',
               'SCAN_REPEAT_REQUIRED',
+              'ADDRESS_NOT_ALLOWED',
+              'ADDRESS_NOT_ALLOWED',
             ];
           }
           if (
@@ -353,6 +380,7 @@ test.each([
               configure(operations, outcomes) {
                 proposed = operations;
                 outcomeCodes = outcomes;
+                observedOutcomes = undefined;
               },
               checkingDraft(check) {
                 whenFinishing = check;
@@ -405,8 +433,19 @@ test.each([
                 pageSize: 15,
               });
               const result = timeline.items.find((item) => item.runId === id);
-              if (result && !['queued', 'running'].includes(result.status))
+              if (result && !['queued', 'running'].includes(result.status)) {
+                expect(observedOutcomes).toHaveLength(outcomeCodes.length);
+                for (const code of new Set(outcomeCodes)) {
+                  expect(
+                    observedOutcomes?.filter((outcome) =>
+                      outcome.includes(code),
+                    ),
+                  ).toHaveLength(
+                    outcomeCodes.filter((other) => other === code).length,
+                  );
+                }
                 return result;
+              }
               await Bun.sleep(50);
             }
             throw new Error('DRAFT_RUN_NOT_FINISHED');
@@ -421,6 +460,8 @@ test.each([
             middleName: null,
             documentNumber: null,
             majorTransactionsAnswer: null,
+            debts: null,
+            submittedAttachments: null,
           });
           if (mode === 'analysis') {
             expect(

@@ -8,7 +8,10 @@ import { createModelGateway, LlmError, llmError } from '@anyko/llm';
 import type { AnalysisStepInput, DocumentAgents, WorkFacts } from '..';
 import { isAppError } from '../../../platform/errors';
 import { literalSourceQuote } from '../../../platform/source-quote';
-import type { FactSourceText } from '../../../profiles/agent-policy';
+import {
+  type FactSourceText,
+  modelFields,
+} from '../../../profiles/agent-policy';
 import {
   analysisDiscrepancySchema,
   analysisMissingFieldSchema,
@@ -35,7 +38,6 @@ import { createMaterialReadProof } from './material-read-proof';
 import {
   decodeModelFieldValue,
   encodeModelFieldValue,
-  modelFields,
 } from './model-field-value';
 import { createWorkReadTools } from './work-read-tools';
 

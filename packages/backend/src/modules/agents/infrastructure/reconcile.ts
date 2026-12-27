@@ -7,6 +7,7 @@ import { createModelGateway, llmError } from '@anyko/llm';
 
 import type { DocumentAgents } from '..';
 import { literalSourceQuote } from '../../../platform/source-quote';
+import { modelFields } from '../../../profiles/agent-policy';
 import { candidateSchema } from '../../../profiles/candidate';
 import { reconciliationSchema } from '../application/session';
 
@@ -26,7 +27,6 @@ import {
   decodeModelFieldValue,
   encodeModelFieldValue,
   modelCandidateSchema,
-  modelFields,
   modelFieldValueInstructions,
   modelQuoteInstructions,
 } from './model-field-value';

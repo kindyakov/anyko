@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import type { AgentPolicy } from '../../../profiles/agent-policy';
 import { candidateSchema } from '../../../profiles/candidate';
 import type { FieldDefinition, FieldValue } from '../../../profiles/fields';
 
@@ -18,20 +17,6 @@ const evidence = z
   )
   .min(1)
   .max(12);
-
-export function modelFields(
-  fields: readonly FieldDefinition[],
-  policy: AgentPolicy['modelFields'],
-) {
-  return fields
-    .filter(({ key }) => !policy?.serverFields.includes(key))
-    .map((field) => ({
-      ...field,
-      columns: field.columns.filter(
-        ({ key }) => !policy?.serverColumns.includes(key),
-      ),
-    }));
-}
 
 export function modelCandidateSchema(
   fields: readonly FieldDefinition[],
