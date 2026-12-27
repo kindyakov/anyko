@@ -143,6 +143,28 @@ export async function runWorkAgentDraft(
       }
     : null;
   const waiting = run.agentControl?.wait;
+  const orderRef = {
+    workspaceId: run.workspaceId,
+    workId: run.workId,
+    runId: run.id,
+  };
+  const continuationAnswer = resume?.answerEventId
+    ? await deps.agents.internal.history.lawyerAnswer(
+        { ...orderRef, sessionId: input.sessionId },
+        resume.answerEventId,
+      )
+    : null;
+  if (resume?.answerEventId && !continuationAnswer)
+    throw new WorkError('REVISION_CONFLICT');
+  const clarifications = review
+    ? ((
+        await deps.agents.internal.history.clarifications(
+          { workspaceId: run.workspaceId, workId: run.workId },
+          [run.id],
+          review.version,
+        )
+      ).get(run.id) ?? [])
+    : [];
   const beforeReview =
     review?.previousRevision === undefined
       ? undefined
@@ -284,7 +306,7 @@ export async function runWorkAgentDraft(
             ...(sourceCoverage && { sourceCoverage }),
             ...(review && {
               review: {
-                messages: review.messages,
+                messages: clarifications,
                 changes: reviewChanges,
                 ...(previousProposals.length && { previousProposals }),
               },
@@ -314,8 +336,8 @@ export async function runWorkAgentDraft(
             }),
             rows,
             ...(waiting &&
-              resume?.answer && {
-                continuation: { ...waiting, answer: resume.answer },
+              continuationAnswer && {
+                continuation: { ...waiting, answer: continuationAnswer },
               }),
             ...(recovered.length > 0 && { recovered }),
             ...(input.unreadable?.length && {

@@ -86,7 +86,21 @@ interface HistoryPage {
   workUsage: UsageSummary;
   steps: { stage: string; documentId: string | null; usage: UsageSummary }[];
 }
+type LawyerMessage =
+  | { kind: 'clarification'; version: number; text: string }
+  | { kind: 'answer'; text: string };
+
 export interface AgentHistoryStore {
+  saveLawyerMessage(
+    ref: AgentHistoryRef,
+    message: LawyerMessage,
+  ): Promise<string>;
+  clarifications(
+    scope: Omit<AgentRunRef, 'runId'>,
+    runIds: string[],
+    throughVersion?: number,
+  ): Promise<Map<string, string[]>>;
+  lawyerAnswer(ref: AgentHistoryRef, eventId: string): Promise<string | null>;
   record(ref: AgentHistoryRef): AgentRunHistory;
   outcome(ref: AgentHistoryRef, outcome: AgentDecision): Promise<void>;
   fieldChange(

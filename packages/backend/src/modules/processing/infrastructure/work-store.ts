@@ -195,26 +195,6 @@ export function createWorkProcessingStore(
         };
       });
     },
-    async agentClarifications(workspaceId, workId, runIds) {
-      if (!runIds.length) return new Map();
-      const rows = await db.run.findMany({
-        where: {
-          workspaceId,
-          workId,
-          kind: 'work.analysis',
-          id: { in: runIds },
-        },
-        select: { id: true, agentControl: true },
-      });
-      return new Map(
-        rows.flatMap(({ id, agentControl }) => {
-          const messages = agentControl
-            ? agentControlSchema.parse(agentControl).review?.messages
-            : undefined;
-          return messages?.length ? [[id, messages] as const] : [];
-        }),
-      );
-    },
     async stopAgentRun(ref, agentControl) {
       const result = await db.run.updateMany({
         where: { ...agentRunWhere(ref), status: { in: ['queued', 'running'] } },

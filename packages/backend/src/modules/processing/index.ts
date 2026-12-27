@@ -66,7 +66,6 @@ type WorkMaintenance = Pick<
   | 'rememberCommand'
   | 'getAgentRun'
   | 'agentRuns'
-  | 'agentClarifications'
   | 'stopAgentRun'
   | 'resumeAgentRun'
   | 'reviewAgentRun'

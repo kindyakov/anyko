@@ -3,6 +3,7 @@ import { WorkError, type WorkSummary } from '../../modules/works';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import type { Tx } from '../../platform/transactions';
+import { requeueReviewedAnalysis } from '../requeue-reviewed-analysis';
 import type { WorkDependencies } from '../work-dependencies';
 
 export async function editDuringAnalysis(
@@ -28,29 +29,20 @@ export async function editDuringAnalysis(
   const run = await processing.getAgentRun(ref);
   if (!run) throw new WorkError('REVISION_CONFLICT');
   await apply();
-  const current = run.agentControl?.review;
   const recorded = await deps.facts
     .in(tx)
     .revisions.recorded({ workspaceId, workId, packageVersion }, revision + 1);
-  const previousRevision =
-    current?.previousRevision ?? (recorded ? revision : undefined);
-  const changed = await processing.reviewAgentRun(ref, {
+  await requeueReviewedAnalysis(
+    processing,
+    ref,
     packageVersion,
-    ...run.agentControl,
-    ...(run.agentControl?.resume && {
-      resume: {
-        ...run.agentControl.resume,
-        revision: revision + 1,
-        inputRevision: work.inputRevision,
-      },
-    }),
-    review: {
-      version: (current?.version ?? 0) + 1,
-      messages: current?.messages ?? [],
-      ...(previousRevision !== undefined && { previousRevision }),
+    run.agentControl,
+    {
+      revision: revision + 1,
+      inputRevision: work.inputRevision,
+      ...(recorded && { previousRevision: revision }),
     },
-  });
-  if (!changed) throw new WorkError('REVISION_CONFLICT');
+  );
   await deps.works
     .in(tx)
     .internal.event(workspaceId, workId, 'processing.queued');

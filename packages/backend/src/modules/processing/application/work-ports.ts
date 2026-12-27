@@ -168,7 +168,6 @@ export type AgentWait = z.infer<typeof agentWaitSchema>;
 
 const agentReviewSchema = z.strictObject({
   version: z.number().int().positive(),
-  messages: z.array(z.string().trim().min(1).max(6000)),
   previousRevision: z.number().int().nonnegative().optional(),
 });
 
@@ -191,7 +190,7 @@ export const agentControlSchema = z.strictObject({
     .strictObject({
       revision: z.number().int().nonnegative(),
       inputRevision: z.number().int().nonnegative().optional(),
-      answer: z.string().trim().min(1).max(4000).optional(),
+      answerEventId: z.uuid().optional(),
     })
     .optional(),
 });
@@ -283,11 +282,6 @@ export interface WorkProcessingStore {
       wait?: AgentWait;
     }>
   >;
-  agentClarifications(
-    workspaceId: string,
-    workId: string,
-    runIds: string[],
-  ): Promise<Map<string, string[]>>;
   stopAgentRun(ref: AgentRunRef, agentControl: AgentControl): Promise<boolean>;
   reviewAgentRun(
     ref: AgentRunRef,

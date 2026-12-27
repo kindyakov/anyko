@@ -75,9 +75,8 @@ export function createWorkChat(
             pageSize,
           );
           const clarifications =
-            await deps.processing.internal.agentClarifications(
-              scope.workspaceId,
-              workId,
+            await deps.agents.internal.history.clarifications(
+              { workspaceId: scope.workspaceId, workId },
               timeline.items.flatMap(({ kind, runId }) =>
                 kind === 'analysis' ? [runId] : [],
               ),

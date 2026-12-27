@@ -1,10 +1,10 @@
 'use client';
 
 import { Field } from '@base-ui/react/field';
-import { useState } from 'react';
 
 import type { WorkView } from '@anyko/contracts/works';
 import { Button, Notice } from '@anyko/ui';
+import { FormRoot, useAppForm, useFormSelector } from '@anyko/ui/form';
 
 import { describeApiError } from '@/lib/api/errors';
 import { useCan } from '@/lib/api/workspace';
@@ -30,10 +30,31 @@ export function AgentOrder({
   order: Order;
 }) {
   const canEdit = useCan('works.edit');
-  const [answer, setAnswer] = useState('');
   const mutation = useAgentOrder(workspaceId, work.id, order.id);
   const active = order.status === 'queued' || order.status === 'running';
   const waiting = order.status === 'waiting';
+  const form = useAppForm({
+    defaultValues: { answer: '' },
+    async onSubmit({ value, formApi }) {
+      const answer = value.answer.trim();
+      if (!canEdit || active || mutation.isPending || (waiting && !answer))
+        return;
+      try {
+        await mutation.mutateAsync({
+          kind: 'resume',
+          revision: work.revision,
+          ...(waiting && { answer }),
+        });
+      } catch {
+        return;
+      }
+      formApi.reset();
+    },
+  });
+  const canResume = useFormSelector(
+    form.store,
+    ({ values }) => !waiting || Boolean(values.answer.trim()),
+  );
   const message =
     order.status === 'queued' && order.waitingForSources
       ? 'Ожидает распознавания'
@@ -77,54 +98,43 @@ export function AgentOrder({
             Остановить
           </Button>
         ) : (
-          <form
-            className="space-y-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const text = answer.trim();
-              if (mutation.isPending || (waiting && !text)) return;
-              mutation.mutate(
-                {
-                  kind: 'resume',
-                  revision: work.revision,
-                  ...(waiting && { answer: text }),
-                },
-                {
-                  onSuccess: () => {
-                    setAnswer('');
-                  },
-                },
-              );
-            }}
-          >
+          <FormRoot form={form} className="space-y-2">
             {waiting && (
-              <Field.Root className="space-y-1">
-                <Field.Label className="text-muted">Ответ агенту</Field.Label>
-                <Field.Control
-                  render={
-                    <textarea
-                      rows={2}
-                      className="border-line bg-surface w-full rounded-lg border px-2 py-1.5"
+              <form.Field name="answer">
+                {(field) => (
+                  <Field.Root className="space-y-1">
+                    <Field.Label className="text-muted">
+                      Ответ агенту
+                    </Field.Label>
+                    <Field.Control
+                      render={
+                        <textarea
+                          rows={2}
+                          className="border-line bg-surface w-full rounded-lg border px-2 py-1.5"
+                        />
+                      }
+                      maxLength={4000}
+                      value={field.state.value}
+                      readOnly={mutation.isPending}
+                      onBlur={field.handleBlur}
+                      onChange={(event) => {
+                        field.handleChange(event.target.value);
+                      }}
                     />
-                  }
-                  maxLength={4000}
-                  value={answer}
-                  onChange={(event) => {
-                    setAnswer(event.target.value);
-                  }}
-                />
-              </Field.Root>
+                  </Field.Root>
+                )}
+              </form.Field>
             )}
             <Button
               type="submit"
               size="sm"
               variant="secondary"
               loading={mutation.isPending}
-              disabled={waiting && !answer.trim()}
+              disabled={!canResume}
             >
               {waiting ? 'Ответить и продолжить' : 'Продолжить'}
             </Button>
-          </form>
+          </FormRoot>
         ))}
     </section>
   );

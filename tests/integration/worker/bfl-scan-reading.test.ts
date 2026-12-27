@@ -261,17 +261,19 @@ test(
 
     expect(fixture.provider.visionCalls()).toBe(1);
     const current = await work.httpView();
-    expect(current.sourceCoverage).toEqual([
-      expect.objectContaining({
-        documentId: work.sourceId,
-        revision: 1,
-        pages: expect.arrayContaining([
-          { label: 'Страница 2', status: 'unreadable', originalRead: true },
-        ]),
-      }),
-    ]);
+    const coverage = current.sourceCoverage?.find(
+      ({ documentId }) => documentId === work.sourceId,
+    );
+    expect(coverage?.revision).toBe(1);
+    expect(coverage?.pages).toContainEqual({
+      label: 'Страница 2',
+      status: 'unreadable',
+      originalRead: true,
+    });
     const history = await work.history(runId);
-    expect(history.sourceCoverage).toEqual(current.sourceCoverage);
+    expect(
+      'sourceCoverage' in history ? history.sourceCoverage : undefined,
+    ).toEqual(current.sourceCoverage);
     expect(current.facts.questions?.[0]?.evidence[0]?.scanCheck).toMatchObject({
       first: 'unread',
       status: 'missing_first',

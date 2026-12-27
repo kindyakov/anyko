@@ -157,6 +157,17 @@ export function createWorkAgentLifecycle(
           (answer && answer.length > 4000)
         )
           throw new WorkError('INVALID_WORK_INPUT');
+        let answerEventId: string | undefined;
+        if (answer) {
+          const agents = deps.agents.in(tx).internal;
+          const session = await agents.get(ref.workspaceId, ref.workId);
+          if (!session || !run.agentControl.wait)
+            throw new WorkError('REVISION_CONFLICT');
+          answerEventId = await agents.history.saveLawyerMessage(
+            { ...ref, sessionId: session.id },
+            { kind: 'answer', text: answer },
+          );
+        }
         const resumed = await processing.resumeAgentRun(ref, {
           ...run.agentControl,
           resume: {
@@ -165,7 +176,7 @@ export function createWorkAgentLifecycle(
             ...(run.kind === 'work.analysis' && {
               inputRevision: work.inputRevision,
             }),
-            ...(answer && { answer }),
+            ...(answerEventId && { answerEventId }),
           },
         });
         if (!resumed) throw new WorkError('REVISION_CONFLICT');

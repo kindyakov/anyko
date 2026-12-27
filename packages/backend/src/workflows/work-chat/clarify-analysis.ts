@@ -5,11 +5,15 @@ import { AppError } from '../../platform/errors';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import { changeWork } from '../change-work';
+import { requeueReviewedAnalysis } from '../requeue-reviewed-analysis';
 import type { WorkDependencies } from '../work-dependencies';
 import { workRunRequest } from '../work-run-request';
 
 export async function clarifyWorkAnalysis(
-  deps: Pick<WorkDependencies, 'locks' | 'processing' | 'uow' | 'works'>,
+  deps: Pick<
+    WorkDependencies,
+    'agents' | 'locks' | 'processing' | 'uow' | 'works'
+  >,
   actorScope: WorkspaceActorScope,
   scope: WorkspaceScope,
   input: {
@@ -55,17 +59,18 @@ export async function clarifyWorkAnalysis(
           (run.status !== 'queued' && run.status !== 'running')
         )
           throw new WorkError('REVISION_CONFLICT');
-        const current = run.agentControl?.review;
-        const updated = await ports.internal.reviewAgentRun(ref, {
-          packageVersion: work.packageVersion,
-          ...run.agentControl,
-          review: {
-            ...current,
-            version: (current?.version ?? 0) + 1,
-            messages: [...(current?.messages ?? []), userText],
-          },
-        });
-        if (!updated) throw new WorkError('REVISION_CONFLICT');
+        const version = await requeueReviewedAnalysis(
+          ports.internal,
+          ref,
+          work.packageVersion,
+          run.agentControl,
+        );
+        const agents = deps.agents.in(tx).internal;
+        const session = await agents.ensure(workspaceId, workId);
+        await agents.history.saveLawyerMessage(
+          { ...ref, sessionId: session.id },
+          { kind: 'clarification', version, text: userText },
+        );
         // A retry after a lost HTTP response must find the same accepted order.
         await command?.remember(ports, runId);
       },

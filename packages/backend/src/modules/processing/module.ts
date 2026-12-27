@@ -28,7 +28,6 @@ export function createProcessingModule(deps: ProcessingDeps): ProcessingModule {
         cancel: store.cancel,
         getAgentRun: (...args) => store.getAgentRun(...args),
         agentRuns: (...args) => store.agentRuns(...args),
-        agentClarifications: (...args) => store.agentClarifications(...args),
         stopAgentRun: (...args) => store.stopAgentRun(...args),
         resumeAgentRun: (...args) => store.resumeAgentRun(...args),
         reviewAgentRun: (...args) => store.reviewAgentRun(...args),

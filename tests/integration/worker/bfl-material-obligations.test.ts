@@ -7,6 +7,8 @@ const quote =
   'Банк Тестовый. Договоры № BFL-301, BFL-302 и BFL-303. Остатки 10,00 руб. и 15,00 руб. на 01.02.2026.';
 const liveId = crypto.randomUUID();
 const excludedId = crypto.randomUUID();
+const creditorRef = crypto.randomUUID();
+const otherCreditorRef = crypto.randomUUID();
 let materialId = '';
 let requests = 0;
 let reasons: string[] = [];
@@ -29,10 +31,10 @@ test(
         values: {},
         obligations: {
           debts: [
-            { id: liveId, cells: cells('BFL-301') },
+            { id: liveId, cells: { ...cells('BFL-301'), creditorRef } },
             {
               id: excludedId,
-              cells: cells('BFL-302'),
+              cells: { ...cells('BFL-302'), creditorRef },
               exclusionReason: 'Дубль в выписке',
             },
           ],
@@ -58,11 +60,11 @@ test(
         ),
       ).toBe(true);
       expect(
-        reasons.some(
+        reasons.filter(
           (text) =>
             text.includes('OBLIGATION_EXCLUDED') && text.includes(excludedId),
         ),
-      ).toBe(true);
+      ).toHaveLength(2);
       expect(
         reasons.some(
           (text) =>
@@ -74,6 +76,10 @@ test(
       expect(facts.values.debts).toEqual([
         expect.objectContaining(cells('BFL-301')),
         expect.objectContaining(cells('BFL-303')),
+        expect.objectContaining({
+          ...cells('BFL-301'),
+          creditorRef: otherCreditorRef,
+        }),
       ]);
     },
     {
@@ -91,14 +97,20 @@ test(
             expect(toolText.join(' ')).toContain('Дубль в выписке');
             expect(toolText.join(' ')).toContain(excludedId);
             return [
-              cells('BFL-301'),
-              cells('BFL-302'),
+              { ...cells('BFL-301'), creditorRef },
+              { ...cells('BFL-302'), creditorRef },
               cells('BFL-303'),
               {
                 ...cells('BFL-301'),
                 amount: '15.00',
                 amountDate: '2026-02-01',
               },
+              {
+                ...cells('BFL-302'),
+                amount: '15.00',
+                amountDate: '2026-02-01',
+              },
+              { ...cells('BFL-301'), creditorRef: otherCreditorRef },
             ].map((values, index) => ({
               name: 'applyDraftOperations',
               args: {
