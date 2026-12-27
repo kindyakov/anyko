@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { AgentDraftTarget } from '../../../profiles/agent-draft-target';
 import { fieldKeySchema, fieldValueSchema } from '../../../profiles/fields';
 
 import type { ChatProgress } from './chat-progress';
@@ -56,6 +57,8 @@ export interface ChatSourceFragment {
   kind: 'text' | 'table' | 'image' | 'gap';
   origin: 'native' | 'ocr' | 'unverified' | 'unread';
   position: string;
+  page?: number;
+  block?: number;
   text?: string;
   rows?: {
     text: string;
@@ -109,13 +112,19 @@ interface AgentTimelineEntry {
 }
 export interface AgentChatStore {
   create(
-    ref: ChatRef & { sessionId: string; userText: string; mode: ChatMode },
+    ref: ChatRef & {
+      sessionId: string;
+      userText: string;
+      mode: ChatMode;
+      editTarget?: AgentDraftTarget;
+    },
   ): Promise<void>;
   get(ref: ChatRef): Promise<{
     sessionId: string;
     userText: string;
     userId: string;
     mode: ChatMode;
+    editTarget?: AgentDraftTarget;
   } | null>;
   checkpoint(ref: ChatRef, draft: ChatProgress): Promise<boolean>;
   answer(

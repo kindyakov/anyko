@@ -1,0 +1,268 @@
+import { diagnoseFailure } from '@anyko/logger';
+
+import type { DocumentAgents } from '../../modules/agents';
+import { withObligationRows, type WorkFacts } from '../../modules/facts';
+import type { WorkAttempt } from '../../modules/processing';
+import {
+  type ChecklistFinding,
+  WorkError,
+  type WorkSummary,
+} from '../../modules/works';
+import type { Tx } from '../../platform/transactions';
+import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
+import { callModel } from '../work-analysis/model-call';
+import type { WorkDependencies } from '../work-dependencies';
+import type { WorkPackage } from '../work-package';
+
+import {
+  type DraftModelAnswer,
+  type DraftOperationsCheckpoint,
+  readDraftOperationsCheckpoint,
+} from './checkpoint';
+import { trackDraftEvidence } from './evidence';
+import { createDraftExecution } from './operations';
+
+type ModelInput = Parameters<DocumentAgents['chat']>[0];
+type DraftInput = Pick<
+  ModelInput,
+  | 'sourceReader'
+  | 'messages'
+  | 'userText'
+  | 'listSourceImages'
+  | 'readSource'
+  | 'previousContext'
+> & {
+  documents: { id: string; filename: string; revision: number }[];
+};
+
+export async function runWorkAgentDraft(
+  deps: WorkDependencies,
+  input: DraftInput & {
+    attempt: WorkAttempt;
+    pack: WorkPackage;
+    work: WorkSummary;
+    facts: WorkFacts;
+    sessionId: string;
+    actorId: string;
+    config: Awaited<
+      ReturnType<WorkDependencies['connections']['internal']['connection']>
+    >;
+    signal: AbortSignal;
+    editTarget?: AgentDraftTarget;
+    unreadable?: readonly string[];
+    assertCurrent(): Promise<void>;
+    authorize(tx: Tx): Promise<unknown>;
+    afterPublication?(
+      tx: Tx,
+      answer: DraftModelAnswer,
+      outcomes: DraftOperationsCheckpoint['outcomes'],
+    ): Promise<void>;
+  },
+) {
+  const { attempt, config, pack, work } = input;
+  const { run } = attempt;
+  const stage =
+    run.kind === 'chat' ? ('chat' as const) : ('reconciliation' as const);
+  const manualFields = pack.analysis.policy.chatManualFields?.(
+    work.packageVersion,
+  );
+  const fields = pack.analysis.fields.filter(
+    ({ key }) => !manualFields?.includes(key),
+  );
+  const obligations = withObligationRows(
+    input.facts,
+    pack.description.fields,
+  ).obligations;
+  const rows = Object.fromEntries(
+    Object.entries(obligations ?? {}).map(([field, state]) => [
+      field,
+      state?.rows.map(({ id }) => id) ?? [],
+    ]),
+  );
+  const target = input.editTarget;
+  if (target) {
+    const field = fields.find(({ key }) => key === target.field);
+    if (
+      !field ||
+      (target.rowId && !rows[field.key]?.includes(target.rowId)) ||
+      (!target.rowId && field.kind !== 'text') ||
+      (target.column && !field.columns.some(({ key }) => key === target.column))
+    )
+      throw new WorkError('INVALID_WORK_INPUT');
+  }
+  const saved = await readDraftOperationsCheckpoint(attempt);
+  const interactionId = saved?.interactionId ?? deps.newId();
+  const evidence = trackDraftEvidence(input.sourceReader, input.documents);
+  const allowedSources = new Set(input.documents.map(({ id }) => id));
+  const visible = (facts: WorkFacts) => ({
+    ...facts,
+    candidates: facts.candidates.filter(({ evidence }) =>
+      evidence.every(({ documentId }) => allowedSources.has(documentId)),
+    ),
+  });
+  const reports: Parameters<
+    NonNullable<NonNullable<ModelInput['draftOperations']>['foundMaterial']>
+  >[0][] = [];
+  const assertCurrent = async () => {
+    await input.assertCurrent();
+    const links = await deps.works.internal.documents(
+      run.workspaceId,
+      run.workId,
+    );
+    if (
+      input.documents.some(
+        ({ id, revision }) =>
+          !links.some(
+            (link) =>
+              link.id === id && !link.deleted && link.ocrRevision === revision,
+          ),
+      )
+    )
+      throw new WorkError('REVISION_CONFLICT');
+  };
+  const execution = createDraftExecution(
+    deps,
+    {
+      ...input,
+      fields,
+      assertCurrent,
+      readableFields: pack.description.fields,
+      rules: pack.authoring?.evidence ?? [],
+      userText: run.kind === 'chat' ? input.userText : undefined,
+      verifyEvidence: (ref, repeat) => evidence.verifyEvidence(ref, repeat),
+    },
+    saved ?? {
+      version: 1,
+      baseRevision: work.revision,
+      packageVersion: work.packageVersion,
+      interactionId,
+      work: input.facts,
+      response: null,
+      operations: [],
+      outcomes: [],
+    },
+  );
+  if (saved) await execution.applyPending();
+  const history = deps.agents.internal.history.record({
+    workspaceId: run.workspaceId,
+    workId: run.workId,
+    runId: run.id,
+    sessionId: input.sessionId,
+  });
+  const interaction = { interactionId, stage };
+  const response =
+    saved?.response ??
+    (saved
+      ? {
+          answer: 'Обработка сохранённых предложений завершена.',
+          usage: { inputTokens: null, outputTokens: null },
+        }
+      : await callModel({
+          logger: deps.logger,
+          callId: interactionId,
+          runId: run.id,
+          correlationId: run.correlationId,
+          stage,
+          provider: config.connection.id,
+          model: config.extractionModel,
+          execute: () =>
+            deps.agents.model.chat({
+              ...input,
+              assertCurrent,
+              facts: visible(input.facts),
+              ...(evidence.reader && { sourceReader: evidence.reader }),
+              trace: { correlationId: run.correlationId, jobId: run.id, stage },
+              observe: history.observe({
+                ...interaction,
+                provider: config.connection.id,
+                model: config.extractionModel,
+              }),
+              traceTool: (event) => history.tool({ ...interaction, ...event }),
+              modelId: config.extractionModel,
+              connection: config.connection,
+              fields: [...pack.description.fields],
+              policy: pack.analysis.policy,
+              mode: 'edit',
+              draftOperations: {
+                mode: run.kind === 'chat' ? 'edit' : 'fill',
+                ...(input.editTarget && { target: input.editTarget }),
+                ...(pack.materialChecklist && {
+                  materialTypes: pack.materialChecklist.types,
+                  foundMaterial: (report) => {
+                    reports.push(report);
+                  },
+                }),
+                rows,
+                ...(input.unreadable?.length && {
+                  unreadable: input.unreadable,
+                }),
+                accept: (calls) => execution.accept(calls),
+                outcome: execution.outcome,
+              },
+              currentFacts: async () => visible(await execution.currentFacts()),
+              appliedFields: [],
+              ...(manualFields?.length && { manualFields }),
+              writeField: () => Promise.resolve({ errorCode: 'FORBIDDEN' }),
+            }),
+        }));
+  await execution.publish(response);
+  if (reports.length && evidence.reader) {
+    const reader = evidence.reader;
+    void Promise.resolve()
+      .then(async () => {
+        const links = await deps.works.internal.documents(
+          run.workspaceId,
+          run.workId,
+        );
+        const findings: ChecklistFinding[] = [];
+        for (const {
+          documentId,
+          revision,
+          fragmentId,
+          requirementKey,
+        } of reports) {
+          const link = links.find(
+            (item) =>
+              item.id === documentId &&
+              !item.deleted &&
+              item.ocrRevision === revision,
+          );
+          if (!link) continue;
+          const fragment = (await reader.catalog(documentId))?.fragments.find(
+            ({ id }) => id === fragmentId,
+          );
+          if (!fragment) continue;
+          const { page, block } = fragment;
+          findings.push({
+            requirementKey,
+            documentId,
+            ocrRevision: revision,
+            uploadGroupId: link.uploadGroupId ?? null,
+            fragmentId,
+            ...(page && { page }),
+            ...(block && { block }),
+          });
+        }
+        if (findings.length)
+          await deps.works.internal.saveChecklistFindings(
+            run.workspaceId,
+            run.workId,
+            findings,
+          );
+      })
+      .catch((error: unknown) => {
+        const failure = diagnoseFailure(error, {
+          code: 'CHECKLIST_FINDINGS_WRITE_FAILED',
+          message: 'Не удалось сохранить отметки чек-листа.',
+          operation: 'work.checklist.saveFindings',
+        });
+        deps.logger.warn({
+          event: 'work_checklist_findings_unavailable',
+          correlationId: run.correlationId,
+          jobId: run.id,
+          errorCode: failure.code,
+          failure,
+        });
+      });
+  }
+}

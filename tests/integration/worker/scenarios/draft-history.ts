@@ -12,6 +12,11 @@ import {
 } from '../../../../packages/backend/src/platform/ids';
 import type { ApiBackend } from '../../../../packages/backend/src/runtime';
 import { memberScope } from '../../../../packages/backend/tests/support/scope';
+import {
+  draftFragment,
+  draftMaterial,
+  draftModelReply,
+} from '../support/draft-provider';
 
 type WorkHttp = Pick<
   ApiBackend['workHttp'],
@@ -21,7 +26,7 @@ type WorkRef = { workId: WorkId; workspaceId: string };
 type WorkView = Awaited<ReturnType<WorkHttp['views']['get']>>;
 
 type DraftModelFixtures = Partial<
-  Pick<DocumentAgents, 'extract' | 'reconcile'> & {
+  Pick<DocumentAgents, 'chat'> & {
     parse: DocumentParser['parseDocument'];
   }
 >;
@@ -37,7 +42,6 @@ export interface DraftHistoryFixture {
     userId: string,
   ): { handle(request: Request): Promise<Response> };
   upload(input: WorkRef, marker?: string): Promise<{ id: string }>;
-  analyze(input: WorkRef): Promise<unknown>;
   rejects(operation: Promise<unknown>, code: string): Promise<void>;
   until(
     input: WorkRef,
@@ -190,31 +194,25 @@ export function registerDraftHistoryScenarios(fixture: DraftHistoryFixture) {
     const quote = 'Фамилия: Тестова.';
     let markdown = quote;
     await fixture.withModelFixtures(async (install) => {
-      install({
-        parse: () =>
-          Promise.resolve({
-            markdown,
-            processorVersion: 'fixture',
-            images: [],
-          }),
-        extract: ({ document }) =>
-          Promise.resolve({
-            candidates: [
-              {
-                field: 'lastName',
-                value: 'Тестова',
-                evidence: [{ documentId: document.id, imagePath: null, quote }],
-              },
-            ],
-            usage: { inputTokens: 1, outputTokens: 1 },
-          }),
-      });
+      install({ parse: () => Promise.resolve(draftMaterial(markdown)) });
       const documentId = brandDocumentId((await fixture.upload(input)).id);
+      install({
+        chat: draftModelReply([
+          {
+            field: 'lastName',
+            value: 'Тестова',
+            evidence: [{ documentId, quote, fragmentId: draftFragment }],
+          },
+        ]),
+      });
       await fixture.until(
         input,
         (view) => view.documents[0]?.status === 'succeeded',
       );
-      await fixture.analyze(input);
+      await intake.analyzeWork(scope, {
+        workId,
+        correlationId: crypto.randomUUID(),
+      });
       const analyzed = await fixture.until(input, ({ runs }) =>
         runs.some(
           ({ kind, status }) =>
@@ -307,16 +305,17 @@ export function registerDraftHistoryScenarios(fixture: DraftHistoryFixture) {
     const { generation } = fixture.workHttp;
     const quote = 'Заявитель: Анна';
     const conflicting = 'В более раннем письме указана Мария';
+    const abbreviated = 'В другом письме заявитель назван Маша';
     const missing = 'В старой анкете записано отчество Ивановна';
     const input = { workId, workspaceId };
     await fixture.withModelFixtures(async (install) => {
       install({
         parse: () =>
-          Promise.resolve({
-            markdown: `${quote}\n\n${conflicting}\n\n${missing}`,
-            processorVersion: 'fixture',
-            images: [],
-          }),
+          Promise.resolve(
+            draftMaterial(
+              [quote, conflicting, abbreviated, missing].join('\n\n'),
+            ),
+          ),
       });
       const source = await fixture.upload(input);
       await fixture.until(input, (state) =>
@@ -325,46 +324,35 @@ export function registerDraftHistoryScenarios(fixture: DraftHistoryFixture) {
         ),
       );
       const evidence = (quote: string) => [
-        { documentId: source.id, imagePath: null, quote },
+        { documentId: source.id, quote, fragmentId: draftFragment },
       ];
       install({
-        extract: () =>
-          Promise.resolve({
-            candidates: [
-              { field: 'firstName', value: 'Анна', evidence: evidence(quote) },
-            ],
-            usage: { inputTokens: 1, outputTokens: 1 },
-          }),
-        reconcile: () =>
-          Promise.resolve({
-            summary: 'Разные указания на имя и неполные обстоятельства.',
-            candidates: [
-              {
-                field: 'firstName',
-                value: 'Мария',
-                origin: 'inference',
-                explanation: 'Сверить имя с заявителем.',
-                evidence: evidence(conflicting),
-              },
-              {
-                field: 'firstName',
-                value: 'Маша',
-                origin: 'inference',
-                explanation: 'Проверить, использовано ли сокращённое имя.',
-                evidence: evidence(conflicting),
-              },
-              {
-                field: 'middleName',
-                value: 'Ивановна',
-                origin: 'inference',
-                explanation: 'Уточнить отчество у юриста.',
-                evidence: evidence(missing),
-              },
-            ],
-            usage: { inputTokens: 1, outputTokens: 1 },
-          }),
+        chat: draftModelReply([
+          { field: 'firstName', value: 'Анна', evidence: evidence(quote) },
+          {
+            field: 'firstName',
+            question: 'Сверить имя с заявителем.',
+            proposed: 'Мария',
+            evidence: evidence(conflicting),
+          },
+          {
+            field: 'firstName',
+            question: 'Проверить, использовано ли сокращённое имя.',
+            proposed: 'Маша',
+            evidence: evidence(abbreviated),
+          },
+          {
+            field: 'middleName',
+            question: 'Уточнить отчество у юриста.',
+            proposed: 'Ивановна',
+            evidence: evidence(missing),
+          },
+        ]),
       });
-      await fixture.analyze(input);
+      await fixture.workHttp.intake.analyzeWork(scope, {
+        workId,
+        correlationId: crypto.randomUUID(),
+      });
       const draft = await fixture.until(input, (state) =>
         state.runs.some(
           ({ kind, status }) =>

@@ -8,16 +8,26 @@ type Part =
     ? T
     : never;
 
+type ModelToolCall = Extract<Part, { type: 'tool-call' }>;
+export type ModelToolBatch = (calls: readonly ModelToolCall[]) => Promise<void>;
+
 function allowsTools(finish: string) {
   return finish === 'stop' || finish === 'tool-calls';
 }
 
 /** Hold tool events until the SDK has seen EOF and the transport has recorded the response. */
-export function gateProviderToolCalls(model: Model) {
+export function gateProviderToolCalls(
+  model: Model,
+  beforeTools?: ModelToolBatch,
+) {
   const doGenerate = model.doGenerate.bind(model);
   model.doGenerate = async (input) => {
     const result = await doGenerate(input);
-    if (allowsTools(result.finishReason.unified)) return result;
+    if (allowsTools(result.finishReason.unified)) {
+      const calls = result.content.filter((part) => part.type === 'tool-call');
+      if (calls.length) await beforeTools?.(calls);
+      return result;
+    }
     return {
       ...result,
       content: result.content.filter(({ type }) => type !== 'tool-call'),
@@ -31,7 +41,7 @@ export function gateProviderToolCalls(model: Model) {
     let failed = false;
     const stream = result.stream.pipeThrough(
       new TransformStream<Part, Part>({
-        transform(part, controller) {
+        async transform(part, controller) {
           if (part.type === 'error') failed = true;
           if (
             part.type === 'tool-input-start' ||
@@ -47,6 +57,8 @@ export function gateProviderToolCalls(model: Model) {
             !failed &&
             allowsTools(part.finishReason.unified)
           ) {
+            const calls = pending.filter((tool) => tool.type === 'tool-call');
+            if (calls.length) await beforeTools?.(calls);
             for (const tool of pending) controller.enqueue(tool);
           }
           controller.enqueue(part);

@@ -173,6 +173,7 @@ export function createProcessingProfiles(
         upgrade: bflUpgrade,
       }),
       requiresFillingPreview: pack.version === pilotBflVersion,
+      authoring: description.authoring,
       factPolicy: profile.factPolicy,
       ...(pack.version === pilotBflVersion &&
         orderedRequirements.length > 0 && {

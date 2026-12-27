@@ -169,6 +169,7 @@ export function ChatTimeline({
         </MessageScroller.Root>
       </MessageScroller.Provider>
       <ChatComposer
+        view={view}
         key={prefill?.nonce}
         initialText={prefill?.text}
         workspaceId={workspaceId}

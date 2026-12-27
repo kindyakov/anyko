@@ -2,6 +2,11 @@ import { expect, test } from 'bun:test';
 
 import { brandDocumentId } from '../../../../packages/backend/src/platform/ids';
 import { memberScope } from '../../../../packages/backend/tests/support/scope';
+import {
+  draftFragment,
+  draftMaterial,
+  draftModelReply,
+} from '../support/draft-provider';
 
 import type { DraftHistoryFixture } from './draft-history';
 
@@ -155,13 +160,13 @@ export function registerSourceDetachmentScenarios(
     await fixture.withModelFixtures(async (install) => {
       install({
         parse: (bytes) =>
-          Promise.resolve({
-            markdown: new TextDecoder().decode(bytes).includes('primary')
-              ? [lastname, firstname, proposal].join('\n\n')
-              : lastname,
-            processorVersion: 'fixture',
-            images: [],
-          }),
+          Promise.resolve(
+            draftMaterial(
+              new TextDecoder().decode(bytes).includes('primary')
+                ? [lastname, firstname, proposal].join('\n\n')
+                : lastname,
+            ),
+          ),
       });
       const first = brandDocumentId(
         (await fixture.upload(input, 'primary')).id,
@@ -176,45 +181,37 @@ export function registerSourceDetachmentScenarios(
           documents.every(({ status }) => status === 'succeeded'),
       );
       const evidence = (documentId: string, quote: string) => [
-        { documentId, quote, imagePath: null },
+        { documentId, quote, fragmentId: draftFragment },
       ];
       install({
-        extract: ({ document }) =>
-          Promise.resolve({
-            candidates: [
-              {
-                field: 'lastName',
-                value: 'Тестова',
-                evidence: evidence(document.id, lastname),
-              },
-              ...(document.id === first
-                ? [
-                    {
-                      field: 'firstName',
-                      value: 'Вера',
-                      evidence: evidence(first, firstname),
-                    },
-                  ]
-                : []),
-            ],
-            usage: { inputTokens: 1, outputTokens: 1 },
-          }),
-        reconcile: () =>
-          Promise.resolve({
-            summary: 'Проверить отчество.',
-            candidates: [
-              {
-                field: 'middleName',
-                value: 'Глебовна',
-                origin: 'inference',
-                explanation: 'Уточнить отчество у клиента.',
-                evidence: evidence(first, proposal),
-              },
-            ],
-            usage: { inputTokens: 1, outputTokens: 1 },
-          }),
+        chat: draftModelReply([
+          {
+            field: 'lastName',
+            value: 'Тестова',
+            evidence: evidence(first, lastname),
+          },
+          {
+            field: 'lastName',
+            value: 'Тестова',
+            evidence: evidence(second, lastname),
+          },
+          {
+            field: 'firstName',
+            value: 'Вера',
+            evidence: evidence(first, firstname),
+          },
+          {
+            field: 'middleName',
+            question: 'Уточнить отчество у клиента.',
+            proposed: 'Глебовна',
+            evidence: evidence(first, proposal),
+          },
+        ]),
       });
-      await fixture.analyze(input);
+      await intake.analyzeWork(scope, {
+        workId,
+        correlationId: crypto.randomUUID(),
+      });
       const analyzed = await fixture.until(input, ({ runs }) =>
         runs.some(
           ({ kind, status }) => kind === 'analysis' && status === 'succeeded',

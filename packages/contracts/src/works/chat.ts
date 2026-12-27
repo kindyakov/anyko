@@ -39,9 +39,23 @@ export const workChatTimeline = pageResponseSchema(
   { canSend: z.boolean(), canEdit: z.boolean() },
 );
 
-export const workChatMessage = z.strictObject({
-  userText: z.string().trim().min(1).max(6000),
-  mode: chatMode.optional(),
-});
+export const workChatEditTarget = z
+  .strictObject({
+    revision: z.number().int().nonnegative(),
+    field: z.string().min(1).max(80),
+    rowId: z.string().min(1).max(40).optional(),
+    column: z.string().min(1).max(40).optional(),
+    allowProtected: z.boolean().optional(),
+  })
+  .refine(({ rowId, column }) => !column || Boolean(rowId));
+export type WorkChatEditTarget = z.infer<typeof workChatEditTarget>;
+
+export const workChatMessage = z
+  .strictObject({
+    userText: z.string().trim().min(1).max(6000),
+    mode: chatMode.optional(),
+    editTarget: workChatEditTarget.optional(),
+  })
+  .refine(({ mode, editTarget }) => !editTarget || mode === 'edit');
 
 export type WorkChatTimeline = z.infer<typeof workChatTimeline>;

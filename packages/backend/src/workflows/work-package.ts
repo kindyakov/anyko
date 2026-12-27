@@ -4,7 +4,10 @@ import type { MaterialType } from '../modules/agents';
 import type { DocumentPackage } from '../modules/templates';
 import type { FactPolicy } from '../profiles/fact-policy';
 import type { FieldDefinition, FieldValues } from '../profiles/fields';
-import type { PackagePublication } from '../profiles/package-description';
+import type {
+  PackageDescription,
+  PackagePublication,
+} from '../profiles/package-description';
 
 import type { WorkAnalysisDefinition } from './work-analysis/definition';
 
@@ -17,6 +20,7 @@ export interface WorkPackage {
     compatible(before: FieldDefinition, after: FieldDefinition): boolean;
   };
   requiresFillingPreview: boolean;
+  authoring?: PackageDescription['authoring'];
   analysis: WorkAnalysisDefinition;
   factPolicy?: FactPolicy | undefined;
   materialChecklist?: {

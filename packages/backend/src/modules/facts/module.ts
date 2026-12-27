@@ -48,6 +48,8 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
         await draftRevisionStore(store).accept(ref, revision, facts);
       },
       resolveQuestion: resolveQuestion(store),
+      publishAgent: (ref, before, after, origin) =>
+        saveDraftRevision(store, ref, before, after, origin),
       async transfer(ref, origin, after) {
         const before = await store.get(ref.workspaceId, ref.workId);
         await saveDraftRevision(store, ref, before, after, origin);
