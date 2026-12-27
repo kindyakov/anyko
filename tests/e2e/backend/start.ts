@@ -8,6 +8,7 @@ import type { DocumentAgents } from '../../../packages/backend/src/modules/agent
 import { createDocumentAgents } from '../../../packages/backend/src/modules/agents/infrastructure/mastra';
 import type {
   DocumentParser,
+  SourceFragment,
   SourceStorage,
 } from '../../../packages/backend/src/modules/documents';
 import { pilotDocxFragments } from '../../integration/worker/support/bfl-pilot-docx';
@@ -84,13 +85,23 @@ const parser: DocumentParser = {
         'chat-earlier.pdf': 'Прежняя сумма 151000.00 рубля.',
       } as Record<string, string>
     )[document.filename];
+    const complete = document.filename.startsWith('bfl-complete-');
     const withFragments =
-      document.filename === 'e2e-ocr-update.pdf' || Boolean(questionSource);
+      complete ||
+      document.filename === 'e2e-ocr-update.pdf' ||
+      Boolean(questionSource);
     const markdown =
       questionSource ??
       (withFragments
         ? `Текст ревизии ${String(revision)}.`
         : 'Имя: Анна. Номер: 42.');
+    const gap: SourceFragment = {
+      id: 'p1.g1',
+      kind: 'gap',
+      origin: 'unread',
+      reason: 'text-unread',
+      position: { type: 'pdf', page: 1, bbox: [0.2, 0.3, 0.7, 0.5] },
+    };
     return {
       markdown,
       processorVersion: 'e2e-fixture',
@@ -107,13 +118,7 @@ const parser: DocumentParser = {
               text: markdown,
               position: { type: 'pdf', page: 1 },
             },
-            {
-              id: 'p1.g1',
-              kind: 'gap',
-              origin: 'unread',
-              reason: 'text-unread',
-              position: { type: 'pdf', page: 1, bbox: [0.2, 0.3, 0.7, 0.5] },
-            },
+            ...(complete ? [] : [gap]),
           ],
         },
       }),

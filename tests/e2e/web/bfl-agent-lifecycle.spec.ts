@@ -7,12 +7,12 @@ import { modelCalls } from './support/model-calls';
 
 const ocr = 'http://127.0.0.1:3031/__e2e/ocr/';
 
-async function clientFiles(count: number) {
+async function clientFiles(count: number, catalog: 'complete' | 'missing') {
   const pdf = await readFile('tests/e2e/fixtures/source.pdf');
   return Array.from({ length: count }, () => {
     const id = crypto.randomUUID();
     return {
-      name: `${id}.pdf`,
+      name: `bfl-${catalog}-${id}.pdf`,
       mimeType: 'application/pdf',
       buffer: Buffer.concat([pdf, Buffer.from(`\n% ${id}\n`)]),
     };
@@ -30,7 +30,9 @@ test('a stopped pilot order survives OCR and reload until the lawyer continues i
   await expect(await page.request.post(ocr + 'hold')).toBeOK();
   try {
     await page.getByRole('tab', { name: /Файлы/u }).click();
-    await page.getByLabel('Файлы клиента').setInputFiles(await clientFiles(1));
+    await page
+      .getByLabel('Файлы клиента')
+      .setInputFiles(await clientFiles(1, 'missing'));
     await page.getByRole('button', { name: 'Загрузить и заполнить' }).click();
     await expect
       .poll(async () => (await work()).runs[0]?.status)
@@ -72,16 +74,23 @@ test('adding two files keeps the first five until an explicit review', async ({
   const files = page.getByRole('tab', { name: /Файлы/u });
   const upload = page.getByLabel('Файлы клиента');
   await files.click();
-  await upload.setInputFiles(await clientFiles(5));
+  await upload.setInputFiles(await clientFiles(5, 'complete'));
   await page.getByRole('button', { name: 'Загрузить и заполнить' }).click();
   await expect
     .poll(async () => (await work()).runs[0]?.status)
     .toBe('succeeded');
-  const first = (await work()).runs[0];
+  const initial = await work();
+  const first = initial.runs[0];
   expect(first?.documentIds).toHaveLength(5);
+  expect(
+    initial.sourceCoverage?.filter(
+      (file) =>
+        !file.incompleteCatalog && file.pages[0]?.status === 'delivered',
+    ),
+  ).toHaveLength(5);
   const calls = await modelCalls(page);
   await files.click();
-  await upload.setInputFiles(await clientFiles(2));
+  await upload.setInputFiles(await clientFiles(2, 'missing'));
   await page.getByRole('button', { name: 'Только загрузить' }).click();
   await expect
     .poll(
@@ -112,4 +121,6 @@ test('adding two files keeps the first five until an explicit review', async ({
   expect(reviewed.runs[0]?.documentIds).toHaveLength(7);
   expect(reviewed.runs[1]?.id).toBe(first?.id);
   expect(await modelCalls(page)).toBeGreaterThan(calls);
+  await files.click();
+  await expect(page.getByText('Охват неполный у файлов: 2.')).toBeVisible();
 });
