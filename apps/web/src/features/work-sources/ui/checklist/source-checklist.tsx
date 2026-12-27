@@ -16,7 +16,7 @@ import { describeWorkCommandError } from '@/features/works';
 import { callApi } from '@/lib/api/call';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
-import { workChecklistKey } from '../api/checklist';
+import { workChecklistKey } from '../../api/checklist';
 
 import { ChecklistLinkForm } from './checklist-link-form';
 import { ChecklistSource } from './checklist-source';
