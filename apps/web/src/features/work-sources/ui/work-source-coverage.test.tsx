@@ -4,11 +4,35 @@ import { render, screen, within } from '@testing-library/react';
 
 import { workspaceId, workView } from '../../../../test/fixtures';
 
+import { SourceChanges } from './source-changes';
 import { WorkSources } from './work-sources';
 
 void mock.module('next/navigation', () => ({
   useParams: () => ({ workspace: workspaceId }),
 }));
+
+test.each([
+  {
+    counters: { processed: 1 },
+    expected: 'Обработан 1 файл, ещё 1 файл не учтён',
+  },
+  {
+    counters: { processed: 0, delivered: 1 },
+    expected: 'Передан агенту 1 файл, ещё 1 файл не учтён',
+  },
+  { counters: { processed: 0 }, expected: 'Ещё 1 файл не учтён' },
+])('согласует число файлов в сводке «$expected»', ({ counters, expected }) => {
+  render(
+    <SourceChanges
+      changes={{
+        ...counters,
+        added: ['c29dcf2a-dc7c-499e-babe-f699bd511e6a'],
+        recognitionUpdated: [],
+      }}
+    />,
+  );
+  expect(screen.getByText(expected)).toBeTruthy();
+});
 
 test.each([
   { counters: { processed: 5 }, expected: 'Обработано 5, ещё 2 не учтены' },
