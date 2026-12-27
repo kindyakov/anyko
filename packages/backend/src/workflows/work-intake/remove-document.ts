@@ -40,6 +40,7 @@ export const removeDocument =
       {
         workId,
         command: 'remove',
+        sourceChange: true,
         ...(revision !== undefined && { expectedRevision: revision }),
         event: 'sources.deleting',
       },
@@ -57,8 +58,14 @@ export const removeDocument =
         });
         if (preservesDraft && revision === undefined)
           throw new WorkError('INVALID_WORK_INPUT');
-        return async (tx) => {
+        return async (tx, lockRevision) => {
+          // Attempt writes lock the run before publishing changes to the work.
+          await deps.processing
+            .in(tx)
+            .internal.cancel(scope.workspaceId, workId);
+          await lockRevision();
           const works = deps.works.in(tx).internal;
+          let unlinkedPending = false;
           if (
             !preservesDraft &&
             (await works.unlinkPendingUpload(
@@ -69,11 +76,7 @@ export const removeDocument =
           ) {
             // A source that never entered an analysis has no work artifacts to purge.
             await works.closeOpenUploadGroup(scope.workspaceId, workId);
-            await works.touch(scope.workspaceId, workId, {
-              expectedRevision: work.revision,
-              inputChanged: true,
-              confirmed: work.confirmedRevision === work.revision,
-            });
+            unlinkedPending = true;
           } else if (
             !(await works.removeSource(scope.workspaceId, workId, documentId))
           ) {
@@ -83,10 +86,6 @@ export const removeDocument =
           if (preservesDraft) {
             if (source.uploaded && source.revision === null)
               await works.closeOpenUploadGroup(scope.workspaceId, workId);
-            await works.touch(scope.workspaceId, workId, {
-              expectedRevision: work.revision,
-              inputChanged: true,
-            });
           } else {
             await facts.purgeSourceHistory(
               scope.workspaceId,
@@ -104,6 +103,11 @@ export const removeDocument =
             await deps.redactWorkUploadResponses(tx, scope.workspaceId, [
               documentId,
             ]);
+          if (preservesDraft || unlinkedPending)
+            return {
+              confirmed:
+                unlinkedPending && work.confirmedRevision === work.revision,
+            };
         };
       },
     );

@@ -113,7 +113,7 @@ type PreparedChange =
   | ((
       tx: Tx,
       lockRevision: () => Promise<void>,
-    ) => Promise<void> | Promise<SourceChange>)
+    ) => Promise<void> | Promise<SourceChange | undefined>)
   | undefined;
 
 // Source commands can lock source rows before advancing the work revision.

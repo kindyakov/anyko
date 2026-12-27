@@ -56,7 +56,8 @@ export function createWorkExecution(
                     event.workspaceId !== workspaceId ||
                     event.workId !== run.workId ||
                     (event.eventKind !== 'processing.stopped' &&
-                      event.eventKind !== 'processing.queued'))
+                      event.eventKind !== 'processing.queued' &&
+                      event.eventKind !== 'sources.deleting'))
                 )
                   return;
                 void attempt.assertCurrent().catch((error: unknown) => {
