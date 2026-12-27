@@ -81,7 +81,7 @@ export interface DraftRevisionStore {
   rewriteSource(
     ref: Omit<DraftHistoryRef, 'packageVersion'>,
     documentId: string,
-    refresh: (facts: WorkFacts) => WorkFacts,
+    refresh: (facts: WorkFacts, packageVersion: string) => WorkFacts,
   ): Promise<void>;
   purgeSource(
     ref: Omit<DraftHistoryRef, 'packageVersion'>,
@@ -91,4 +91,14 @@ export interface DraftRevisionStore {
 
 export function usesDraftHistory(packageVersion: string) {
   return packageVersion === 'bfl-bankruptcy-v16';
+}
+
+export async function keepsDraftHistory(
+  store: Pick<DraftRevisionStore, 'hasHistory'>,
+  { workspaceId, workId, packageVersion }: DraftHistoryRef,
+) {
+  return (
+    usesDraftHistory(packageVersion) ||
+    store.hasHistory({ workspaceId, workId })
+  );
 }

@@ -29,7 +29,7 @@ type DraftModelFixtures = Partial<
 export interface DraftHistoryFixture {
   workHttp: WorkHttp;
   documents: ApiBackend['documentHttp']['documents'];
-  createWork(): Promise<WorkRef>;
+  createWork(packageVersion?: string): Promise<WorkRef>;
   createLawyer(workspaceId: string): Promise<string>;
   revokeLawyer(workspaceId: string, userId: string): Promise<void>;
   app(

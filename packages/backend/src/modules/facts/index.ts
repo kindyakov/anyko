@@ -20,7 +20,11 @@ import type {
 } from './revisions';
 import type { WorkFacts } from './schemas';
 
-export { usesDraftHistory, type DraftRevisionOrigin } from './revisions';
+export {
+  keepsDraftHistory,
+  usesDraftHistory,
+  type DraftRevisionOrigin,
+} from './revisions';
 
 export {
   candidatesForContext,
@@ -148,11 +152,12 @@ export interface FactsPorts {
   // Внутренний порт обслуживания для удаления производных данных.
   readonly internal: Pick<FactsStore, 'erase'> & {
     detachDraftSource(
-      workspaceId: string,
-      workId: string,
+      ref: DraftHistoryRef,
       documentId: string,
-      fields: readonly FieldDefinition[],
-      policy?: FactPolicy | undefined,
+      packageEvidence: (version: string) => {
+        fields: readonly FieldDefinition[];
+        policy?: FactPolicy | undefined;
+      },
     ): Promise<void>;
     purgeSourceHistory(
       workspaceId: string,

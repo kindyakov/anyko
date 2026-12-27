@@ -89,14 +89,14 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
     internal: {
       erase: (workspaceId, workId) => store.erase(workspaceId, workId),
       async detachDraftSource(
-        workspaceId,
-        workId,
+        { workspaceId, workId, packageVersion },
         documentId,
-        fields,
-        policy = {},
+        packageEvidence,
       ) {
-        const detach = (facts: WorkFacts) =>
-          detachDraftSource(facts, documentId, fields, policy);
+        const detach = (facts: WorkFacts, version: string) => {
+          const { fields, policy } = packageEvidence(version);
+          return detachDraftSource(facts, documentId, fields, policy ?? {});
+        };
         await store.revisions?.rewriteSource(
           { workspaceId, workId },
           documentId,
@@ -105,7 +105,7 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
         await store.save(
           workspaceId,
           workId,
-          detach(await store.get(workspaceId, workId)),
+          detach(await store.get(workspaceId, workId), packageVersion),
         );
       },
       async purgeSourceHistory(workspaceId, workId, documentId) {

@@ -104,7 +104,11 @@ export function registerSourceDetachmentScenarios(
         preservesDraft: true,
         affectedFields: ['Кредиторы: личные обязательства'],
       });
-      await intake.removeDocument(scope, { workId, documentId });
+      await intake.removeDocument(scope, {
+        workId,
+        documentId,
+        revision: (await views.get(scope, workId)).work.revision,
+      });
       const after = await fixture.until(
         input,
         ({ cleanupPending }) => !cleanupPending,
@@ -240,7 +244,11 @@ export function registerSourceDetachmentScenarios(
       });
       const reviewed = await views.get(scope, workId);
       expect(reviewed.facts.values.middleName).toBe('Глебовна');
-      await intake.removeDocument(scope, { workId, documentId: first });
+      await intake.removeDocument(scope, {
+        workId,
+        documentId: first,
+        revision: reviewed.work.revision,
+      });
       const after = await fixture.until(
         input,
         ({ cleanupPending }) => !cleanupPending,
@@ -322,6 +330,16 @@ export function registerSourceDetachmentScenarios(
           headers: { origin },
         }),
       );
+    expect(
+      (
+        await app.handle(
+          new Request(endpoint(workId), {
+            method: 'DELETE',
+            headers: { origin },
+          }),
+        )
+      ).status,
+    ).toBe(400);
     expect((await confirm(before.work.revision)).status).toBe(409);
     expect(
       (await app.handle(new Request(endpoint(workId) + '/source'))).status,
@@ -351,6 +369,10 @@ export function registerSourceDetachmentScenarios(
     expect(
       (await app.handle(new Request(endpoint(otherWorkId) + '/source'))).status,
     ).toBe(200);
+    await fixture.until(
+      { workspaceId, workId: otherWorkId },
+      ({ pendingUploadCount }) => pendingUploadCount === 0,
+    );
     await fixture.documents.commands.remove(scope, documentId, catalog.token);
     expect(
       (await app.handle(new Request(endpoint(otherWorkId) + '/source'))).status,
@@ -409,7 +431,11 @@ export function registerSourceDetachmentScenarios(
       await fixture.withGeneratedFilePaused('write', async (writePause) => {
         await start();
         await writePause.entered();
-        await intake.removeDocument(scope, { workId, documentId });
+        await intake.removeDocument(scope, {
+          workId,
+          documentId,
+          revision: (await views.get(scope, workId)).work.revision,
+        });
         const blocked = await download();
         expect(blocked.status).toBe(409);
         expect(await blocked.json()).toMatchObject({

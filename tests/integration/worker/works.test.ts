@@ -37,6 +37,7 @@ import { requirePackage } from '../../../packages/backend/src/runtime/template-a
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
+import { registerDetachmentAfterPackageRestore } from './scenarios/detachment-after-package-restore';
 import type { DraftHistoryFixture } from './scenarios/draft-history';
 import { registerDraftHistoryScenarios } from './scenarios/draft-history';
 import { registerSourceDetachmentScenarios } from './scenarios/source-detachment';
@@ -6706,7 +6707,11 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
     values: {},
     obligations: { debts: [{ ...first, balanceEvidence: attached }] },
   });
-  await intake.removeDocument(scope, { workId: other.workId, documentId });
+  await intake.removeDocument(scope, {
+    workId: other.workId,
+    documentId,
+    revision: (await views.get(scope, other.workId)).work.revision,
+  });
   const detached = await views.get(scope, other.workId);
   expect(detached.documents).not.toContainEqual(
     expect.objectContaining({ id: documentId }),
@@ -6775,7 +6780,7 @@ test('saves a linked pilot obligation group and keeps row decisions across revis
 const pilotFixture: DraftHistoryFixture = {
   workHttp: apiBackend.workHttp,
   documents: apiBackend.documentHttp.documents,
-  createWork: () => create('bfl-bankruptcy-v16'),
+  createWork: (packageVersion = 'bfl-bankruptcy-v16') => create(packageVersion),
   createLawyer: createChatActor,
   async revokeLawyer(workspaceId, userId) {
     await db.membership.delete({
@@ -6801,6 +6806,7 @@ const pilotFixture: DraftHistoryFixture = {
   },
 };
 registerDraftHistoryScenarios(pilotFixture);
+registerDetachmentAfterPackageRestore(pilotFixture);
 registerSourceDetachmentScenarios({
   ...pilotFixture,
   async withGeneratedFilePaused(operation, scenario) {

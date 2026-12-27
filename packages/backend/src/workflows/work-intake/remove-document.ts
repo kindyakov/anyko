@@ -1,4 +1,4 @@
-import { usesDraftHistory } from '../../modules/facts';
+import { keepsDraftHistory } from '../../modules/facts';
 import { WorkError } from '../../modules/works';
 import type { DocumentId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
@@ -42,8 +42,6 @@ export const removeDocument =
         command: 'remove',
         ...(revision !== undefined && { expectedRevision: revision }),
         event: 'sources.deleting',
-        advance: (work) =>
-          usesDraftHistory(work.packageVersion) ? 'draft' : undefined,
       },
       async ({ work }) => {
         const source = await requireWorkDocument(
@@ -52,11 +50,17 @@ export const removeDocument =
           workId,
           documentId,
         );
+        const preservesDraft = await keepsDraftHistory(deps.facts.revisions, {
+          workspaceId: scope.workspaceId,
+          workId,
+          packageVersion: work.packageVersion,
+        });
+        if (preservesDraft && revision === undefined)
+          throw new WorkError('INVALID_WORK_INPUT');
         return async (tx) => {
           const works = deps.works.in(tx).internal;
-          const pilot = usesDraftHistory(work.packageVersion);
           if (
-            !pilot &&
+            !preservesDraft &&
             (await works.unlinkPendingUpload(
               scope.workspaceId,
               workId,
@@ -76,8 +80,13 @@ export const removeDocument =
             throw new WorkError('NOT_FOUND');
           }
           const facts = deps.facts.in(tx).internal;
-          if (pilot) {
-            await works.closeOpenUploadGroup(scope.workspaceId, workId);
+          if (preservesDraft) {
+            if (source.uploaded && source.revision === null)
+              await works.closeOpenUploadGroup(scope.workspaceId, workId);
+            await works.touch(scope.workspaceId, workId, {
+              expectedRevision: work.revision,
+              inputChanged: true,
+            });
           } else {
             await facts.purgeSourceHistory(
               scope.workspaceId,

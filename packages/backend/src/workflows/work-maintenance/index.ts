@@ -1,4 +1,4 @@
-import { usesDraftHistory } from '../../modules/facts';
+import { keepsDraftHistory } from '../../modules/facts';
 import type { Clock } from '../../platform/clock';
 import type { RecordDeletion } from '../../platform/deletion-record';
 import type { WorkDependencies } from '../work-dependencies';
@@ -22,7 +22,7 @@ export function createWorkCleanup(
   async function eraseDerived(
     { workspaceId, workId }: WorkRef,
     signal: AbortSignal,
-    detach?: ReturnType<WorkDependencies['resolvePackage']>,
+    draftPackageVersion?: string,
     deletingWork = false,
   ) {
     await deps.io.assertIdle(workspaceId, workId);
@@ -48,21 +48,23 @@ export function createWorkCleanup(
       await deps.agents.in(tx).internal.erase(workspaceId, workId);
       const works = deps.works.in(tx).internal;
       const facts = deps.facts.in(tx).internal;
-      if (detach) {
+      if (draftPackageVersion) {
         for (const source of await works.documents(workspaceId, workId))
           if (source.deleted)
             await facts.detachDraftSource(
-              workspaceId,
-              workId,
+              { workspaceId, workId, packageVersion: draftPackageVersion },
               source.id,
-              detach.description.fields,
-              detach.factPolicy,
+              (version) => {
+                const { description, factPolicy } =
+                  deps.resolvePackage(version);
+                return { fields: description.fields, policy: factPolicy };
+              },
             );
       } else {
         await facts.erase(workspaceId, workId);
       }
       const generation = deps.generation.in(tx).internal;
-      if (detach) {
+      if (!deletingWork) {
         const date = await generation.readDefaultDocumentDate(
           workspaceId,
           workId,
@@ -141,12 +143,17 @@ export function createWorkCleanup(
               item.workId,
             );
             if (!work) return;
+            const preservesDraft = await keepsDraftHistory(
+              deps.facts.revisions,
+              {
+                ...item,
+                packageVersion: work.packageVersion,
+              },
+            );
             await eraseDerived(
               item,
               signal,
-              usesDraftHistory(work.packageVersion)
-                ? deps.resolvePackage(work.packageVersion)
-                : undefined,
+              preservesDraft ? work.packageVersion : undefined,
             );
           },
         );

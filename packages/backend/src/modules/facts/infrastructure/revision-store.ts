@@ -28,7 +28,13 @@ export function createDraftRevisionStore(
       const rows = await db.workFactRevision.findMany({
         where: { ...ref, revision: { gt: afterRevision } },
         orderBy: { revision: 'asc' },
-        select: { revision: true, before: true, after: true },
+        select: {
+          revision: true,
+          before: true,
+          after: true,
+          packageVersion: true,
+          previousPackageVersion: true,
+        },
         take: 25,
       });
       const last = rows.at(-1);
@@ -138,17 +144,18 @@ export function createDraftRevisionStore(
       };
     },
     async rewriteSource(ref, documentId, refresh) {
-      const rewrite = (payload: unknown) => {
+      const rewrite = (payload: unknown, packageVersion: string) => {
         const previous = factsSchema.parse(payload);
         if (!draftUsesSource(previous, documentId)) return undefined;
-        const next = refresh(previous);
+        const next = refresh(previous, packageVersion);
         return isDeepStrictEqual(previous, next) ? undefined : next;
       };
       const comparison = await db.workFactComparison.findUnique({
         where: draft(ref),
-        select: { payload: true },
+        select: { payload: true, packageVersion: true },
       });
-      const payload = comparison && rewrite(comparison.payload);
+      const payload =
+        comparison && rewrite(comparison.payload, comparison.packageVersion);
       if (payload)
         await db.workFactComparison.update({
           where: draft(ref),
@@ -156,8 +163,11 @@ export function createDraftRevisionStore(
         });
       for await (const rows of sourceRevisions(ref))
         for (const row of rows) {
-          const before = rewrite(row.before);
-          const after = rewrite(row.after);
+          const before = rewrite(
+            row.before,
+            row.previousPackageVersion ?? row.packageVersion,
+          );
+          const after = rewrite(row.after, row.packageVersion);
           if (before || after)
             await db.workFactRevision.updateMany({
               where: { ...ref, revision: row.revision },

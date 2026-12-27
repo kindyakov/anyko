@@ -257,6 +257,7 @@ test('a stale preview must be refreshed before the first release fixes its filin
         await api.workHttp.intake.removeDocument(scope, {
           workId,
           documentId: brandDocumentId(document.id),
+          revision: (await read()).work.revision,
         });
         let afterDetach = await read();
         for (

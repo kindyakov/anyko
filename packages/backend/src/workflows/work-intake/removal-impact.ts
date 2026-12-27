@@ -1,4 +1,4 @@
-import { draftSourceFields, usesDraftHistory } from '../../modules/facts';
+import { draftSourceFields, keepsDraftHistory } from '../../modules/facts';
 import type { DocumentId, WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
 import { workCommandPolicy } from '../work-command-guards';
@@ -19,7 +19,11 @@ export const removalImpact =
     return deps.locks.run(workLockKey(scope.workspaceId, workId), async () => {
       const work = await requireWork(deps.works.queries, scope, workId);
       await requireWorkDocument(deps.works.queries, scope, workId, documentId);
-      const preservesDraft = usesDraftHistory(work.packageVersion);
+      const preservesDraft = await keepsDraftHistory(deps.facts.revisions, {
+        workspaceId: scope.workspaceId,
+        workId,
+        packageVersion: work.packageVersion,
+      });
       const fields = deps.resolvePackage(work.packageVersion).description
         .fields;
       const affected = preservesDraft
