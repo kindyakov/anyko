@@ -254,7 +254,7 @@ export interface DocumentAgents {
             previousRevision: number;
           }[];
         };
-        readExcludedObligations?(field: 'debts' | 'businessDebts'): Promise<
+        readExcludedObligations?: (field: 'debts' | 'businessDebts') => Promise<
           readonly {
             id: string;
             cells: Record<string, string | null>;
