@@ -74,7 +74,8 @@ def compare(data):
     comparable = (old.get("corpus") == new.get("corpus") == corpus_id()
                   and all(old.get(k) and old[k] == new.get(k)
                           for k in ("revision", "model", "vision", "permissions", "connection", "ocr"))
-                  and all(p.get("package") for p in (old, new)))
+                  and old.get("package") == "bfl-bankruptcy-v15"
+                  and new.get("package") == "bfl-bankruptcy-v16")
     known = all(p["calls"] and not p["unknownCharges"] for p in both)
     prices = [Decimal(p["knownRub"]) for p in both]
     checks = dict(**pilot["quality"], comparable=bool(comparable),
@@ -87,7 +88,7 @@ def compare(data):
     cli = data.get("cli")
     cli_report = None
     if cli and all(cli.get(k) and cli[k] == new.get(k) for k in (
-            "corpus", "model", "vision", "permissions", "ocr", "connection")):
+            "corpus", "revision", "model", "vision", "permissions", "ocr", "connection")):
         cli_report = summarize(cli)
     return dict(legacy=baseline, pilot=pilot, checks=checks,
                 switch=all(checks.values()), cli=cli_report)

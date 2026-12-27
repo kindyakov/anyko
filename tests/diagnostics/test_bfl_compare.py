@@ -14,10 +14,19 @@ def sample():
                             interest=None, principal=None),
                        dict(number="QA-VT-52", amountRub="11500.25", source="QA-5417",
                             interest=None, principal=None)], totalRub="156506.72")
-    return dict(legacy=path, pilot=copy.deepcopy(path))
+    legacy = dict(path, package="bfl-bankruptcy-v15")
+    pilot = dict(copy.deepcopy(path), package="bfl-bankruptcy-v16")
+    return dict(legacy=legacy, pilot=pilot)
 
 
 class Comparison(unittest.TestCase):
+    def test_same_or_swapped_paths_cannot_qualify(self):
+        pair = sample()
+        for old, new in (("v16", "v16"), ("v15", "v15"), ("v16", "v15")):
+            pair["legacy"]["package"] = "bfl-bankruptcy-" + old
+            pair["pilot"]["package"] = "bfl-bankruptcy-" + new
+            self.assertFalse(compare(pair)["switch"])
+
     def test_decisions(self):
         report = compare(sample())
         self.assertTrue(report["switch"])
