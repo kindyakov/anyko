@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import { calculationConfigSchema } from '@anyko/backend/runtime';
 import { defaultMinModelContextTokens } from '@anyko/llm';
 
 export const analysisStepwiseSchema = z
@@ -60,19 +59,28 @@ const schema = z
       .max(64)
       .optional(),
     ANYKO_DRAFT_MAX_READS: z.coerce.number().int().min(1).max(256).optional(),
-    ANYKO_CALCULATION_IMAGE: calculationConfigSchema.shape.image.optional(),
-    ANYKO_CALCULATION_TIMEOUT_MS: z.preprocess(
-      (value) => (typeof value === 'string' ? Number(value) : value),
-      calculationConfigSchema.shape.timeoutMs,
-    ),
-    ANYKO_CALCULATION_CLEANUP_TIMEOUT_MS: z.preprocess(
-      (value) => (typeof value === 'string' ? Number(value) : value),
-      calculationConfigSchema.shape.cleanupTimeoutMs,
-    ),
-    ANYKO_CALCULATION_MAX_CONCURRENT: z.preprocess(
-      (value) => (typeof value === 'string' ? Number(value) : value),
-      calculationConfigSchema.shape.maxConcurrent,
-    ),
+    ANYKO_CALCULATION_IMAGE: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/u)
+      .optional(),
+    ANYKO_CALCULATION_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1000)
+      .max(30000)
+      .default(5000),
+    ANYKO_CALCULATION_CLEANUP_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(10000)
+      .default(3000),
+    ANYKO_CALCULATION_MAX_CONCURRENT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(8)
+      .default(1),
     ANYKO_RECONCILE_MAX_MODEL_CALLS: z.coerce
       .number()
       .int()

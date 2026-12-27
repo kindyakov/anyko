@@ -12,4 +12,3 @@ export { deletionRecords } from './deletion-journal';
 export { createS3Storage } from '../modules/documents/infrastructure/s3-storage';
 export { createMineruParser } from '../modules/documents/infrastructure/mineru';
 export { provisionLlm } from './works/provision';
-export { calculationConfigSchema } from '../modules/agents/infrastructure/isolated-calculation';
