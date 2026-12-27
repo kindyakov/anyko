@@ -26,6 +26,7 @@ export const draftQuestionSchema = z.strictObject({
   proposed: fieldValueSchema.optional(),
   proposalRejection: proposalRejectionSchema.optional(),
   resolved: z.literal(true).optional(),
+  resolution: z.enum(['keep', 'apply']).optional(),
 });
 
 export type DraftQuestion = z.infer<typeof draftQuestionSchema>;

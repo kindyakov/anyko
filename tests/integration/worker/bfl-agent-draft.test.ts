@@ -5,7 +5,11 @@ import {
   balanceQuote,
   verifyAddressedDraftDetachment,
 } from './scenarios/agent-draft-address';
-import { verifyManualScalarDetachment } from './scenarios/agent-draft-manual-scalar';
+import {
+  questionFragmentId,
+  questionQuote,
+  verifyManualScalarDetachment,
+} from './scenarios/agent-draft-manual-scalar';
 import {
   amountFragmentId,
   amountQuote,
@@ -35,6 +39,7 @@ const analysisFragments = [
   fragment('first.1', firstQuote, 'native', 1),
   fragment('last.2', lastQuote, 'native', 2),
   fragment('scan.3', passportQuote, 'ocr', 3),
+  fragment(questionFragmentId, questionQuote, 'native', 11),
   fragment(creditorFragmentId, creditorQuote, 'native', 5),
 ];
 
@@ -219,12 +224,7 @@ async function verifyDraftPublication(
         },
       ],
     });
-    await verifyManualScalarDetachment({
-      api,
-      scope,
-      workId,
-      sourceId,
-    });
+    await verifyManualScalarDetachment({ ...fixture, sourceId });
   }
 }
 

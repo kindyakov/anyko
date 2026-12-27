@@ -173,6 +173,7 @@ test('a resolved question protects provenance of the decision still in the draft
       previous: null,
       previousEvidence: [],
       resolved: true,
+      resolution: 'apply',
     })),
   });
   const result = await detach(sourceA);
@@ -181,4 +182,143 @@ test('a resolved question protects provenance of the decision still in the draft
     lastName: null,
   });
   expect(result.questions).toEqual([]);
+});
+
+test.each([false, true])(
+  'removing an independent source keeps the whole joint proof and any other independent proof (%s)',
+  async (withAdditionalProof) => {
+    const sourceC = fixtureId();
+    const sourceD = fixtureId();
+    const cell = { name: 'Банк', contractNumber: 'C-003', amount: '700.00' };
+    const detach = savedDraft({
+      ...emptyFacts(fields),
+      values: { debts: [cell] },
+      obligations: {
+        debts: {
+          history: [],
+          rows: [
+            {
+              id: fixtureId(),
+              manual: ['name', 'contractNumber'],
+              balanceEvidence: null,
+              cellEvidence: {
+                amount: [
+                  reference(sourceA),
+                  reference(sourceB),
+                  { ...reference(sourceC), independent: true },
+                  ...(withAdditionalProof
+                    ? [{ ...reference(sourceD), independent: true as const }]
+                    : []),
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+    const readSources = (snapshot: WorkFacts) =>
+      snapshot.obligations?.debts?.rows[0]?.cellEvidence?.amount?.map(
+        ({ documentId }) => documentId,
+      );
+    const withoutC = await detach(sourceC);
+    expect(withoutC.values.debts).toEqual([cell]);
+    expect(readSources(withoutC)).toEqual(
+      withAdditionalProof ? [sourceA, sourceB, sourceD] : [sourceA, sourceB],
+    );
+    const withoutA = await detach(sourceA);
+    if (withAdditionalProof) {
+      expect(withoutA.values.debts).toEqual([cell]);
+      expect(readSources(withoutA)).toEqual([sourceD]);
+      expect((await detach(sourceD)).values.debts).toEqual([
+        { ...cell, amount: null },
+      ]);
+    } else {
+      expect(withoutA.values.debts).toEqual([{ ...cell, amount: null }]);
+      expect(readSources(withoutA)).toBeUndefined();
+    }
+  },
+);
+
+test('one unmarked fragment does not become an independent proof after a source disappears', async () => {
+  const cell = { name: 'Банк', amount: '700.00' };
+  const detach = savedDraft({
+    ...emptyFacts(fields),
+    values: { debts: [cell] },
+    obligations: {
+      debts: {
+        history: [],
+        rows: [
+          {
+            id: fixtureId(),
+            manual: ['name'],
+            balanceEvidence: null,
+            cellEvidence: {
+              amount: [
+                reference(sourceA),
+                { ...reference(sourceB), independent: true },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  });
+  const result = await detach(sourceB);
+  expect(result.values.debts).toEqual([{ name: 'Банк', amount: null }]);
+  expect(result.obligations?.debts?.rows[0]?.cellEvidence).toBeUndefined();
+});
+
+test('removing a legacy name preserves the separately supported cells of the same obligation', async () => {
+  const legacy = {
+    name: 'Банк из отозванной справки',
+    contractNumber: 'A',
+    amount: '14000.00',
+  };
+  const revised = {
+    ...legacy,
+    contractNumber: 'B',
+    amount: '8000.00',
+    amountDate: '01.12.2026',
+    creditorRef: 'legacy-bank',
+  };
+  const detach = savedDraft({
+    ...emptyFacts(fields),
+    values: { debts: [revised] },
+    candidates: [
+      {
+        field: 'debts',
+        value: [legacy],
+        evidence: [quote(sourceA, legacy.name)],
+      },
+    ],
+    obligations: {
+      debts: {
+        history: [],
+        rows: [
+          {
+            id: 'legacy-1',
+            manual: ['contractNumber', 'amount', 'amountDate', 'creditorRef'],
+            balanceEvidence: reference(sourceB),
+          },
+        ],
+      },
+    },
+  });
+  const withoutName = await detach(sourceA);
+  expect(withoutName.values.debts).toEqual([
+    { ...revised, name: null, creditorRef: null },
+  ]);
+  expect(withoutName.obligations?.debts?.rows[0]).toMatchObject({
+    id: 'legacy-1',
+    balanceEvidence: reference(sourceB),
+  });
+  expect((await detach(sourceB)).values.debts).toEqual([
+    {
+      ...revised,
+      name: null,
+      creditorRef: null,
+      amount: null,
+      amountDate: null,
+    },
+  ]);
 });

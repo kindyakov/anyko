@@ -94,9 +94,10 @@ function supportedRows(
         supports(index, column) ? cell : null,
       ]),
     );
+    if (keepObligation && row.creditorRef)
+      cells.creditorRef =
+        cells.name || cells.creditorLegalName ? row.creditorRef : null;
     if (!Object.values(cells).some((cell) => cell !== null)) return [];
-    if (keepObligation && !cells.name && !cells.creditorLegalName) return [];
-    if (keepObligation && row.creditorRef) cells.creditorRef = row.creditorRef;
     return [{ index, cells }];
   });
 }
@@ -145,6 +146,7 @@ export function detachDraftSource(
       const matchesAppliedProposal =
         hasEvidence &&
         question.resolved &&
+        question.resolution !== 'keep' &&
         typeof question.proposed === 'string' &&
         typeof saved === 'string' &&
         (canonicalScalar(definition, question.proposed) ??

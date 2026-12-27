@@ -114,8 +114,14 @@ export function remainingObligationCellEvidence(
             (source) => source.documentId !== documentId,
           );
           if (remaining.length === sources.length) return [[column, remaining]];
-          const independent = remaining.filter((proof) => proof.independent);
-          if (independent.length) return [[column, independent]];
+          const joint = sources.filter(({ independent }) => !independent);
+          const jointSurvives =
+            joint.length > 1 &&
+            joint.every((source) => source.documentId !== documentId);
+          const supported = remaining.filter(
+            ({ independent }) => independent || jointSurvives,
+          );
+          if (supported.length) return [[column, supported]];
           if (
             row.balanceEvidence &&
             row.balanceEvidence.documentId !== documentId &&

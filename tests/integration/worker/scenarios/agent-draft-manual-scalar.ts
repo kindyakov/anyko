@@ -1,26 +1,76 @@
 import { expect } from 'bun:test';
 
 import { brandDocumentId } from '../../../../packages/backend/src/platform/ids';
+import type { BflDraftFixture } from '../support/bfl-draft-agent';
 
-import type { AddressedDraftScenario } from './agent-draft-address';
+export const questionFragmentId = 'question.11';
+export const questionQuote = 'Ольга указана в старой анкете.';
 
 export async function verifyManualScalarDetachment({
   api,
   scope,
   workId,
   sourceId,
-}: Pick<AddressedDraftScenario, 'api' | 'scope' | 'workId' | 'sourceId'>) {
-  const { intake, review, views } = api.workHttp;
+  configure,
+  checkingDraft,
+  finished,
+}: BflDraftFixture & { sourceId: string }) {
+  const { chat, intake, review, views } = api.workHttp;
   const read = () => views.get(scope, workId);
   const fromSource = await read();
+  checkingDraft(async () => {
+    expect((await read()).work.revision).toBe(fromSource.work.revision);
+  });
+  configure(
+    [
+      {
+        changes: [
+          {
+            field: 'firstName',
+            question: 'Уточнить имя по старой анкете.',
+            proposed: 'Ольга',
+            evidence: [
+              {
+                documentId: sourceId,
+                fragmentId: questionFragmentId,
+                quote: questionQuote,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    ['applied'],
+  );
+  const turn = await chat.send(scope, {
+    workId,
+    correlationId: crypto.randomUUID(),
+    userText: 'Уточни, требуется ли менять имя по старой анкете.',
+    mode: 'edit',
+  });
+  expect((await finished(turn.runId)).status).toBe('succeeded');
+  const withQuestion = await read();
+  const question = withQuestion.facts.questions?.find(
+    ({ field }) => field === 'firstName',
+  );
+  expect(question).toMatchObject({ proposed: 'Ольга' });
+  if (!question) throw new Error('DRAFT_FIRST_NAME_QUESTION_MISSING');
+  await review.resolveQuestion(scope, {
+    workId,
+    revision: withQuestion.work.revision,
+    questionId: question.id,
+    action: 'keep',
+  });
+  const retained = await read();
+  expect(retained.facts.values.firstName).toBe('Семён');
   await review.editValues(scope, {
     workId,
-    revision: fromSource.work.revision,
-    values: { firstName: 'Анатолий' },
+    revision: retained.work.revision,
+    values: { firstName: 'Ольга' },
   });
   const corrected = await read();
   expect(corrected.facts.values).toMatchObject({
-    firstName: 'Анатолий',
+    firstName: 'Ольга',
     lastName: 'Лабораторный',
   });
   await intake.removeDocument(scope, {
@@ -35,7 +85,7 @@ export async function verifyManualScalarDetachment({
       continue;
     }
     expect(current.facts.values).toMatchObject({
-      firstName: 'Анатолий',
+      firstName: 'Ольга',
       lastName: null,
     });
     await review.restoreRevision(scope, {
@@ -45,7 +95,7 @@ export async function verifyManualScalarDetachment({
     });
     const restored = await read();
     expect(restored.facts.values).toMatchObject({
-      firstName: 'Анатолий',
+      firstName: 'Ольга',
       lastName: null,
     });
     const revisions = await review.revisions(scope, {
