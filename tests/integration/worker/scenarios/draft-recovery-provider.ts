@@ -12,6 +12,8 @@ const request = z.object({
     }),
   ),
 });
+export const waitQuestion = 'Уточните, какой договор относится к пятому банку?';
+export const waitRemaining = 'Сверить основание по пятому банку.';
 export const recoveryAnswer =
   'Проверены пять результатов. В черновике пять строк.';
 export const scanQuote = 'Договор № SYN-005';
@@ -34,7 +36,10 @@ export function recoveryProvider() {
         readScan: boolean;
         leadingPrompt: boolean;
         multipleBatches: boolean;
-        beforeDecision?: (() => Promise<void>) | undefined;
+        waitForLawyer: boolean;
+        beforeDecision?:
+          | ((signal: AbortSignal | null | undefined) => Promise<void>)
+          | undefined;
       }
     | undefined;
   const visualRequests: z.infer<typeof request>['messages'][] = [];
@@ -89,7 +94,10 @@ export function recoveryProvider() {
         });
       }
       calls.push(messages);
-      await decision.beforeDecision?.();
+      await decision.beforeDecision?.(
+        init.signal ??
+          (_request instanceof Request ? _request.signal : undefined),
+      );
       const hasFirstResults = messages.some(
         ({ tool_call_id }) => tool_call_id === 'fifth',
       );
@@ -168,12 +176,30 @@ export function recoveryProvider() {
           },
         },
       ];
+      const remaining =
+        decision.waitForLawyer && !hasResults
+          ? [
+              ...operations,
+              {
+                index: operations.length,
+                id: 'wait-for-lawyer',
+                type: 'function',
+                function: {
+                  name: 'waitForLawyer',
+                  arguments: JSON.stringify({
+                    question: waitQuestion,
+                    remaining: waitRemaining,
+                  }),
+                },
+              },
+            ]
+          : operations;
       const chunk = data({
         delta: hasResults
           ? { role: 'assistant', content: recoveryAnswer }
           : {
               role: 'assistant',
-              tool_calls: readOriginal ? requestedRead : operations,
+              tool_calls: readOriginal ? requestedRead : remaining,
             },
         finish_reason: null,
       });
@@ -203,7 +229,10 @@ export function recoveryProvider() {
         readScan?: boolean;
         leadingPrompt?: boolean;
         multipleBatches?: boolean;
-        beforeDecision?: () => Promise<void>;
+        waitForLawyer?: boolean;
+        beforeDecision?: (
+          signal: AbortSignal | null | undefined,
+        ) => Promise<void>;
       } = {},
     ) => {
       decision = {
@@ -212,6 +241,7 @@ export function recoveryProvider() {
         readScan: options.readScan ?? false,
         leadingPrompt: options.leadingPrompt ?? false,
         multipleBatches: options.multipleBatches ?? false,
+        waitForLawyer: options.waitForLawyer ?? false,
         beforeDecision: options.beforeDecision,
       };
       calls.splice(0);

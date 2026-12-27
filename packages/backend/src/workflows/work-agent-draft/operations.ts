@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { applyAgentDraftOperation, type WorkFacts } from '../../modules/facts';
-import type { WorkAttempt } from '../../modules/processing';
+import type { AgentWait, WorkAttempt } from '../../modules/processing';
 import { WorkError, type WorkSummary } from '../../modules/works';
 import type { Tx } from '../../platform/transactions';
 import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
@@ -199,6 +199,24 @@ export function createDraftExecution(
     },
     outcome: (toolCallId: string) => batchOutcomes.get(toolCallId),
     currentFacts: () => Promise.resolve(snapshot.work),
+    async pause(wait: AgentWait, usage: DraftModelAnswer['usage']) {
+      const next = { ...snapshot, visualReads: input.visualReads() };
+      await fenced(async (tx, write) => {
+        await write.step({
+          stage: 'reconciliation',
+          status: 'running',
+          usage,
+          output: draftCheckpointOutput(next),
+        });
+        await write.finish({
+          status: 'waiting',
+          agentControl: { packageVersion: work.packageVersion, wait },
+        });
+        await deps.works
+          .in(tx)
+          .internal.event(run.workspaceId, run.workId, 'processing.changed');
+      });
+    },
     async publish(response: DraftModelAnswer) {
       const next = { ...snapshot, response };
       await fenced((_tx, write) => save(write, next));

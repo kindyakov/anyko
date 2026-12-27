@@ -35,6 +35,8 @@ const runTones: Record<Run['status'], Tone> = {
   partial: 'warning',
   failed: 'danger',
   cancelled: 'neutral',
+  stopped: 'neutral',
+  waiting: 'warning',
 };
 
 export function WorkPipeline({

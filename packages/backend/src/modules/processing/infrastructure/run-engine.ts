@@ -14,6 +14,8 @@ export type NotifyDocumentRun = (
   documentId: string,
   readyRevision?: number,
 ) => Promise<void>;
+import type { AgentControl } from '../application/work-ports';
+
 type RecoveryPolicy = Pick<
   RunJob,
   'name' | 'maxRunAttempts' | 'redeliverQueued'
@@ -43,7 +45,8 @@ export async function finishRun(
     kinds: string[];
     now: Date;
     outcome: {
-      status: 'succeeded' | 'partial' | 'failed' | 'cancelled';
+      status: 'succeeded' | 'partial' | 'failed' | 'cancelled' | 'waiting';
+      agentControl?: AgentControl;
       errorCode?: string | null;
       resultKey?: string;
       processorVersion?: string;

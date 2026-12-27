@@ -150,6 +150,9 @@ export const getWork =
           pack.fields,
           factPolicy,
         ),
+        agentRuns: cleanupPending
+          ? []
+          : await deps.processing.internal.agentRuns(scope.workspaceId, workId),
         runs: cleanupPending
           ? []
           : await deps.processing.queries.runs(scope, workId),

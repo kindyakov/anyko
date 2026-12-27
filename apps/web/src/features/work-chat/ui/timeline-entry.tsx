@@ -25,6 +25,8 @@ const statuses: Record<Entry['status'], { text: string; tone: Tone }> = {
   partial: { text: 'Готово частично', tone: 'warning' },
   failed: { text: 'Ошибка', tone: 'danger' },
   cancelled: { text: 'Отменено', tone: 'neutral' },
+  stopped: { text: 'Остановлено', tone: 'neutral' },
+  waiting: { text: 'Ожидает ответа', tone: 'warning' },
 };
 
 const answerStyles =

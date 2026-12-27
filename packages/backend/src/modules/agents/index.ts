@@ -244,6 +244,7 @@ export interface DocumentAgents {
       draftOperations?: {
         mode: 'fill' | 'edit';
         target?: AgentDraftTarget;
+        continuation?: { question: string; remaining: string; answer: string };
         accept(
           calls: readonly { toolCallId: string; input: string }[],
         ): Promise<void>;
@@ -285,6 +286,7 @@ export interface DocumentAgents {
     answer: string;
     reasoning?: string;
     citations?: ChatCitation[];
+    wait?: { question: string; remaining: string };
     usage: AgentUsage;
   }>;
   eraseThread(threadId: string): Promise<void>;
