@@ -3,6 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 type LiveTopic =
   | 'work-list'
   | 'work-detail'
+  | 'checklist'
   | 'chat'
   | 'history'
   | 'runs'

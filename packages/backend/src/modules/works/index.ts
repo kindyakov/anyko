@@ -137,6 +137,11 @@ export interface WorkStore extends WorkDeletionStore {
     workspaceId: string,
     workId: string,
   ): Promise<ChecklistFinding[]>;
+  saveChecklistFindings(
+    workspaceId: string,
+    workId: string,
+    findings: readonly ChecklistFinding[],
+  ): Promise<void>;
   saveChecklistLink(
     workspaceId: string,
     workId: string,
@@ -177,12 +182,7 @@ export interface WorkStore extends WorkDeletionStore {
     workId: string,
     revision: number,
   ): Promise<void>;
-  event(
-    workspaceId: string,
-    workId: string,
-    kind: string,
-    materialFindings?: readonly ChecklistFinding[],
-  ): Promise<void>;
+  event(workspaceId: string, workId: string, kind: string): Promise<void>;
   events(
     workspaceId: string,
     workId: string,
@@ -270,6 +270,7 @@ export interface WorksPorts {
     | 'documents'
     | 'checklistLinks'
     | 'checklistFindings'
+    | 'saveChecklistFindings'
     | 'saveChecklistLink'
     | 'worksForDocument'
     | 'pinPending'

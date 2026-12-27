@@ -23,12 +23,14 @@ export const getChecklist =
     );
     if (cleanupPending) return { checklist: [], canEditChecklist: false };
 
-    const [links, findings] = await Promise.all([
-      deps.works.internal.checklistLinks(scope.workspaceId, workId),
-      deps.works.internal.checklistFindings(scope.workspaceId, workId),
-    ]);
-    const indicatorOnly = deps.resolvePackage(work.packageVersion)
-      .materialChecklist?.indicatorOnly;
+    const indicatorOnly = !!deps.resolvePackage(work.packageVersion)
+      .materialChecklist;
+    const links = indicatorOnly
+      ? []
+      : await deps.works.internal.checklistLinks(scope.workspaceId, workId);
+    const findings = indicatorOnly
+      ? await deps.works.internal.checklistFindings(scope.workspaceId, workId)
+      : [];
     return {
       checklist: projectChecklist(requirements, links, documents, findings),
       canEditChecklist: !indicatorOnly && scope.has('works.edit'),

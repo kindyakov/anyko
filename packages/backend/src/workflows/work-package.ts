@@ -15,7 +15,6 @@ export interface WorkPackage {
   factPolicy?: FactPolicy | undefined;
   materialChecklist?: {
     types: readonly MaterialType[];
-    indicatorOnly: boolean;
   };
   templateBytes: (templateVersion: string) => Uint8Array;
   templateData(

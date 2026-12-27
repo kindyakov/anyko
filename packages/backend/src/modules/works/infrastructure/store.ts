@@ -276,16 +276,9 @@ export function createWorkStore(
         FOR UPDATE`;
       if (work.length !== 1) throw new WorkError('REVISION_CONFLICT');
     },
-    async event(workspaceId, workId, kind, materialFindings) {
+    async event(workspaceId, workId, kind) {
       await db.workEvent.create({
-        data: {
-          workspaceId,
-          workId,
-          kind,
-          ...(materialFindings?.length && {
-            materialFindings: [...materialFindings],
-          }),
-        },
+        data: { workspaceId, workId, kind },
         select: { id: true },
       });
     },

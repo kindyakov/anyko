@@ -4,10 +4,13 @@ import type { WorkStore } from '..';
 import { readChecklistFindings } from '../checklist';
 
 export function createChecklistStore(
-  db: Pick<Database, 'workChecklistLink' | '$queryRaw'>,
+  db: Pick<Database, 'workChecklistLink' | 'workEvent' | '$queryRaw'>,
 ): Pick<
   WorkStore,
-  'checklistLinks' | 'checklistFindings' | 'saveChecklistLink'
+  | 'checklistLinks'
+  | 'checklistFindings'
+  | 'saveChecklistLink'
+  | 'saveChecklistFindings'
 > {
   return {
     checklistLinks: (workspaceId, workId) =>
@@ -34,6 +37,17 @@ export function createChecklistStore(
       return events.flatMap(({ materialFindings }) =>
         readChecklistFindings(materialFindings),
       );
+    },
+    async saveChecklistFindings(workspaceId, workId, findings) {
+      await db.workEvent.create({
+        data: {
+          workspaceId,
+          workId,
+          kind: 'checklist.changed',
+          materialFindings: [...findings],
+        },
+        select: { id: true },
+      });
     },
     async saveChecklistLink(workspaceId, workId, link) {
       const { documentId, requirementKey, ...update } = link;

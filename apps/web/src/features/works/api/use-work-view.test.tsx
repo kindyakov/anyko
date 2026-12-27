@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
+import { useWorkChecklist } from '@/features/work-sources';
 import { createQueryClient } from '@/lib/api/query-client';
 import { sessionKeys } from '@/lib/api/session';
 
@@ -83,6 +84,53 @@ test('a changed event refetches the work, so the screen shows what the server no
     workAddress,
     workAddress,
   ]);
+});
+
+test('a checklist change refreshes the indicator without reloading the work', async () => {
+  const sources = installEventSource();
+  const checklistAddress = workAddress + '/checklist-items';
+  let checklistStatus = 'missing';
+  const exchanges = serveApi(({ url }) =>
+    url === checklistAddress
+      ? json(200, {
+          checklist: [
+            {
+              key: 'passport',
+              documentKind: 'passport',
+              label: 'Паспорт',
+              applicability: 'usual',
+              status: checklistStatus,
+              sources: [],
+            },
+          ],
+          canEditChecklist: false,
+          indicatorOnly: true,
+        })
+      : json(200, workView),
+  );
+  const { result } = renderHook(
+    () => {
+      useWorkView({ workspaceId, workId });
+      return useWorkChecklist(workspaceId, workView);
+    },
+    { wrapper: wrapperFor(createQueryClient()) },
+  );
+  await waitFor(() => {
+    expect(sources).toHaveLength(1);
+    expect(result.current?.checklist[0]?.status).toBe('missing');
+  });
+
+  checklistStatus = 'found';
+  act(() => {
+    sources[0]?.emit('changed', { kind: 'checklist.changed' });
+  });
+  await waitFor(() => {
+    expect(result.current?.checklist[0]?.status).toBe('found');
+  });
+  expect(exchanges.filter(({ url }) => url === workAddress)).toHaveLength(1);
+  expect(exchanges.filter(({ url }) => url === checklistAddress)).toHaveLength(
+    2,
+  );
 });
 
 test('the live state follows the stream: open refetches and reports live, an error reports reconnecting', async () => {

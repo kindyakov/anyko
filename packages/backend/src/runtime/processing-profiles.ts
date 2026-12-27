@@ -165,14 +165,13 @@ export function createProcessingProfiles(
       description: pack,
       requiresFillingPreview: pack.version === pilotBflVersion,
       factPolicy: profile.factPolicy,
-      ...(profileRef.id === 'bfl-bankruptcy' &&
+      ...(pack.version === pilotBflVersion &&
         orderedRequirements.length > 0 && {
           materialChecklist: {
             types: orderedRequirements.map(({ key, label }) => ({
               key,
               label,
             })),
-            indicatorOnly: pack.version === pilotBflVersion,
           },
         }),
       analysis: resolveAnalysis(description, stepwise, profile.agentPolicy),

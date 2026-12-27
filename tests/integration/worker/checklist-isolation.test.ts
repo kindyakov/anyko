@@ -28,55 +28,78 @@ import { withWorkerTestDatabase } from './support/isolated-database';
 import { fixtureWorkApp } from './support/work-app';
 
 const usage = { inputTokens: 7, outputTokens: 9 };
-let reconciliationCalls = 0;
-const agents: DocumentAgents = {
-  ready: () => Promise.resolve(),
-  stop: () => Promise.resolve(),
-  eraseThread: () => Promise.resolve(),
-  describe: () => Promise.resolve({ description: 'Фотография СНИЛС', usage }),
-  extract: () => Promise.resolve({ candidates: [], usage }),
-  reconcile: (input) => {
-    expect(input).not.toHaveProperty('checklistRequirements');
-    reconciliationCalls++;
-    const pdf = input.documents.find(
-      ({ filename }) => filename === 'fixture.pdf',
-    );
-    const photo = input.documents.find(
-      ({ filename }) => filename === 'scan.png',
-    );
-    if (!pdf || !photo) throw new Error('MISSING_FIXTURE_SOURCE');
-    return Promise.resolve({
-      summary: 'Проверены исходники',
-      candidates: [],
-      materialFindings: [
-        {
-          requirementKey: 'snils',
-          documentId: pdf.id,
-          fragmentId: 'pdf.2.snils',
-        },
-        { requirementKey: 'snils', documentId: photo.id },
-        { requirementKey: 'debt-certificate', documentId: pdf.id, page: 6 },
-        { requirementKey: 'inn', documentId: 'fabricated' },
-        {
-          requirementKey: 'passport',
-          documentId: pdf.id,
-          fragmentId: 'nonexistent',
-        },
-      ],
-      usage,
-    });
-  },
-  chat: async (input) => {
-    expect(input).not.toHaveProperty('checklist');
-    const change = await input.writeField(
-      { field: 'lastName', value: 'Тестова' },
-      'checklist-isolation-field',
-      input.signal,
-    );
-    expect(change).toMatchObject({ field: 'lastName', after: 'Тестова' });
-    return { answer: 'Сведения сохранены.', usage };
-  },
-};
+function checklistAgents(pilot: boolean) {
+  let reconciliationCalls = 0;
+  const agents: DocumentAgents = {
+    ready: () => Promise.resolve(),
+    stop: () => Promise.resolve(),
+    eraseThread: () => Promise.resolve(),
+    describe: () => Promise.resolve({ description: 'Фотография СНИЛС', usage }),
+    extract: () => Promise.resolve({ candidates: [], usage }),
+    reconcile: (input) => {
+      expect(input).not.toHaveProperty('checklistRequirements');
+      if (pilot) {
+        expect(input.materialTypes).toEqual(
+          expect.arrayContaining([expect.objectContaining({ key: 'snils' })]),
+        );
+      } else {
+        expect(input).not.toHaveProperty('materialTypes');
+        expect(
+          input.documents.every((document) => !document.materialLocations),
+        ).toBe(true);
+      }
+      reconciliationCalls++;
+      const pdf = input.documents.find(
+        ({ filename }) => filename === 'fixture.pdf',
+      );
+      const photo = input.documents.find(
+        ({ filename }) => filename === 'scan.png',
+      );
+      if (!pdf || !photo) throw new Error('MISSING_FIXTURE_SOURCE');
+      return Promise.resolve({
+        summary: 'Проверены исходники',
+        candidates: pilot
+          ? [
+              {
+                field: 'lastName',
+                value: 'Тестова',
+                evidence: [
+                  { documentId: pdf.id, imagePath: null, quote: 'Тестова' },
+                ],
+              },
+            ]
+          : [],
+        materialFindings: [
+          {
+            requirementKey: 'snils',
+            documentId: pdf.id,
+            fragmentId: 'pdf.2.snils',
+          },
+          { requirementKey: 'snils', documentId: photo.id },
+          { requirementKey: 'debt-certificate', documentId: pdf.id, page: 6 },
+          { requirementKey: 'inn', documentId: 'fabricated' },
+          {
+            requirementKey: 'passport',
+            documentId: pdf.id,
+            fragmentId: 'nonexistent',
+          },
+        ],
+        usage,
+      });
+    },
+    chat: async (input) => {
+      expect(input).not.toHaveProperty('checklist');
+      const change = await input.writeField(
+        { field: 'lastName', value: 'Тестова' },
+        'checklist-isolation-field',
+        input.signal,
+      );
+      expect(change).toMatchObject({ field: 'lastName', after: 'Тестова' });
+      return { answer: 'Сведения сохранены.', usage };
+    },
+  };
+  return { agents, calls: () => reconciliationCalls };
+}
 
 type WorkView = Awaited<ReturnType<ApiBackend['workHttp']['views']['get']>>;
 const terminal = (view: WorkView) =>
@@ -84,8 +107,11 @@ const terminal = (view: WorkView) =>
   !!view.runs.length &&
   view.runs.every(({ status }) => status !== 'queued' && status !== 'running');
 
-test('work commands continue while the checklist read is blocked', () =>
-  withWorkerTestDatabase(
+type FindingFault = 'fail' | 'block';
+
+function checkIsolation(pilot: boolean, fault?: FindingFault) {
+  const { agents, calls } = checklistAgents(pilot);
+  return withWorkerTestDatabase(
     process.env.TEST_DATABASE_URL,
     'checklist_isolation',
     async (databaseUrl) => {
@@ -136,7 +162,8 @@ test('work commands continue while the checklist read is blocked', () =>
           parser: {
             parseDocument: () =>
               Promise.resolve({
-                markdown: 'СНИЛС, справка о долге, упоминание паспорта.',
+                markdown:
+                  'Тестова, СНИЛС, справка о долге, упоминание паспорта.',
                 processorVersion: 'fixture',
                 fragmentCatalog: {
                   version: 1,
@@ -147,7 +174,7 @@ test('work commands continue while the checklist read is blocked', () =>
                       position: { type: 'pdf', page: 2 },
                       kind: 'text',
                       origin: 'native',
-                      text: 'СНИЛС',
+                      text: 'Тестова, СНИЛС',
                     },
                     {
                       id: 'pdf.6.debt',
@@ -198,7 +225,7 @@ test('work commands continue while the checklist read is blocked', () =>
           apiKey: 'fixture',
         });
         const workId = await intake.createWork(scope, {
-          packageVersion: 'bfl-bankruptcy-v12',
+          packageVersion: pilot ? 'bfl-bankruptcy-v16' : 'bfl-bankruptcy-v12',
           title: 'Проверка изоляции чек-листа',
         });
         const analyze = () =>
@@ -254,53 +281,151 @@ test('work commands continue while the checklist read is blocked', () =>
         });
         const queued = await until((view) => view.pendingUploadCount === 0);
         expect(queued.runs).toEqual([]);
-        await analyze();
-        const analyzed = await until(terminal);
-        const ocrRevision = analyzed.documents.find(
-          ({ id }) => id === source.id,
-        )?.processingRevision;
-        if (!ocrRevision) throw new Error('CHECKLIST_SOURCE_NOT_RECOGNISED');
         const getIndicator = async () => {
           const response = await app.handle(new Request(checklistUrl));
           expect(response.status).toBe(200);
           return workChecklistResponseSchema.parse(await response.json())
             .checklist;
         };
-        const beforeChecklist = reconciliationCalls;
+
+        const lock = fault === 'block' ? await pool.connect() : undefined;
+        if (fault) await injectFindingFault(pool, fault);
+        try {
+          if (lock) {
+            await lock.query('BEGIN');
+            await lock.query('SELECT pg_advisory_xact_lock(139)');
+          }
+          await analyze();
+          const analyzed = await until(terminal);
+          expect(
+            analyzed.runs.find(({ kind }) => kind === 'analysis')?.status,
+          ).toBe('succeeded');
+          if (pilot) {
+            expect(analyzed.facts.values.lastName).toBe('Тестова');
+            expect(calls()).toBe(1);
+          }
+          if (fault) {
+            // nextval is visible outside the trigger transaction, including on failure.
+            await until(async () => {
+              const attempted = await pool.query<{ is_called: boolean }>(
+                'SELECT is_called FROM checklist_fault_attempts',
+              );
+              return attempted.rows[0]?.is_called === true;
+            });
+            expect(
+              (await getIndicator()).every(
+                ({ sources }) => sources.length === 0,
+              ),
+            ).toBe(true);
+          }
+        } finally {
+          if (lock) {
+            await lock.query('ROLLBACK');
+            lock.release();
+          }
+        }
+        if (fault === 'fail') return;
+        const analyzed = await until(terminal);
+        const ocrRevision = analyzed.documents.find(
+          ({ id }) => id === source.id,
+        )?.processingRevision;
+        if (!ocrRevision) throw new Error('CHECKLIST_SOURCE_NOT_RECOGNISED');
+        if (pilot) {
+          const beforeChecklist = calls();
+          await until(async () =>
+            (await getIndicator()).some(
+              ({ key, status }) => key === 'snils' && status === 'found',
+            ),
+          );
+          const findings = await getIndicator();
+          const snils = findings.find(({ key }) => key === 'snils');
+          expect(snils?.status).toBe('found');
+          expect(snils?.sources).toHaveLength(2);
+          expect(
+            snils?.sources.find(({ documentId }) => documentId === source.id),
+          ).toEqual({
+            documentId: source.id,
+            status: 'found',
+            quote: null,
+            page: 2,
+            revision: ocrRevision,
+            fragmentId: 'pdf.2.snils',
+          });
+          expect(
+            snils?.sources.find(({ documentId }) => documentId === photo.id),
+          ).toMatchObject({
+            quote: null,
+            page: null,
+          });
+          expect(
+            findings.find(({ key }) => key === 'debt-certificate'),
+          ).toMatchObject({
+            status: 'found',
+            sources: [
+              expect.objectContaining({ documentId: source.id, page: 6 }),
+            ],
+          });
+          expect(
+            findings.find(({ key }) => key === 'passport')?.sources,
+          ).toEqual([]);
+          expect(findings.find(({ key }) => key === 'inn')?.sources).toEqual(
+            [],
+          );
+          expect(await getIndicator()).toEqual(findings);
+          expect(calls()).toBe(beforeChecklist);
+          const remove = async (id: string) => {
+            const response = await app.handle(
+              new Request(`${workUrl}/documents/${id}`, {
+                method: 'DELETE',
+                headers: { origin: api.workHttp.origin },
+              }),
+            );
+            expect(response.status).toBe(202);
+            await until(
+              ({ cleanupPending, documents }) =>
+                !cleanupPending &&
+                !documents.some((document) => document.id === id),
+            );
+          };
+          await remove(source.id);
+          const surviving = await getIndicator();
+          expect(surviving.find(({ key }) => key === 'snils')).toMatchObject({
+            status: 'found',
+            sources: [expect.objectContaining({ documentId: photo.id })],
+          });
+          expect(
+            surviving.find(({ key }) => key === 'debt-certificate')?.sources,
+          ).toEqual([]);
+          expect(surviving.find(({ key }) => key === 'inn')?.sources).toEqual(
+            [],
+          );
+          await remove(photo.id);
+          expect(
+            (await getIndicator()).find(({ key }) => key === 'snils')?.sources,
+          ).toEqual([]);
+          const beforeRelink = calls();
+          await intake.attachDocuments(scope, {
+            workId,
+            documentIds: [source.id],
+          });
+          const reattached = await until(({ documents }) =>
+            documents.some(
+              ({ id, processingRevision }) =>
+                id === source.id && processingRevision === ocrRevision,
+            ),
+          );
+          expect(reattached.documents).toHaveLength(1);
+          expect(
+            (await getIndicator()).find(({ key }) => key === 'debt-certificate')
+              ?.sources,
+          ).toEqual([]);
+          expect(calls()).toBe(beforeRelink);
+          return;
+        }
         const findings = await getIndicator();
-        const snils = findings.find(({ key }) => key === 'snils');
-        expect(snils?.status).toBe('found');
-        expect(snils?.sources).toHaveLength(2);
-        expect(
-          snils?.sources.find(({ documentId }) => documentId === source.id),
-        ).toEqual({
-          documentId: source.id,
-          status: 'found',
-          quote: null,
-          page: 2,
-          revision: ocrRevision,
-          fragmentId: 'pdf.2.snils',
-        });
-        expect(
-          snils?.sources.find(({ documentId }) => documentId === photo.id),
-        ).toMatchObject({
-          quote: null,
-          page: null,
-        });
-        expect(
-          findings.find(({ key }) => key === 'debt-certificate'),
-        ).toMatchObject({
-          status: 'found',
-          sources: [
-            expect.objectContaining({ documentId: source.id, page: 6 }),
-          ],
-        });
-        expect(findings.find(({ key }) => key === 'passport')?.sources).toEqual(
-          [],
+        expect(findings.every(({ sources }) => sources.length === 0)).toBe(
+          true,
         );
-        expect(findings.find(({ key }) => key === 'inn')?.sources).toEqual([]);
-        expect(await getIndicator()).toEqual(findings);
-        expect(reconciliationCalls).toBe(beforeChecklist);
         const statementBefore = await generate();
         const before = await read();
         expect((await set(crypto.randomUUID(), null)).status).toBe(404);
@@ -354,12 +479,12 @@ test('work commands continue while the checklist read is blocked', () =>
           if (!xml) throw new Error('MISSING_STATEMENT_XML');
           return strFromU8(xml);
         }
-        const lock = await pool.connect();
+        const readLock = await pool.connect();
         let checklistRead: Promise<Response> | undefined;
         let checklistFinished = false;
         try {
-          await lock.query('BEGIN');
-          await lock.query(
+          await readLock.query('BEGIN');
+          await readLock.query(
             'LOCK TABLE "WorkChecklistLink" IN ACCESS EXCLUSIVE MODE',
           );
           checklistRead = app
@@ -429,8 +554,8 @@ test('work commands continue while the checklist read is blocked', () =>
           ]);
           expect(checklistFinished).toBe(false);
         } finally {
-          await lock.query('ROLLBACK');
-          lock.release();
+          await readLock.query('ROLLBACK');
+          readLock.release();
           await checklistRead;
         }
 
@@ -454,52 +579,6 @@ test('work commands continue while the checklist read is blocked', () =>
           500,
         );
         expect(await read()).toEqual(beforeCorruption);
-
-        const remove = async (id: string) => {
-          const response = await app.handle(
-            new Request(`${workUrl}/documents/${id}`, {
-              method: 'DELETE',
-              headers: { origin: api.workHttp.origin },
-            }),
-          );
-          expect(response.status).toBe(202);
-          await until(
-            ({ cleanupPending, documents }) =>
-              !cleanupPending &&
-              !documents.some((document) => document.id === id),
-          );
-        };
-        await remove(source.id);
-        const surviving = await getIndicator();
-        expect(surviving.find(({ key }) => key === 'snils')).toMatchObject({
-          status: 'found',
-          sources: [expect.objectContaining({ documentId: photo.id })],
-        });
-        expect(
-          surviving.find(({ key }) => key === 'debt-certificate')?.sources,
-        ).toEqual([]);
-        expect(surviving.find(({ key }) => key === 'inn')?.sources).toEqual([]);
-        await remove(photo.id);
-        expect(
-          (await getIndicator()).find(({ key }) => key === 'snils')?.sources,
-        ).toEqual([]);
-        const beforeRelink = reconciliationCalls;
-        await intake.attachDocuments(scope, {
-          workId,
-          documentIds: [source.id],
-        });
-        const reattached = await until(({ documents }) =>
-          documents.some(
-            ({ id, processingRevision }) =>
-              id === source.id && processingRevision === ocrRevision,
-          ),
-        );
-        expect(reattached.documents).toHaveLength(1);
-        expect(
-          (await getIndicator()).find(({ key }) => key === 'debt-certificate')
-            ?.sources,
-        ).toEqual([]);
-        expect(reconciliationCalls).toBe(beforeRelink);
       } finally {
         await worker?.stop();
         await backend.stop();
@@ -508,4 +587,41 @@ test('work commands continue while the checklist read is blocked', () =>
         await pool.end();
       }
     },
-  ));
+  );
+}
+
+async function injectFindingFault(
+  pool: ReturnType<typeof createDatabasePool>,
+  fault: FindingFault,
+) {
+  await pool.query(`
+    CREATE SEQUENCE checklist_fault_attempts;
+    CREATE FUNCTION fault_material_findings() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      PERFORM nextval('checklist_fault_attempts');
+      ${
+        fault === 'fail'
+          ? "RAISE EXCEPTION 'checklist write rejected';"
+          : 'PERFORM pg_advisory_xact_lock(139);'
+      }
+      RETURN NEW;
+    END;
+    $$;
+    CREATE TRIGGER fault_material_findings
+    BEFORE INSERT ON "WorkEvent"
+    FOR EACH ROW WHEN (NEW."materialFindings" IS NOT NULL)
+    EXECUTE FUNCTION fault_material_findings();
+  `);
+}
+
+test('retained work commands continue while the checklist read is blocked', () =>
+  checkIsolation(false));
+
+test('the pilot checklist tracks available sources and their positions', () =>
+  checkIsolation(true));
+
+test('the pilot accepts analysis while the checklist write is rejected', () =>
+  checkIsolation(true, 'fail'));
+
+test('the pilot accepts analysis before a blocked checklist write completes', () =>
+  checkIsolation(true, 'block'));
