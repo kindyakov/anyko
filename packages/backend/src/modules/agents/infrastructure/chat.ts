@@ -55,7 +55,6 @@ export function createChatAgent(options: {
         }),
       });
       const mayEdit = input.mode === 'edit';
-      const draft = input.draftOperations;
       const materialTypes = draft?.materialTypes;
       const material = materialTypes?.length
         ? createMaterialReadProof(materialTypes, [], budget.processor)
