@@ -61,6 +61,7 @@ export function stubHttpOptions(): {
       documents: unused,
       checklistLinks: unused,
       checklistFindings: unused,
+      saveChecklistFindings: unused,
       saveChecklistLink: unused,
       worksForDocument: unused,
       pinPending: unused,
