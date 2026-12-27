@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 
 import { z } from 'zod';
 
-const calculationImage = z
-  .string()
-  .regex(/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/u);
+export const calculationConfigSchema = z.strictObject({
+  image: z.string().regex(/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/u),
+  timeoutMs: z.number().int().min(1000).max(30000).default(5000),
+  cleanupTimeoutMs: z.number().int().min(100).max(10000).default(3000),
+  maxConcurrent: z.number().int().min(1).max(8).default(1),
+});
 
-export interface CalculationConfig {
-  image: string;
-  timeoutMs: number;
-}
+export type CalculationConfig = z.input<typeof calculationConfigSchema>;
 
 export interface CalculationRow {
   row: number;
@@ -54,13 +54,8 @@ async function readOutput(
 
 export function createIsolatedCalculation(config: CalculationConfig) {
   // Validate again at the adapter boundary, including callers outside composition.
-  const image = calculationImage.parse(config.image);
-  const timeoutMs = z
-    .number()
-    .int()
-    .min(1000)
-    .max(30000)
-    .parse(config.timeoutMs);
+  const { image, timeoutMs, cleanupTimeoutMs, maxConcurrent } =
+    calculationConfigSchema.parse(config);
   const environment = {
     image,
     protocol,
@@ -71,7 +66,7 @@ export function createIsolatedCalculation(config: CalculationConfig) {
     maxOutputBytes,
   };
 
-  return async (
+  const run = async (
     program: string,
     rows: CalculationRow[],
     signal: AbortSignal,
@@ -141,13 +136,14 @@ export function createIsolatedCalculation(config: CalculationConfig) {
           ...dockerArgs,
           'info',
           '--format',
-          '{{.MemoryLimit}},{{.SwapLimit}},{{.CpuCfsQuota}},{{.PidsLimit}}',
+          '{{.MemoryLimit}},{{.SwapLimit}},{{.CPUCfsQuota}},{{.PidsLimit}}',
         ],
         {
           env,
           stdout: 'pipe',
           stderr: 'ignore',
           signal: executionSignal,
+          killSignal: 'SIGKILL',
         },
       );
       const capabilities = await new Response(probe.stdout).text();
@@ -171,6 +167,7 @@ export function createIsolatedCalculation(config: CalculationConfig) {
           stdout: 'pipe',
           stderr: 'pipe',
           signal: executionSignal,
+          killSignal: 'SIGKILL',
         });
         const reserve = (size: number) => {
           bytes += size;
@@ -256,7 +253,8 @@ export function createIsolatedCalculation(config: CalculationConfig) {
       const cleanup = {
         env,
         stderr: 'ignore' as const,
-        signal: AbortSignal.timeout(3000),
+        signal: AbortSignal.timeout(cleanupTimeoutMs),
+        killSignal: 'SIGKILL',
       };
       try {
         const remove = Bun.spawn(
@@ -297,5 +295,26 @@ export function createIsolatedCalculation(config: CalculationConfig) {
       } as const;
     }
     return outcome;
+  };
+
+  let active = 0;
+  return async (
+    program: string,
+    rows: CalculationRow[],
+    signal: AbortSignal,
+  ) => {
+    signal.throwIfAborted();
+    if (active >= maxConcurrent)
+      return {
+        status: 'environment_error',
+        reason: 'busy',
+        environment,
+      } as const;
+    active++;
+    try {
+      return await run(program, rows, signal);
+    } finally {
+      active--;
+    }
   };
 }

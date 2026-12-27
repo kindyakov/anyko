@@ -50,6 +50,22 @@ test.skipIf(!liveImage)(
       { row: 4, cells: ['duplicate', '120.00'] },
     ];
     try {
+      const program = 'print(\'{"result":42,"excludedRows":[]}\')';
+      const inFlight = calculate(program, rows, signal);
+      const [first, overlapping] = await Promise.all([
+        inFlight,
+        calculate(program, rows, signal),
+      ]);
+      expect(overlapping).toMatchObject({
+        status: 'environment_error',
+        reason: 'busy',
+      });
+      expect(first).toMatchObject({ status: 'calculated', result: 42 });
+      expect(containers()).toEqual(existing);
+      expect(await calculate(program, rows, signal)).toMatchObject({
+        status: 'calculated',
+        result: 42,
+      });
       expect(
         await calculate(
           [
