@@ -43,6 +43,7 @@ export function createDraftRevisionStore(
         data: {
           ...ref,
           ...origin,
+          previousPackageVersion: origin.previousPackageVersion ?? null,
           restoredFrom: origin.restoredFrom ?? null,
           revision: origin.previousRevision + 1,
           before: factsSchema.parse(before),
@@ -77,6 +78,14 @@ export function createDraftRevisionStore(
         update: comparison,
       });
     },
+    async hasHistory(ref) {
+      return (
+        (await db.workFactRevision.findFirst({
+          where: ref,
+          select: { revision: true },
+        })) !== null
+      );
+    },
     async list(ref, page, pageSize) {
       const [rows, total] = await Promise.all([
         db.workFactRevision.findMany({
@@ -90,6 +99,7 @@ export function createDraftRevisionStore(
       return {
         items: rows.map((row) => ({
           ...row,
+          previousPackageVersion: row.previousPackageVersion ?? undefined,
           authorKind: row.authorKind === 'agent' ? 'agent' : 'lawyer',
           createdAt: row.createdAt.toISOString(),
           before: factsSchema.parse(row.before),
@@ -110,11 +120,22 @@ export function createDraftRevisionStore(
       const row = await db.workFactRevision.findFirst({
         where: { ...ref, OR: [{ revision }, { previousRevision: revision }] },
         orderBy: { revision: 'asc' },
-        select: { revision: true, before: true, after: true },
+        select: {
+          revision: true,
+          before: true,
+          after: true,
+          packageVersion: true,
+          previousPackageVersion: true,
+        },
       });
-      return row
-        ? factsSchema.parse(row.revision === revision ? row.after : row.before)
-        : null;
+      if (!row) return null;
+      const isAfter = row.revision === revision;
+      return {
+        facts: factsSchema.parse(isAfter ? row.after : row.before),
+        packageVersion: isAfter
+          ? row.packageVersion
+          : (row.previousPackageVersion ?? row.packageVersion),
+      };
     },
     async rewriteSource(ref, documentId, refresh) {
       const rewrite = (payload: unknown) => {

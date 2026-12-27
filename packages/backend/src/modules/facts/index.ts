@@ -38,6 +38,7 @@ export {
   applyAgentDraftOperation,
   type AgentEvidenceRef,
 } from './domain/agent-draft-operation';
+export { transferDraft } from './domain/transfer-draft';
 export {
   filterObligationEvidence,
   obligationError,
@@ -126,7 +127,9 @@ export interface FactsPorts {
       policy: FactPolicy | undefined,
       page: number,
       pageSize: number,
+      versionFields: (version: string) => readonly FieldDefinition[],
     ): Promise<DraftHistory>;
+    hasHistory(ref: Omit<DraftHistoryRef, 'packageVersion'>): Promise<boolean>;
     accept(ref: DraftHistoryRef, revision: number): Promise<void>;
     publishAgent(
       ref: AnalysisFactsRef,
@@ -135,11 +138,16 @@ export interface FactsPorts {
       origin: DraftRevisionOrigin,
     ): Promise<void>;
     recorded(ref: DraftHistoryRef, revision: number): Promise<boolean>;
+    transfer(
+      ref: DraftHistoryRef,
+      origin: DraftRevisionOrigin,
+      after: WorkFacts,
+    ): Promise<void>;
     restore(
       ref: DraftHistoryRef,
       origin: DraftRevisionOrigin & { restoredFrom: number },
-      fields: readonly FieldDefinition[],
-    ): Promise<boolean>;
+      versionFields: (version: string) => readonly FieldDefinition[],
+    ): Promise<string | null>;
     resolveQuestion(
       ref: DraftHistoryRef,
       origin: DraftRevisionOrigin,

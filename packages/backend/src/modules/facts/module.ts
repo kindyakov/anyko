@@ -29,8 +29,17 @@ export interface FactsDeps {
 export function createFactsModule(deps: FactsDeps): FactsModule {
   const bind = (store: FactsStore): FactsPorts => ({
     revisions: {
-      read: (ref, fields, policy, page, pageSize) =>
-        readDraftHistory(store, ref, fields, policy, page, pageSize),
+      read: (ref, fields, policy, page, pageSize, versionFields) =>
+        readDraftHistory(
+          store,
+          ref,
+          fields,
+          policy,
+          page,
+          pageSize,
+          versionFields,
+        ),
+      hasHistory: (ref) => draftRevisionStore(store).hasHistory(ref),
       recorded: (ref, revision) =>
         draftRevisionStore(store).recorded(ref, revision),
       async accept(ref, revision) {
@@ -40,21 +49,42 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
       resolveQuestion: resolveQuestion(store),
       publishAgent: (ref, before, after, origin) =>
         saveDraftRevision(store, ref, before, after, origin),
-      async restore(ref, origin, fields) {
-        const previous = await draftRevisionStore(store).find(
+      async transfer(ref, origin, after) {
+        const before = await store.get(ref.workspaceId, ref.workId);
+        await saveDraftRevision(store, ref, before, after, origin);
+      },
+      async restore(
+        { workspaceId, workId, packageVersion },
+        origin,
+        versionFields,
+      ) {
+        const ref = { workspaceId, workId };
+        const target = await draftRevisionStore(store).find(
           ref,
           origin.restoredFrom,
         );
-        if (!previous) return false;
-        const current = await store.get(ref.workspaceId, ref.workId);
+        if (!target) return null;
+        const current = await store.get(workspaceId, workId);
+        const change = {
+          ...origin,
+          packageVersion: target.packageVersion,
+          ...(target.packageVersion !== packageVersion && {
+            previousPackageVersion: packageVersion,
+          }),
+        };
         await saveDraftRevision(
           store,
           ref,
           current,
-          restoreDraft(current, previous, fields, origin),
-          origin,
+          restoreDraft(
+            current,
+            target.facts,
+            versionFields(target.packageVersion),
+            change,
+          ),
+          change,
         );
-        return true;
+        return target.packageVersion;
       },
     },
     internal: {

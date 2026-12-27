@@ -41,7 +41,7 @@ export function WorkReview({
   const { values } = facts;
   const [filter, setFilter] = useState<ReviewFilter>('attention');
   const [panel, setPanel] = useState<'facts' | 'drafts' | 'revisions'>('facts');
-  const hasDraftHistory = view.facts.questions !== undefined;
+  const hasDraftHistory = Boolean(view.draftHistory ?? view.facts.questions);
   const reviewBar = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<{ key: FieldKey; nonce: number }>();
   const {

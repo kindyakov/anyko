@@ -233,6 +233,7 @@ model WorkFactRevision {
  draft WorkFacts @relation(fields:[workspaceId,workId],references:[workspaceId,workId],onDelete:Cascade)
  revision Int
  previousRevision Int
+ previousPackageVersion String?
  packageVersion String
  authorKind String
  actorId String

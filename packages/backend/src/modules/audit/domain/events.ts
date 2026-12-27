@@ -41,6 +41,14 @@ type AuditEvent =
       readonly data?: undefined;
     }
   | {
+      readonly action: 'works.package_upgraded';
+      readonly target: AuditTarget;
+      readonly data: {
+        readonly previousVersion: string;
+        readonly targetVersion: string;
+      };
+    }
+  | {
       readonly action: 'generation.started';
       readonly target: AuditTarget;
       readonly data: { readonly workId: string };

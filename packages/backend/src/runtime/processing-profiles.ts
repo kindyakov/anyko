@@ -14,6 +14,7 @@ import { bflAgentPolicy } from '../profiles/bfl/agent-policy';
 import { bflFactPolicy } from '../profiles/bfl/fact-policy';
 import {
   bflPackageDescriptions,
+  bflPilotUpgrade,
   defaultBflPackage,
 } from '../profiles/bfl/package-descriptions';
 import { pilotBflVersion } from '../profiles/bfl/packages/bfl-bankruptcy/versions/v16';
@@ -163,6 +164,10 @@ export function createProcessingProfiles(
     packages.set(pack.version, {
       profile: profileRef,
       description: pack,
+      publication: description,
+      ...(pack.version === pilotBflVersion && {
+        upgrade: bflPilotUpgrade,
+      }),
       requiresFillingPreview: pack.version === pilotBflVersion,
       authoring: description.authoring,
       factPolicy: profile.factPolicy,

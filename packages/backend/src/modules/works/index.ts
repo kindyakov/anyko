@@ -172,7 +172,7 @@ export interface WorkStore extends WorkDeletionStore {
   touch(
     workspaceId: string,
     workId: string,
-    input: { inputChanged?: boolean } & (
+    input: { inputChanged?: boolean; packageVersion?: string } & (
       | { expectedRevision?: number; confirmed?: false }
       | { expectedRevision: number; confirmed: true }
     ),
