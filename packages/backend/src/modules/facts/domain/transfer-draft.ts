@@ -19,10 +19,16 @@ export function transferDraft(
     if (kept.values[key] != null) needsReview.add(key);
 
   const { obligations, ...facts } = kept;
+  for (const key of new Set([...kept.manual, ...kept.confirmed])) {
+    if (Array.isArray(kept.values[key]) && !hasObligationDecisions(key, kept))
+      needsReview.add(key);
+  }
+
   return withObligationRows(
     packageFacts(
       {
         ...facts,
+        confirmed: facts.confirmed.filter((key) => facts.values[key] != null),
         needsReview: [...needsReview],
         ...(obligations && {
           obligations: {
@@ -36,5 +42,12 @@ export function transferDraft(
       fields,
     ),
     fields,
+  );
+}
+
+function hasObligationDecisions(key: string, facts: WorkFacts) {
+  return (
+    (key === 'debts' || key === 'businessDebts') &&
+    facts.obligations?.[key] !== undefined
   );
 }

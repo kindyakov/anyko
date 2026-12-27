@@ -16,6 +16,7 @@ import { memberScope } from '../../../../packages/backend/tests/support/scope';
 
 import { integrationConfig } from './composition';
 import { withWorkerTestDatabase } from './isolated-database';
+import { withRestoredWorkerDatabase } from './restored-database';
 import { fixtureWorkApp } from './work-app';
 
 function workClient(
@@ -92,6 +93,36 @@ export async function withPilotRelease(
   );
 }
 
+export async function withPilotReleaseCopy(
+  original: Awaited<ReturnType<typeof pilotWork>>,
+  run: (copy: Awaited<ReturnType<typeof pilotWork>>) => Promise<void>,
+) {
+  await withRestoredWorkerDatabase(
+    original.databaseUrl,
+    async (databaseUrl) => {
+      const copy = await pilotWork(
+        databaseUrl,
+        {},
+        {
+          workspaceId: original.workspaceId,
+          userId: original.userId,
+          files: new Map(
+            [...original.files].map(([key, bytes]) => [
+              key,
+              Uint8Array.from(bytes),
+            ]),
+          ),
+        },
+      );
+      try {
+        await run(copy);
+      } finally {
+        await copy.stop();
+      }
+    },
+  );
+}
+
 async function pilotWork(
   databaseUrl: string,
   {
@@ -99,6 +130,11 @@ async function pilotWork(
     beforeWrite,
     publish = publishRegisteredPackages,
   }: StorageHooks,
+  restored?: {
+    workspaceId: string;
+    userId: string;
+    files: Map<string, Uint8Array>;
+  },
 ) {
   const redisUrl = process.env.TEST_REDIS_URL;
   if (!redisUrl) throw new Error('TEST_REDIS_URL required');
@@ -114,7 +150,7 @@ async function pilotWork(
     { write: () => {} },
   );
   const reads: string[] = [];
-  const files = new Map<string, Uint8Array>();
+  const files = restored?.files ?? new Map<string, Uint8Array>();
   const storage: SourceStorage = {
     exists: (key) => Promise.resolve(files.has(key)),
     get: (key) => {
@@ -165,30 +201,28 @@ async function pilotWork(
     await pool.end();
   }
   try {
-    await publish(db);
+    if (!restored) await publish(db);
     await api.ready();
-    const workspaceId = crypto.randomUUID();
-    const userId = crypto.randomUUID();
-    await db.anykoWorkspace.create({
-      data: { id: workspaceId, name: 'Проверка выпуска БФЛ' },
-    });
-    await db.user.create({
-      data: {
-        id: userId,
-        name: 'Fixture',
-        email: 'release@example.test',
-        emailVerified: true,
-      },
-    });
-    await db.membership.create({
-      data: { userId, workspaceId, role: 'owner' },
-    });
-    const scope = memberScope(workspaceId, userId);
-    const createWork = async (packageVersion = 'bfl-bankruptcy-v16') => {
-      const workId = await api.workHttp.intake.createWork(scope, {
-        packageVersion,
-        title: 'Проверка выпуска БФЛ',
+    const workspaceId = restored?.workspaceId ?? crypto.randomUUID();
+    const userId = restored?.userId ?? crypto.randomUUID();
+    if (!restored) {
+      await db.anykoWorkspace.create({
+        data: { id: workspaceId, name: 'Проверка выпуска БФЛ' },
       });
+      await db.user.create({
+        data: {
+          id: userId,
+          name: 'Fixture',
+          email: 'release@example.test',
+          emailVerified: true,
+        },
+      });
+      await db.membership.create({
+        data: { userId, workspaceId, role: 'owner' },
+      });
+    }
+    const scope = memberScope(workspaceId, userId);
+    const openWork = (workId: string) => {
       const url = `http://localhost/api/v1/workspaces/${workspaceId}/works/${workId}`;
       const app = fixtureWorkApp(api, logger, workspaceId, userId);
       const restricted = fixtureWorkApp(api, logger, workspaceId, userId, [
@@ -200,9 +234,20 @@ async function pilotWork(
       };
     };
     return {
+      databaseUrl,
+      workspaceId,
+      userId,
       db,
+      files,
       reads,
-      createWork,
+      openWork,
+      createWork: async (packageVersion = 'bfl-bankruptcy-v16') =>
+        openWork(
+          await api.workHttp.intake.createWork(scope, {
+            packageVersion,
+            title: 'Проверка выпуска БФЛ',
+          }),
+        ),
       startWorker: async () => {
         await worker.ready();
         jobs = await startJobWorker(worker.jobs, {
@@ -210,6 +255,7 @@ async function pilotWork(
         });
       },
       reconcile: () => worker.jobs.reconcile(),
+      recoverOffline: worker.recoverOffline,
       stop,
     };
   } catch (error) {

@@ -50,10 +50,19 @@ function generationSourcesChanged(
 
 // Входы работы могут измениться независимо от состояния попытки.
 export function createRunState(
-  deps: Pick<WorkDependencies, 'works' | 'logger'>,
-  attempt: WorkAttempt,
+  deps: Pick<WorkDependencies, 'logger'> & {
+    works: {
+      internal: Pick<
+        WorkDependencies['works']['internal'],
+        'get' | 'documents' | 'event'
+      >;
+    };
+  },
+  attempt: Pick<WorkAttempt, 'run' | 'assertCurrent' | 'step'>,
+  expectedPackageVersion = attempt.run.agentControl?.packageVersion,
 ) {
   const { run } = attempt;
+  let packageVersion = expectedPackageVersion;
   return {
     current: async () => {
       const work = await deps.works.internal.get(run.workspaceId, run.workId);
@@ -63,6 +72,8 @@ export function createRunState(
       );
       if (
         !work ||
+        (packageVersion !== undefined &&
+          work.packageVersion !== packageVersion) ||
         docs.some((doc) => doc.deleted) ||
         (run.kind === 'generation'
           ? generationSourcesChanged(run, work, docs)
@@ -70,6 +81,7 @@ export function createRunState(
       )
         throw new Error('STALE_WORK_ATTEMPT');
       await attempt.assertCurrent();
+      packageVersion ??= work.packageVersion;
       return work;
     },
     step: async (input: Parameters<WorkAttempt['step']>[0]) => {

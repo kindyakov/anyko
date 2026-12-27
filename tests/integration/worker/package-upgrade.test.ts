@@ -7,7 +7,7 @@ import {
   queuedGenerationSchema,
 } from '@anyko/contracts/works';
 
-import { withPilotRelease } from './support/bfl-release';
+import { withPilotRelease, withPilotReleaseCopy } from './support/bfl-release';
 
 const previous = 'bfl-bankruptcy-v15';
 const pilot = 'bfl-bankruptcy-v16';
@@ -65,9 +65,9 @@ test('a BFL package comparison renders both versions without changing the work',
 
 const token = z.object({ revision: z.number(), comparison: z.string() });
 
-test('an explicit current comparison keeps decisions and the previous release in the same work', async () => {
-  await withPilotRelease(async ({ createWork, startWorker, reads }) => {
-    const work = await createWork(previous);
+test('a restored legacy work keeps its decisions, session and previous DOCX through explicit continuation', async () => {
+  await withPilotRelease(async (fixture) => {
+    const work = await fixture.createWork(previous);
     const original = await work.read();
     const address = '300000, г. Тула, ул. Мира, д. 12';
     const debts = [
@@ -82,7 +82,41 @@ test('an explicit current comparison keeps decisions and the previous release in
         })
       ).status,
     ).toBe(200);
-    await startWorker();
+    const saved = await work.read();
+    const businessDebt = { name: 'Поставщик', contractNumber: 'ИП-1' };
+    // Historical arrays could come from extraction and be confirmed in bulk.
+    await fixture.db.$executeRaw`
+      UPDATE "WorkFacts"
+      SET "payload" = jsonb_set("payload", '{values,businessDebts}', ${JSON.stringify([businessDebt])}::jsonb)
+      WHERE "workspaceId" = ${fixture.workspaceId} AND "workId" = ${original.work.id}
+    `;
+    expect(
+      (
+        await work.request('/confirm', 'POST', {
+          revision: saved.work.revision,
+        })
+      ).status,
+    ).toBe(200);
+    if (!saved.session) throw new Error('Missing work session');
+    const sessionId = saved.session.id;
+    await fixture.db.workAgentSession.update({
+      where: { id: sessionId },
+      data: {
+        revision: 1,
+        context: {
+          version: 1,
+          workRevision: saved.work.revision,
+          inputRevision: 0,
+          settingsRevision: 1,
+          promptVersion: 'work-context-v1',
+          summary: 'В прежней редакции сохранено два договора банка.',
+          documents: [],
+          missingFields: ['firstName'],
+          conflictFields: [],
+        },
+      },
+    });
+    await fixture.startWorker();
     const releaseResponse = await work.release(await work.read());
     expect(releaseResponse.status).toBe(202);
     const { generationId } = queuedGenerationSchema.parse(
@@ -106,62 +140,114 @@ test('an explicit current comparison keeps decisions and the previous release in
     expect(initialDownload.status).toBe(200);
     const bytes = await initialDownload.arrayBuffer();
 
-    const compare = async () => {
-      const response = await work.request(comparisonUrl);
-      expect(response.status).toBe(200);
-      return token.parse(await response.json());
-    };
-    const first = await compare();
-    expect(
-      (
-        await work.request('/fields', 'PATCH', {
-          revision: first.revision,
-          values: { lastName: 'Иванов' },
-        })
-      ).status,
-    ).toBe(200);
-    const apply = (confirmation: z.infer<typeof token>) =>
-      work.request('/upgrade', 'POST', {
-        ...confirmation,
-        targetVersion: pilot,
+    const legacy = await work.read();
+    expect(legacy.session).toMatchObject({ id: sessionId });
+    expect(legacy.facts.confirmed).toContain('firstName');
+    await withPilotReleaseCopy(fixture, async (copy) => {
+      const copied = copy.openWork(original.work.id);
+      expect(await copied.read()).toEqual(legacy);
+      const migration = await Bun.file(
+        new URL(
+          '../../../packages/database/prisma/migrations/202612270141_legacy_bfl_confirmation/migration.sql',
+          import.meta.url,
+        ),
+      ).text();
+      await copy.db.$executeRawUnsafe(migration);
+      const migrated = await copied.read();
+      expect(migrated.work).toEqual(legacy.work);
+      expect(migrated.session).toEqual(legacy.session);
+      expect(migrated.facts.values).toEqual(legacy.facts.values);
+      expect(migrated.facts.values.firstName).toBeNull();
+      expect(migrated.facts.confirmed).not.toContain('firstName');
+      expect(migrated.facts.confirmed).toContain('debts');
+      await copy.db.$executeRawUnsafe(migration);
+      expect(await copied.read()).toEqual(migrated);
+      const compare = async () => {
+        const response = await copied.request(comparisonUrl);
+        expect(response.status).toBe(200);
+        const comparison = getWorkPackageComparison.response.schema.parse(
+          await response.json(),
+        );
+        expect(comparison.renderings.after.needsReview).toContain(
+          'businessDebts',
+        );
+        return token.parse(comparison);
+      };
+      const first = await compare();
+      expect(
+        (
+          await copied.request('/fields', 'PATCH', {
+            revision: first.revision,
+            values: { lastName: 'Иванов' },
+          })
+        ).status,
+      ).toBe(200);
+      const apply = (confirmation: z.infer<typeof token>) =>
+        copied.request('/upgrade', 'POST', {
+          ...confirmation,
+          targetVersion: pilot,
+        });
+      const outdated = await apply(first);
+      expect(outdated.status).toBe(409);
+      expect(await outdated.json()).toMatchObject({
+        error: { code: 'REVISION_CONFLICT' },
       });
-    const outdated = await apply(first);
-    expect(outdated.status).toBe(409);
-    expect(await outdated.json()).toMatchObject({
-      error: { code: 'REVISION_CONFLICT' },
-    });
-    expect((await work.read()).work.packageVersion).toBe(previous);
+      expect((await copied.read()).work.packageVersion).toBe(previous);
 
-    const latest = await compare();
-    const acceptance = await apply(latest);
-    expect(acceptance.status).toBe(200);
-    const after = await work.read();
-    expect(after.work).toMatchObject({
-      id: original.work.id,
-      revision: latest.revision + 1,
-      packageVersion: pilot,
-      confirmedRevision: null,
+      const latest = await compare();
+      const acceptance = await apply(latest);
+      expect(acceptance.status).toBe(200);
+      const after = await copied.read();
+      expect(after.work).toMatchObject({
+        id: original.work.id,
+        revision: latest.revision + 1,
+        packageVersion: pilot,
+        confirmedRevision: null,
+      });
+      expect(after.facts.values).toMatchObject({
+        registrationAddress: address,
+        lastName: 'Иванов',
+        debts,
+      });
+      expect(after.session).toEqual(legacy.session);
+      expect(after.facts.values).not.toHaveProperty('city');
+      expect(after.facts.manual).toContain('registrationAddress');
+      expect(after.facts.values.firstName).toBeNull();
+      expect(after.facts.confirmed).not.toContain('firstName');
+      expect(after.facts.values.businessDebts).toEqual([businessDebt]);
+      expect(after.facts.confirmed).toContain('businessDebts');
+      expect(after.facts.needsReview).toContain('businessDebts');
+      expect(after.facts.obligations?.businessDebts?.rows).toEqual([
+        { id: 'legacy-1', manual: [], balanceEvidence: null },
+      ]);
+      expect(after.facts.needsReview).toContain('debts');
+      const rows = after.facts.obligations?.debts?.rows ?? [];
+      expect(rows.map(({ id }) => id)).toEqual(['legacy-1', 'legacy-2']);
+      for (const { manual } of rows) {
+        expect(manual).toContain('contractNumber');
+        expect(manual).toContain('amount');
+      }
+      expect(after.generations).toHaveLength(1);
+      const readsBeforeDownload = copy.reads.length;
+      const repeatedDownload = await copied.request(downloadPath);
+      expect(repeatedDownload.status).toBe(200);
+      expect(await repeatedDownload.arrayBuffer()).toEqual(bytes);
+      expect(copy.reads.slice(readsBeforeDownload)).toHaveLength(1);
+      expect(copy.reads[readsBeforeDownload]).toMatch(/^generated\//u);
+      expect((await copied.release(migrated)).status).toBe(409);
+      const deletion = await copied.request('', 'DELETE');
+      expect(deletion.status).toBe(202);
+      expect(await deletion.json()).toEqual({ status: 'deleting' });
+      await copy.recoverOffline([]);
+      const deleted = await copied.request('/deletion');
+      expect(deleted.status).toBe(200);
+      expect(await deleted.json()).toEqual({ status: 'deleted' });
+      expect(
+        [...copy.files.keys()].filter((key) => key.startsWith('generated/')),
+      ).toEqual([]);
+      expect((await copied.request(downloadPath)).status).toBe(404);
     });
-    expect(after.facts.values).toMatchObject({
-      registrationAddress: address,
-      lastName: 'Иванов',
-      debts,
-    });
-    expect(after.facts.values).not.toHaveProperty('city');
-    expect(after.facts.manual).toContain('registrationAddress');
-    const rows = after.facts.obligations?.debts?.rows ?? [];
-    expect(rows.map(({ id }) => id)).toEqual(['legacy-1', 'legacy-2']);
-    for (const { manual } of rows) {
-      expect(manual).toContain('contractNumber');
-      expect(manual).toContain('amount');
-    }
-    expect(after.generations).toHaveLength(1);
-    const readsBeforeDownload = reads.length;
-    const repeatedDownload = await work.request(downloadPath);
-    expect(repeatedDownload.status).toBe(200);
-    expect(await repeatedDownload.arrayBuffer()).toEqual(bytes);
-    expect(reads.slice(readsBeforeDownload)).toHaveLength(1);
-    expect(reads[readsBeforeDownload]).toMatch(/^generated\//u);
+    expect(await work.read()).toEqual(legacy);
   });
 });
 
