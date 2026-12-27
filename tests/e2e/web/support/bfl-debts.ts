@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { openDrafts, openFields } from './bfl-work';
 
@@ -12,15 +12,11 @@ async function uploadBankSource(page: Page) {
     .getByRole('button', { name: 'Только загрузить', exact: true })
     .click();
   const ready = page.getByText('Версия распознавания 1', { exact: true });
-  await finishUpload(page, ready);
-  await expect(ready).toBeVisible();
-}
-
-export async function finishUpload(page: Page, received: Locator) {
   const match = page.getByRole('dialog', { name: 'Такой файл уже есть' });
-  await expect(match.or(received).first()).toBeVisible();
+  await expect(match.or(ready).first()).toBeVisible();
   if (await match.isVisible())
     await match.getByRole('button', { name: 'Загрузить отдельно' }).click();
+  await expect(ready).toBeVisible();
 }
 
 export function personalDebts(page: Page) {

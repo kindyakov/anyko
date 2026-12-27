@@ -1,11 +1,8 @@
+import { readFile } from 'node:fs/promises';
+
 import { expect, test } from '@playwright/test';
 
-import {
-  bankSource,
-  enterTwoDebts,
-  finishUpload,
-  personalDebts,
-} from './support/bfl-debts';
+import { bankSource, enterTwoDebts, personalDebts } from './support/bfl-debts';
 import { createPilotWork, saveDraft } from './support/bfl-work';
 import { modelCalls } from './support/model-calls';
 
@@ -53,18 +50,22 @@ for (const width of [1440, 390]) {
       await other.request.post(backend + '/__e2e/ocr/hold'),
     ).toBeOK();
     try {
+      const ocrSource = `bfl-refresh-${crypto.randomUUID()}.pdf`;
       await other.getByRole('tab', { name: /Файлы/u }).click();
-      await other
-        .getByLabel('Файлы клиента')
-        .setInputFiles('tests/e2e/fixtures/source.pdf');
+      await other.getByLabel('Файлы клиента').setInputFiles({
+        name: ocrSource,
+        mimeType: 'application/pdf',
+        buffer: Buffer.concat([
+          await readFile('tests/e2e/fixtures/source.pdf'),
+          Buffer.from(`\n% ${ocrSource}\n`),
+        ]),
+      });
       await other
         .getByRole('button', { name: 'Только загрузить', exact: true })
         .click();
-      const uploaded = other.getByRole('button', {
-        name: 'Просмотреть source.pdf',
-      });
-      await finishUpload(other, uploaded);
-      await expect(uploaded).toBeVisible();
+      await expect(
+        other.getByRole('button', { name: `Просмотреть ${ocrSource}` }),
+      ).toBeVisible();
       await amount.press('End');
       await amount.press('Backspace');
       const updated = page.waitForResponse(async (response) => {
@@ -75,7 +76,7 @@ for (const width of [1440, 390]) {
         };
         return work.documents.some(
           ({ filename, readyRevision }) =>
-            filename === 'source.pdf' && readyRevision === 1,
+            filename === ocrSource && readyRevision === 1,
         );
       });
       await expect(
