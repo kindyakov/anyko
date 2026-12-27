@@ -36,7 +36,7 @@ export interface DraftRevisionOrigin {
   readonly restoredFrom?: number | undefined;
 }
 
-export type DraftRevision = DraftRevisionOrigin & {
+type DraftRevision = DraftRevisionOrigin & {
   revision: number;
   createdAt: string;
   before: WorkFacts;
