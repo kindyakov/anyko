@@ -45,10 +45,14 @@ export function createWorkChatRun(
     const chat = await deps.agents.internal.chat.get(ref);
     if (!session || !chat || session.id !== chat.sessionId)
       throw new WorkError('NOT_FOUND');
+    const draftEdit =
+      chat.mode === 'edit' && usesDraftHistory(work.packageVersion);
     const requireActor = requireChatActor(actorScope, workspaceId, chat.userId);
     await requireActor();
     const assertCurrent = async () => {
-      await assertRunCurrent();
+      const currentRevision = await assertRunCurrent();
+      if (draftEdit && currentRevision !== work.revision)
+        throw new WorkError('REVISION_CONFLICT');
       await requireActor();
     };
     const [facts, messages, links] = await Promise.all([
@@ -89,7 +93,7 @@ export function createWorkChatRun(
       config,
       assertCurrent,
     });
-    if (chat.mode === 'edit' && usesDraftHistory(work.packageVersion)) {
+    if (draftEdit) {
       if (chat.editTarget && chat.editTarget.revision !== work.revision)
         throw new WorkError('REVISION_CONFLICT');
       await runWorkAgentDraft(deps, {
@@ -98,6 +102,7 @@ export function createWorkChatRun(
         work,
         facts: visibleFacts,
         sessionId: session.id,
+        sessionRevision: session.revision,
         actorId: chat.userId,
         config,
         signal,

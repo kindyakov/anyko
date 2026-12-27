@@ -245,6 +245,19 @@ export interface DocumentAgents {
         accept(
           calls: readonly { toolCallId: string; input: string }[],
         ): Promise<void>;
+        recovered?: readonly {
+          toolCallId: string;
+          input: unknown;
+          outcome: {
+            position: number;
+            status: 'applied' | 'rejected' | 'unchanged';
+            fields?: string[] | undefined;
+            field?: string | undefined;
+            errorCode?: string | undefined;
+            proposalRejection?: string | undefined;
+            createdRows?: Record<string, string> | undefined;
+          };
+        }[];
         rows: Readonly<Record<string, readonly string[]>>;
         unreadable?: readonly string[];
         materialTypes?: readonly MaterialType[];

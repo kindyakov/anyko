@@ -105,6 +105,7 @@ export async function runDraftFilling(
     work,
     facts,
     sessionId: session.id,
+    sessionRevision: session.revision,
     actorId,
     config,
     signal,

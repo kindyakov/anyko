@@ -1,12 +1,35 @@
+import { z } from 'zod';
+
 import type { ChatSourceReader } from '../../modules/agents';
 import type { AgentEvidenceRef } from '../../modules/facts';
 import { literalSourceQuote } from '../../platform/source-quote';
 
+export const visualReadSchema = z.strictObject({
+  documentId: z.uuid(),
+  revision: z.number().int().positive(),
+  fragmentId: z.string(),
+  description: z.string(),
+});
+type VisualRead = z.infer<typeof visualReadSchema>;
+
+const fragmentKey = (documentId: string, fragmentId: string) =>
+  documentId + '/' + fragmentId;
+
 export function trackDraftEvidence(
   reader: ChatSourceReader | undefined,
-  documents: readonly { id: string }[],
+  documents: readonly { id: string; revision: number }[],
+  saved: readonly VisualRead[] = [],
 ) {
-  const repeats = new Map<string, string>();
+  const revisions = new Map(
+    documents.map(({ id, revision }) => [id, revision]),
+  );
+  const repeats = new Map(
+    saved
+      .filter(
+        ({ documentId, revision }) => revisions.get(documentId) === revision,
+      )
+      .map((read) => [fragmentKey(read.documentId, read.fragmentId), read]),
+  );
   const observedReader: ChatSourceReader | undefined = reader && {
     catalog: (documentId) => reader.catalog(documentId),
     async original(documentId, fragmentId, question, signal) {
@@ -16,28 +39,40 @@ export function trackDraftEvidence(
         question,
         signal,
       );
-      if (result.kind === 'visual_description')
-        repeats.set(documentId + '/' + fragmentId, result.description);
+      const revision = revisions.get(documentId);
+      if (result.kind === 'visual_description' && revision !== undefined)
+        repeats.set(fragmentKey(documentId, fragmentId), {
+          documentId,
+          revision,
+          fragmentId,
+          description: result.description,
+        });
       return result;
     },
   };
   return {
     reader: observedReader,
+    visualReads: () => [...repeats.values()],
     async verifyEvidence(ref: AgentEvidenceRef, repeat: boolean) {
-      if (!reader || !documents.some(({ id }) => id === ref.documentId))
-        return null;
+      const revision = revisions.get(ref.documentId);
+      if (!reader || revision === undefined) return null;
       const catalog = await reader.catalog(ref.documentId);
       const fragment = catalog?.fragments.find(
         ({ id }) => id === ref.fragmentId,
       );
-      if (!catalog || !fragment || fragment.kind === 'gap') return null;
+      if (
+        catalog?.revision !== revision ||
+        !fragment ||
+        fragment.kind === 'gap'
+      )
+        return null;
       const source =
         fragment.text ??
         fragment.rows
           ?.map((row) => row.map(({ text }) => text).join(' | '))
           .join('\n');
       const repeated = literalSourceQuote(
-        repeats.get(ref.documentId + '/' + ref.fragmentId),
+        repeats.get(fragmentKey(ref.documentId, ref.fragmentId))?.description,
         ref.quote,
       );
       const original = literalSourceQuote(source, ref.quote);

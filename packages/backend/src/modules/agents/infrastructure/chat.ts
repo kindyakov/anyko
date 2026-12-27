@@ -45,7 +45,14 @@ export function createChatAgent(options: {
         input.modelId,
         signal,
       );
-      const budget = createWorkContextBudget(limits);
+      const draft = input.draftOperations;
+      const budget = createWorkContextBudget(limits, {
+        ...(draft?.recovered?.length && {
+          recoveredToolCalls: draft.recovered.map(
+            ({ toolCallId }) => toolCallId,
+          ),
+        }),
+      });
       const mayEdit = input.mode === 'edit';
       const court =
         mayEdit &&
@@ -96,7 +103,6 @@ export function createChatAgent(options: {
               signal,
             })
           : undefined;
-      const draft = input.draftOperations;
       const draftTool = 'applyDraftOperations';
       const materialFindings = z
         .array(
@@ -232,6 +238,31 @@ export function createChatAgent(options: {
             },
           }),
         },
+        ...(draft?.recovered?.length
+          ? [
+              {
+                role: 'assistant' as const,
+                content: draft.recovered.map(({ toolCallId, input }) => ({
+                  type: 'tool-call' as const,
+                  toolCallId,
+                  toolName: draftTool,
+                  input,
+                })),
+              },
+              {
+                role: 'tool' as const,
+                content: draft.recovered.map(({ toolCallId, outcome }) => ({
+                  type: 'tool-result' as const,
+                  toolCallId,
+                  toolName: draftTool,
+                  output: {
+                    type: 'json' as const,
+                    value: z.json().parse(outcome),
+                  },
+                })),
+              },
+            ]
+          : []),
       ];
       const settings = {
         abortSignal: signal,
@@ -259,6 +290,7 @@ export function createChatAgent(options: {
               })
             ).getFullOutput()
           : await agent.generate(messages, settings);
+      if (draft) budget.assertFits();
       if (result.error) throw result.error;
       if (result.finishReason === 'length')
         throw new LlmError('LLM_COMPLETION_LIMIT');

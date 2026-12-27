@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { diagnoseFailure } from '@anyko/logger';
 
 import type { DocumentAgents } from '../../modules/agents';
@@ -43,6 +45,7 @@ export async function runWorkAgentDraft(
     work: WorkSummary;
     facts: WorkFacts;
     sessionId: string;
+    sessionRevision: number;
     actorId: string;
     config: Awaited<
       ReturnType<WorkDependencies['connections']['internal']['connection']>
@@ -91,8 +94,22 @@ export async function runWorkAgentDraft(
       throw new WorkError('INVALID_WORK_INPUT');
   }
   const saved = await readDraftOperationsCheckpoint(attempt);
+  const basis = {
+    sessionId: input.sessionId,
+    sessionRevision: input.sessionRevision,
+    settingsRevision: config.revision,
+    sources: input.documents
+      .map(({ id, revision }) => ({ id, revision }))
+      .sort((left, right) => left.id.localeCompare(right.id)),
+  };
+  if (saved && !isDeepStrictEqual(saved.basis, basis))
+    throw new WorkError('REVISION_CONFLICT');
   const interactionId = saved?.interactionId ?? deps.newId();
-  const evidence = trackDraftEvidence(input.sourceReader, input.documents);
+  const evidence = trackDraftEvidence(
+    input.sourceReader,
+    input.documents,
+    saved?.visualReads,
+  );
   const allowedSources = new Set(input.documents.map(({ id }) => id));
   const visible = (facts: WorkFacts) => ({
     ...facts,
@@ -105,10 +122,15 @@ export async function runWorkAgentDraft(
   >[0][] = [];
   const assertCurrent = async () => {
     await input.assertCurrent();
-    const links = await deps.works.internal.documents(
-      run.workspaceId,
-      run.workId,
-    );
+    const [links, session] = await Promise.all([
+      deps.works.internal.documents(run.workspaceId, run.workId),
+      deps.agents.internal.get(run.workspaceId, run.workId),
+    ]);
+    if (
+      session?.id !== basis.sessionId ||
+      session.revision !== basis.sessionRevision
+    )
+      throw new WorkError('REVISION_CONFLICT');
     if (
       input.documents.some(
         ({ id, revision }) =>
@@ -130,11 +152,13 @@ export async function runWorkAgentDraft(
       rules: pack.authoring?.evidence ?? [],
       userText: run.kind === 'chat' ? input.userText : undefined,
       verifyEvidence: (ref, repeat) => evidence.verifyEvidence(ref, repeat),
+      visualReads: evidence.visualReads,
     },
     saved ?? {
       version: 1,
       baseRevision: work.revision,
       packageVersion: work.packageVersion,
+      basis,
       interactionId,
       work: input.facts,
       response: null,
@@ -142,7 +166,10 @@ export async function runWorkAgentDraft(
       outcomes: [],
     },
   );
-  if (saved) await execution.applyPending();
+  if (saved) {
+    await assertCurrent();
+    await execution.applyPending();
+  }
   const history = deps.agents.internal.history.record({
     workspaceId: run.workspaceId,
     workId: run.workId,
@@ -150,61 +177,58 @@ export async function runWorkAgentDraft(
     sessionId: input.sessionId,
   });
   const interaction = { interactionId, stage };
+  const recovered = saved && !saved.response ? execution.recovered() : [];
   const response =
     saved?.response ??
-    (saved
-      ? {
-          answer: 'Обработка сохранённых предложений завершена.',
-          usage: { inputTokens: null, outputTokens: null },
-        }
-      : await callModel({
-          logger: deps.logger,
-          callId: interactionId,
-          runId: run.id,
-          correlationId: run.correlationId,
-          stage,
-          provider: config.connection.id,
-          model: config.extractionModel,
-          execute: () =>
-            deps.agents.model.chat({
-              ...input,
-              assertCurrent,
-              facts: visible(input.facts),
-              ...(evidence.reader && { sourceReader: evidence.reader }),
-              trace: { correlationId: run.correlationId, jobId: run.id, stage },
-              observe: history.observe({
-                ...interaction,
-                provider: config.connection.id,
-                model: config.extractionModel,
-              }),
-              traceTool: (event) => history.tool({ ...interaction, ...event }),
-              modelId: config.extractionModel,
-              connection: config.connection,
-              fields: [...pack.description.fields],
-              policy: pack.analysis.policy,
-              mode: 'edit',
-              draftOperations: {
-                mode: run.kind === 'chat' ? 'edit' : 'fill',
-                ...(input.editTarget && { target: input.editTarget }),
-                ...(pack.materialChecklist && {
-                  materialTypes: pack.materialChecklist.types,
-                  foundMaterial: (report) => {
-                    reports.push(report);
-                  },
-                }),
-                rows,
-                ...(input.unreadable?.length && {
-                  unreadable: input.unreadable,
-                }),
-                accept: (calls) => execution.accept(calls),
-                outcome: execution.outcome,
+    (await callModel({
+      logger: deps.logger,
+      callId: interactionId,
+      runId: run.id,
+      correlationId: run.correlationId,
+      stage,
+      provider: config.connection.id,
+      model: config.extractionModel,
+      execute: () =>
+        deps.agents.model.chat({
+          ...input,
+          assertCurrent,
+          facts: visible(input.facts),
+          ...(evidence.reader && { sourceReader: evidence.reader }),
+          trace: { correlationId: run.correlationId, jobId: run.id, stage },
+          observe: history.observe({
+            ...interaction,
+            provider: config.connection.id,
+            model: config.extractionModel,
+          }),
+          traceTool: (event) => history.tool({ ...interaction, ...event }),
+          modelId: config.extractionModel,
+          connection: config.connection,
+          fields: [...pack.description.fields],
+          policy: pack.analysis.policy,
+          mode: 'edit',
+          draftOperations: {
+            mode: run.kind === 'chat' ? 'edit' : 'fill',
+            ...(input.editTarget && { target: input.editTarget }),
+            ...(pack.materialChecklist && {
+              materialTypes: pack.materialChecklist.types,
+              foundMaterial: (report) => {
+                reports.push(report);
               },
-              currentFacts: async () => visible(await execution.currentFacts()),
-              appliedFields: [],
-              ...(manualFields?.length && { manualFields }),
-              writeField: () => Promise.resolve({ errorCode: 'FORBIDDEN' }),
             }),
-        }));
+            rows,
+            ...(recovered.length > 0 && { recovered }),
+            ...(input.unreadable?.length && {
+              unreadable: input.unreadable,
+            }),
+            accept: (calls) => execution.accept(calls),
+            outcome: execution.outcome,
+          },
+          currentFacts: async () => visible(await execution.currentFacts()),
+          appliedFields: [],
+          ...(manualFields?.length && { manualFields }),
+          writeField: () => Promise.resolve({ errorCode: 'FORBIDDEN' }),
+        }),
+    }));
   await execution.publish(response);
   if (reports.length && evidence.reader) {
     const reader = evidence.reader;

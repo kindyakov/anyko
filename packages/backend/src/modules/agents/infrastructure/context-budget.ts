@@ -44,7 +44,10 @@ function* smallerToolBatches<T>(calls: T[]) {
 
 export function createWorkContextBudget(
   limits: ModelContextLimits | null,
-  options: { preserveSourceWithoutMetadata?: boolean } = {},
+  options: {
+    preserveSourceWithoutMetadata?: boolean;
+    recoveredToolCalls?: readonly string[];
+  } = {},
 ) {
   const { prompt, completion } = limits ?? fallback;
   const context = limits?.context ?? fallback.context;
@@ -66,6 +69,7 @@ export function createWorkContextBudget(
     throw new LlmError('LLM_REQUEST_REJECTED');
   const limiter = new TokenLimiterProcessor(promptTokens);
   let rejected = false;
+  let recoveredToolCalls = options.recoveredToolCalls;
   const reject = (): never => {
     rejected = true;
     throw new LlmError('LLM_REQUEST_REJECTED');
@@ -99,6 +103,18 @@ export function createWorkContextBudget(
         return retained;
       };
       const retained = await limit(args.prompt);
+      if (recoveredToolCalls) {
+        const toolResults = new Set(
+          [...retained].flatMap((message) =>
+            message.role === 'tool'
+              ? message.content.map(({ toolCallId }) => toolCallId)
+              : [],
+          ),
+        );
+        if (!recoveredToolCalls.every((id) => toolResults.has(id)))
+          return reject();
+        recoveredToolCalls = undefined;
+      }
       const latest = latestToolCalls(args.prompt, current);
       if (!latest || retained.has(latest.message))
         return {

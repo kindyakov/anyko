@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { factsSchema } from '../../modules/facts';
 import type { WorkAttempt } from '../../modules/processing';
 
+import { visualReadSchema } from './evidence';
+
 const outcome = z.strictObject({
   position: z.number().int().nonnegative(),
   status: z.enum(['applied', 'rejected', 'unchanged']),
@@ -30,18 +32,37 @@ const draftModelAnswer = z.object({
     outputTokens: z.number().int().nonnegative().nullable(),
   }),
 });
-const checkpoint = z.strictObject({
-  version: z.literal(1),
-  baseRevision: z.number().int().nonnegative(),
-  packageVersion: z.string(),
-  work: factsSchema,
-  interactionId: z.uuid(),
-  response: draftModelAnswer.nullable(),
-  operations: z
-    .array(z.strictObject({ toolCallId: z.string(), input: z.string() }))
-    .max(100),
-  outcomes: z.array(outcome).max(100),
+const draftBasisSchema = z.strictObject({
+  sessionId: z.uuid(),
+  sessionRevision: z.number().int().nonnegative(),
+  settingsRevision: z.number().int().nonnegative(),
+  sources: z.array(
+    z.strictObject({ id: z.uuid(), revision: z.number().int().positive() }),
+  ),
 });
+
+const checkpoint = z
+  .strictObject({
+    version: z.literal(1),
+    baseRevision: z.number().int().nonnegative(),
+    packageVersion: z.string(),
+    basis: draftBasisSchema.optional(),
+    work: factsSchema,
+    interactionId: z.uuid(),
+    response: draftModelAnswer.nullable(),
+    visualReads: z.array(visualReadSchema).optional(),
+    operations: z
+      .array(z.object({ toolCallId: z.string(), input: z.string() }))
+      .max(100),
+    outcomes: z.array(outcome).max(100),
+  })
+  .refine(
+    ({ operations, outcomes, response }) =>
+      outcomes.length <= operations.length &&
+      outcomes.every(({ position }, index) => position === index) &&
+      (!response || outcomes.length === operations.length),
+    'Draft operation outcomes must match the saved sequence',
+  );
 
 export type DraftOperationsCheckpoint = z.infer<typeof checkpoint>;
 export type DraftModelAnswer = z.infer<typeof draftModelAnswer>;

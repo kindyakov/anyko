@@ -32,6 +32,7 @@ export function createDraftExecution(
     'target' | 'runId' | 'revision' | 'newId'
   > & {
     editTarget?: AgentDraftTarget;
+    visualReads(): NonNullable<DraftOperationsCheckpoint['visualReads']>;
     unreadable?: readonly string[];
     attempt: WorkAttempt;
     work: WorkSummary;
@@ -87,11 +88,11 @@ export function createDraftExecution(
       signal,
     );
 
-  const save = (write: AttemptWrite) =>
+  const save = (write: AttemptWrite, next: DraftOperationsCheckpoint) =>
     write.step({
       stage: 'reconciliation',
       status: 'running',
-      output: draftCheckpointOutput(snapshot),
+      output: draftCheckpointOutput(next),
     });
 
   async function applyPending() {
@@ -102,6 +103,7 @@ export function createDraftExecution(
     ) {
       const call = snapshot.operations[position];
       if (!call) throw new Error('DRAFT_OPERATION_MISSING');
+      await input.assertCurrent();
       const operation = parseOperation(call.input);
       const result = await applyAgentDraftOperation(snapshot.work, operation, {
         ...input,
@@ -129,13 +131,13 @@ export function createDraftExecution(
                 createdRows: result.createdRows,
               }),
             };
-      snapshot = {
+      const next = {
         ...snapshot,
         work: 'facts' in result ? result.facts : snapshot.work,
         outcomes: [...snapshot.outcomes, outcome],
       };
       await fenced(async (tx, write) => {
-        await save(write);
+        await save(write, next);
         await deps.agents
           .in(tx)
           .internal.history.record(ref)
@@ -152,29 +154,53 @@ export function createDraftExecution(
             ...(outcome.errorCode && { errorCode: outcome.errorCode }),
           });
       });
+      snapshot = next;
       batchOutcomes.set(call.toolCallId, outcome);
     }
   }
 
   return {
     applyPending,
+    recovered() {
+      const uniqueIds = new Set(
+        snapshot.operations.map(({ toolCallId }) => toolCallId),
+      );
+      return snapshot.operations.map(({ toolCallId, input }, position) => {
+        const outcome = snapshot.outcomes[position];
+        if (!outcome) throw new Error('DRAFT_OPERATION_NOT_RECORDED');
+        return {
+          toolCallId:
+            uniqueIds.size === snapshot.operations.length
+              ? toolCallId
+              : 'recovered-draft-operation-' + String(position),
+          input: parseOperation(input),
+          outcome,
+        };
+      });
+    },
     async accept(calls: readonly DraftOperationCall[]) {
       if (!calls.length) return;
       if (snapshot.operations.length + calls.length > 100)
         throw new Error('DRAFT_OPERATIONS_LIMIT');
-      snapshot = {
+      const next = {
         ...snapshot,
-        operations: [...snapshot.operations, ...calls],
+        visualReads: input.visualReads(),
+        operations: [
+          ...snapshot.operations,
+          ...calls.map(({ toolCallId, input }) => ({ toolCallId, input })),
+        ],
       };
+      await fenced((_tx, write) => save(write, next));
+      snapshot = next;
       batchOutcomes.clear();
-      await fenced((_tx, write) => save(write));
       await applyPending();
     },
     outcome: (toolCallId: string) => batchOutcomes.get(toolCallId),
     currentFacts: () => Promise.resolve(snapshot.work),
     async publish(response: DraftModelAnswer) {
-      snapshot = { ...snapshot, response };
-      await fenced((_tx, write) => save(write));
+      const next = { ...snapshot, response };
+      await fenced((_tx, write) => save(write, next));
+      snapshot = next;
       await fenced(async (tx, write) => {
         const works = deps.works.in(tx).internal;
         const changed = !isDeepStrictEqual(input.facts, snapshot.work);
