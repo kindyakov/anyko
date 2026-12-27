@@ -14,6 +14,7 @@ import {
   brandGenerationId,
 } from '../../../packages/backend/src/platform/ids';
 import { createBackend } from '../../../packages/backend/src/runtime';
+import { publishRegisteredPackages } from '../../../packages/backend/src/runtime/publish-packages';
 import { completionStream } from '../../../packages/backend/tests/support/completion-stream';
 import { memberScope } from '../../../packages/backend/tests/support/scope';
 
@@ -777,6 +778,7 @@ test.each([
         visionModel: 'fixture',
         apiKey: crypto.randomUUID(),
       });
+      if (pilotIndicator) await publishRegisteredPackages(db);
       const workId = await api.workHttp.intake.createWork(scope, {
         packageVersion: pilotIndicator
           ? 'bfl-bankruptcy-v16'
