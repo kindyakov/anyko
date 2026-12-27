@@ -164,6 +164,7 @@ export function stubHttpOptions(): {
         progressRun: undefined,
       },
       intake,
+      lifecycle: { stop: unused, resume: unused },
       deletion: { request: unused, status: unused, pending: unused },
       review,
       generation,

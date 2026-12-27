@@ -6,8 +6,12 @@ import { type Clock, systemClock } from '../../../platform/clock';
 import { uuidV7 } from '../../../platform/ids';
 import { transactionHandle, type Tx } from '../../../platform/transactions';
 import {
+  type AgentControl,
+  agentControlSchema,
+  type AgentRunRef,
   type ClaimedWorkRun,
   localSourceRevisionsSchema,
+  type RunSourceRevision,
   sourceRevisionsSchema,
   stepOutputSchema,
   type WorkProcessingStore,
@@ -36,6 +40,14 @@ export async function eraseWorkAgentThreads(
 
 const pipelineKinds = ['work.analysis', 'work.generation'];
 const workKinds = [...pipelineKinds, 'work.chat'];
+const agentKinds = ['work.analysis', 'work.chat'];
+
+const agentRunWhere = ({ workspaceId, workId, runId }: AgentRunRef) => ({
+  workspaceId,
+  workId,
+  id: runId,
+  kind: { in: agentKinds },
+});
 const workKind = (kind: string) =>
   z.enum(['analysis', 'generation', 'chat']).parse(kind.slice('work.'.length));
 export function createWorkProcessingStore(
@@ -61,7 +73,54 @@ export function createWorkProcessingStore(
     });
     if (change.count !== 1) throw new Error('STALE_WORK_ATTEMPT');
   };
+  const requeue = (
+    ref: AgentRunRef,
+    agentControl: AgentControl,
+    statuses: string[],
+  ) =>
+    atomic(async (tx) => {
+      const result = await tx.run.updateMany({
+        where: { ...agentRunWhere(ref), status: { in: statuses } },
+        data: {
+          status: 'queued',
+          attemptToken: null,
+          leaseUntil: null,
+          agentControl,
+          errorCode: null,
+        },
+      });
+      if (result.count !== 1) return false;
+      await tx.runOutbox.update({
+        where: {
+          workspaceId_runId: { workspaceId: ref.workspaceId, runId: ref.runId },
+        },
+        data: { deliveredAt: null, leaseToken: null, leaseUntil: null },
+      });
+      return true;
+    });
   return {
+    async analyzedSources(workspaceId, workId) {
+      const runs = await db.run.findMany({
+        where: {
+          workspaceId,
+          workId,
+          kind: 'work.analysis',
+          status: { in: ['succeeded', 'partial'] },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { sourceRevisions: true },
+      });
+      const latest = new Map<string, RunSourceRevision>();
+      for (const { sourceRevisions } of runs) {
+        for (const source of sourceRevisionsSchema.parse(
+          sourceRevisions ?? [],
+        )) {
+          if (source.revision !== null && !latest.has(source.documentId))
+            latest.set(source.documentId, source);
+        }
+      }
+      return [...latest.values()];
+    },
     async commandReceipt(key) {
       const row = await db.workRunCommand.findUnique({
         where: { workspaceId_kind_key: key },
@@ -91,6 +150,67 @@ export function createWorkProcessingStore(
       });
       return result.count === 1;
     },
+    async getAgentRun(ref) {
+      const row = await db.run.findFirst({ where: agentRunWhere(ref) });
+      return (
+        row && {
+          id: row.id,
+          status: workRunSchema.shape.status.parse(row.status),
+          kind: z.enum(['work.analysis', 'work.chat']).parse(row.kind),
+          documentIds: z.array(z.uuid()).parse(row.documentIds),
+          sourceRevisions: sourceRevisionsSchema.parse(
+            row.sourceRevisions ?? [],
+          ),
+          settingsRevision: row.settingsRevision,
+          actorId: row.initiatedBy,
+          ...(row.agentControl && {
+            agentControl: agentControlSchema.parse(row.agentControl),
+          }),
+        }
+      );
+    },
+    async agentRuns(workspaceId, workId) {
+      const rows = await db.run.findMany({
+        where: {
+          workspaceId,
+          workId,
+          kind: { in: agentKinds },
+          status: { in: ['queued', 'running', 'waiting', 'stopped'] },
+        },
+        include: { outbox: { select: { waitingForSources: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+      return rows.map(({ id, kind, status, outbox, agentControl }) => {
+        const control = agentControl
+          ? agentControlSchema.parse(agentControl)
+          : undefined;
+        return {
+          id,
+          kind: z.enum(['analysis', 'chat']).parse(workKind(kind)),
+          status: z
+            .enum(['queued', 'running', 'stopped', 'waiting'])
+            .parse(status),
+          waitingForSources: outbox?.waitingForSources ?? false,
+          ...(control?.wait && !control.resume && { wait: control.wait }),
+        };
+      });
+    },
+    async stopAgentRun(ref, agentControl) {
+      const result = await db.run.updateMany({
+        where: { ...agentRunWhere(ref), status: { in: ['queued', 'running'] } },
+        data: {
+          status: 'stopped',
+          attemptToken: null,
+          leaseUntil: null,
+          agentControl,
+        },
+      });
+      return result.count === 1;
+    },
+    resumeAgentRun: (ref, agentControl) =>
+      requeue(ref, agentControl, ['stopped', 'waiting']),
+    reviewAgentRun: (ref, agentControl) =>
+      requeue(ref, agentControl, ['queued', 'running']),
     async waitingAnalyses() {
       const rows = await db.run.findMany({
         where: {
@@ -150,6 +270,7 @@ export function createWorkProcessingStore(
           kind: `work.${input.kind}`,
           inputRevision: input.inputRevision,
           automaticUpload: input.automaticUpload ?? false,
+          ...(input.agentControl && { agentControl: input.agentControl }),
           settingsRevision: input.settingsRevision,
           generationId: input.generationId,
           documentIds: input.documentIds,
@@ -193,6 +314,9 @@ export function createWorkProcessingStore(
           kind: workKind(row.kind),
           inputRevision: row.inputRevision,
           automaticUpload: row.automaticUpload,
+          ...(row.agentControl && {
+            agentControl: agentControlSchema.parse(row.agentControl),
+          }),
           settingsRevision: row.settingsRevision,
           generationId: row.generationId,
           documentIds: z.array(z.uuid()).parse(row.documentIds),
@@ -246,7 +370,10 @@ export function createWorkProcessingStore(
         })) === 1
       );
     },
-    async finish({ snapshot: run, attemptToken }, { status, errorCode }) {
+    async finish(
+      { snapshot: run, attemptToken },
+      { status, errorCode, agentControl },
+    ) {
       return (
         (await finishRun(db, {
           workspaceId: run.workspaceId,
@@ -254,7 +381,11 @@ export function createWorkProcessingStore(
           attemptToken,
           kinds: workKinds,
           now: deps.clock.now(),
-          outcome: { status, errorCode: errorCode ?? null },
+          outcome: {
+            status,
+            errorCode: errorCode ?? null,
+            ...(agentControl && { agentControl }),
+          },
         })) !== null
       );
     },
@@ -352,11 +483,34 @@ export function createWorkProcessingStore(
       });
       return row?.output ? stepOutputSchema.parse(row.output).visuals : [];
     },
+    async sourceCoverage(workspaceId, workId, runId) {
+      const rows = await db.runStep.findMany({
+        where: {
+          workspaceId,
+          stage: 'source-coverage',
+          run: {
+            workId,
+            ...(runId ? { id: runId } : { kind: 'work.analysis' }),
+          },
+        },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        select: { output: true },
+      });
+      return rows.flatMap(({ output }) => {
+        const coverage = stepOutputSchema.parse(output).sourceCoverage;
+        return coverage == null ? [] : [coverage];
+      });
+    },
     async list(workspaceId, workId) {
       return (
         await db.run.findMany({
           where: { workspaceId, workId, kind: { in: pipelineKinds } },
-          include: { steps: { orderBy: { updatedAt: 'asc' } } },
+          include: {
+            steps: {
+              where: { stage: { not: 'source-coverage' } },
+              orderBy: { updatedAt: 'asc' },
+            },
+          },
           orderBy: { createdAt: 'desc' },
           take: 20,
         })
@@ -377,7 +531,11 @@ export function createWorkProcessingStore(
     },
     async cancel(workspaceId, workId) {
       await db.run.updateMany({
-        where: { workspaceId, workId, status: { in: ['queued', 'running'] } },
+        where: {
+          workspaceId,
+          workId,
+          status: { in: ['queued', 'running', 'waiting', 'stopped'] },
+        },
         data: { status: 'cancelled', attemptToken: null, leaseUntil: null },
       });
     },

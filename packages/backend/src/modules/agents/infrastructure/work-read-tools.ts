@@ -15,14 +15,31 @@ import type { encodeModelFieldValue } from './model-field-value';
 
 const defaultMaxReads = 24;
 const readLimitResponse = { status: 'read_limit_reached' } as const;
+const repeatedReadResponse = {
+  ...readLimitResponse,
+  reason: 'repeated_read',
+} as const;
 const readLimitSchema = z.object({
   status: z.literal(readLimitResponse.status),
+  reason: z.literal(repeatedReadResponse.reason).optional(),
 });
+const immutableReads = new Set([
+  'read-work-source',
+  'read-source-batch',
+  'read-work-fragment',
+  'read-work-table',
+  'read-work-original',
+  'search-work-sources',
+]);
 const textPageSchema = z.object({
   text: z.string(),
   nextOffset: z.number().nullable(),
 });
 const sourcePageSchema = textPageSchema.extend({
+  revision: z.number().optional(),
+  fragmentId: z.string().optional(),
+  totalLength: z.number().optional(),
+  sourceDelivery: z.string().optional(),
   locations: z
     .array(
       z.object({
@@ -34,6 +51,7 @@ const sourcePageSchema = textPageSchema.extend({
     )
     .optional(),
 });
+const catalogResponse = { status: 'use_fragment_catalog' } as const;
 
 type SourceInput = Pick<
   WorkReadContext,
@@ -51,6 +69,18 @@ type SourceInput = Pick<
   }[];
   listSourceMetadata?: boolean;
   listSourceImages?(documentId: string): Promise<string[]>;
+  completeCatalogs?: ReadonlySet<string>;
+  preparedPage?(
+    documentId: string,
+    offset: number,
+    text: string,
+    toolCallId?: string,
+  ):
+    | Pick<
+        z.infer<typeof sourcePageSchema>,
+        'revision' | 'fragmentId' | 'totalLength' | 'sourceDelivery'
+      >
+    | undefined;
   material?: ReturnType<typeof createMaterialReadProof>;
   onSourcePage?(
     documentId: string,
@@ -65,6 +95,7 @@ function createWorkSourceTools(input: SourceInput) {
   const maxReads = input.maxReads ?? defaultMaxReads;
   let reads = 0;
   let denied = false;
+  let lastRead: { key: string; count: number } | undefined;
   const readLimitReached = () => reads >= maxReads;
   const withHistory = async <T>(
     tool: string,
@@ -72,16 +103,39 @@ function createWorkSourceTools(input: SourceInput) {
     execute: () => Promise<T>,
   ) => {
     const payload = JSON.stringify({ tool, arguments: args });
-    let result: T | typeof readLimitResponse;
+    let result: T | typeof readLimitResponse | typeof repeatedReadResponse;
     try {
       signal.throwIfAborted();
       await input.assertCurrent();
-      const allowed = input.reserveRead
-        ? await input.reserveRead(maxReads)
-        : !readLimitReached();
+      // Permit retries after compaction and allow revisiting a range after
+      // doing other work. Stop a model that keeps asking the identical read.
+      if (input.completeCatalogs && immutableReads.has(tool)) {
+        const address = Object.entries(args).filter(
+          ([name]) => name !== 'materialFindings',
+        );
+        const key = JSON.stringify([tool, address]);
+        lastRead = {
+          key,
+          count: lastRead?.key === key ? lastRead.count + 1 : 1,
+        };
+      } else {
+        lastRead = undefined;
+      }
+      const repeats = (lastRead?.count ?? 0) > 3;
+      const allowed =
+        !repeats &&
+        (input.reserveRead
+          ? await input.reserveRead(maxReads)
+          : !readLimitReached());
       if (allowed) reads++;
       else denied = true;
-      result = allowed ? await execute() : readLimitResponse;
+      result = allowed
+        ? await execute()
+        : repeats
+          ? repeatedReadResponse
+          : readLimitResponse;
+      signal.throwIfAborted();
+      await input.assertCurrent();
     } catch (error) {
       await input.traceTool?.({
         input: payload,
@@ -94,9 +148,11 @@ function createWorkSourceTools(input: SourceInput) {
     await input.traceTool?.({
       input: payload,
       output: JSON.stringify(result),
-      ...(result === readLimitResponse
-        ? { status: 'failed', errorCode: 'CONTEXT_TOOL_LIMIT' }
-        : { status: 'succeeded' }),
+      ...(result === repeatedReadResponse
+        ? { status: 'failed', errorCode: 'CONTEXT_TOOL_REPEAT_LIMIT' }
+        : result === readLimitResponse
+          ? { status: 'failed', errorCode: 'CONTEXT_TOOL_LIMIT' }
+          : { status: 'succeeded' }),
     });
     return result;
   };
@@ -107,16 +163,26 @@ function createWorkSourceTools(input: SourceInput) {
     inputSchema: z.object({
       documentId: z.uuid(),
       imagePath: z.string().max(240).nullable().default(null),
-      offset: z.number().int().min(0).max(2_000_000).default(0),
+      offset: z
+        .number()
+        .int()
+        .min(0)
+        .max(4 * 1024 * 1024)
+        .default(0),
       ...input.material?.input,
     }),
-    outputSchema: z.union([sourcePageSchema, readLimitSchema]),
+    outputSchema: z.union([
+      sourcePageSchema,
+      readLimitSchema,
+      z.object({ status: z.literal(catalogResponse.status) }),
+    ]),
     execute: (args, context) => {
       const { documentId, imagePath, offset } = args;
       return withHistory(
         'read-work-source',
         { documentId, imagePath, offset },
         async () => {
+          if (input.completeCatalogs?.has(documentId)) return catalogResponse;
           const source = await input.readSource(documentId, imagePath);
           const end = Math.min(source.length, offset + input.pageCharacters);
           const text = source.slice(offset, end);
@@ -168,6 +234,13 @@ function createWorkSourceTools(input: SourceInput) {
           return {
             text,
             nextOffset: end < source.length ? end : null,
+            ...(imagePath === null &&
+              input.preparedPage?.(
+                documentId,
+                offset,
+                text,
+                context.agent?.toolCallId,
+              )),
             ...(locations.length && { locations }),
           };
         },
@@ -229,6 +302,9 @@ export function createWorkReadTools(
   input: WorkReadContext &
     SourceInput & {
       encodeValue?: typeof encodeModelFieldValue;
+      readExcludedObligations?(
+        field: 'debts' | 'businessDebts',
+      ): Promise<readonly unknown[]>;
       onFieldPage?(
         field: string,
         offset: number,
@@ -242,7 +318,7 @@ export function createWorkReadTools(
   const readField = createTool({
     id: 'read-work-field',
     description:
-      'Прочитать актуальное поле работы, ручное решение и кандидаты. Большие значения читать по nextOffset.',
+      'Прочитать актуальное поле работы, ручное решение, вопросы с основаниями и кандидатов. Большие значения читать по nextOffset.',
     inputSchema: z.object({
       field: fieldKeySchema,
       offset: z.number().int().min(0).max(2_000_000).default(0),
@@ -274,6 +350,16 @@ export function createWorkReadTools(
             : facts.values[field],
           manual: facts.manual.includes(field),
           confirmed: facts.confirmed.includes(field),
+          ...(facts.questions && {
+            questions: facts.questions.filter(
+              (question) => question.field === field,
+            ),
+          }),
+          ...(facts.needsReview?.includes(field) && { needsReview: true }),
+          ...(input.readExcludedObligations &&
+            (field === 'debts' || field === 'businessDebts') && {
+              excludedObligations: await input.readExcludedObligations(field),
+            }),
           ...(field === 'employmentIncome' &&
             hasEmploymentFields(input.fields) && {
               employment: assessEmployment(

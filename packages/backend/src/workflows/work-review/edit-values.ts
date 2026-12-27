@@ -29,6 +29,7 @@ import type { WorkDependencies } from '../work-dependencies';
 import type { WorkPackage } from '../work-package';
 
 import { type DraftReviewAccess, requireDraftActor } from './draft-revisions';
+import { editDuringAnalysis } from './edit-during-analysis';
 import { validateObligationEvidence } from './obligation-evidence';
 
 type EditDeps = Pick<
@@ -140,7 +141,9 @@ function saveWorkEdit(
     },
     async ({ work, documents }) => {
       await validate?.(documents);
-      return (tx) => apply(tx, deps.resolvePackage(work.packageVersion));
+      const pack = deps.resolvePackage(work.packageVersion);
+      return (tx) =>
+        editDuringAnalysis(deps, tx, scope, input, work, () => apply(tx, pack));
     },
   );
 }

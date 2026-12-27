@@ -12,6 +12,7 @@ import { openEventStream } from './sse';
 
 function clearsChat(kind?: string) {
   return (
+    kind === 'processing.stopped' ||
     kind === 'sources.deleting' ||
     kind === 'sources.erased' ||
     kind === 'work.deleting'

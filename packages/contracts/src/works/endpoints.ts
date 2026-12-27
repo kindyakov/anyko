@@ -198,6 +198,56 @@ export const getWorkAgentHistory = endpoint({
   invalid: 'INVALID_WORK_INPUT',
 });
 
+export const stopWorkAgentRun = endpoint({
+  summary: 'Останавливает поручение и отзывает право активной попытки',
+  method: 'POST',
+  path: '/workspaces/:workspaceId/works/:workId/runs/:runId/stop',
+  params: workParams.extend({ runId: uuid }),
+  response: json(z.object({ runId: uuid, status: z.literal('stopped') })),
+  status: 200,
+  errors: [
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'REVISION_CONFLICT',
+    'INVALID_WORK_INPUT',
+    'INVALID_IDEMPOTENCY_KEY',
+    'IDEMPOTENCY_CONFLICT',
+    'IDEMPOTENCY_IN_PROGRESS',
+  ],
+  invalid: 'INVALID_WORK_INPUT',
+  idempotency: 'key',
+});
+
+export const resumeWorkAgentRun = endpoint({
+  summary: 'Возвращает остановленное поручение или ответ юриста в очередь',
+  method: 'POST',
+  path: '/workspaces/:workspaceId/works/:workId/runs/:runId/resume',
+  params: workParams.extend({ runId: uuid }),
+  body: json(
+    z.strictObject({
+      revision: z.number().int().nonnegative(),
+      answer: z.string().trim().min(1).max(4000).optional(),
+    }),
+  ),
+  response: json(z.object({ runId: uuid, status: z.literal('queued') })),
+  status: 202,
+  errors: [
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'REVISION_CONFLICT',
+    'INVALID_WORK_INPUT',
+    'CLEANUP_PENDING',
+    'WORK_BUSY',
+    'LLM_NOT_CONFIGURED',
+    'CONNECTION_REVOKED',
+    'INVALID_IDEMPOTENCY_KEY',
+    'IDEMPOTENCY_CONFLICT',
+    'IDEMPOTENCY_IN_PROGRESS',
+  ],
+  invalid: 'INVALID_WORK_INPUT',
+  idempotency: 'key',
+});
+
 export const listWorkChatMessages = endpoint({
   summary: 'Возвращает сообщения и автоматические запуски агента работы',
   method: 'GET',
@@ -211,7 +261,7 @@ export const listWorkChatMessages = endpoint({
 });
 
 export const createWorkChatMessage = endpoint({
-  summary: 'Ставит сообщение для агента работы в очередь обработки',
+  summary: 'Ставит сообщение в очередь или уточняет указанное поручение агента',
   method: 'POST',
   path: '/workspaces/:workspaceId/works/:workId/messages',
   params: workParams,
@@ -324,12 +374,18 @@ export const getWorkDocumentImage = endpoint({
 });
 
 export const analyzeWork = endpoint({
-  summary: 'Принимает поручение по выбранным исходным документам работы',
+  summary:
+    'Принимает поручение по выбранным материалам или по изменениям состава работы',
   method: 'POST',
   path: '/workspaces/:workspaceId/works/:workId/analyze',
   params: workParams,
   body: json(
-    z.strictObject({ documentIds: workDocumentSelectionSchema }).optional(),
+    z
+      .union([
+        z.strictObject({ documentIds: workDocumentSelectionSchema }),
+        z.strictObject({ intent: z.literal('include-new') }),
+      ])
+      .optional(),
   ),
   response: json(z.object({ status: z.literal('queued'), runId: z.uuid() })),
   status: 202,

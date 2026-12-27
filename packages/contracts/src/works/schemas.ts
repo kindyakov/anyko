@@ -16,6 +16,7 @@ import {
   obligationId,
   obligationStateSchema,
 } from './obligation-draft';
+import { scanCheckSchema } from './scan-check';
 export type {
   BalanceEvidence,
   ObligationEdit,
@@ -31,6 +32,7 @@ export const evidenceSchema = z
     documentId: z.uuid(),
     imagePath: z.string().max(240).nullable(),
     quote: z.string().max(2000),
+    scanCheck: scanCheckSchema.optional(),
     page: z.number().int().positive().optional(),
     fragment: z
       .strictObject({
@@ -153,11 +155,22 @@ export const workRunSchema = z.object({
     'partial',
     'failed',
     'cancelled',
+    'stopped',
+    'waiting',
   ]),
   errorCode: z.string().nullable(),
   createdAt: z.iso.datetime(),
   steps: z.array(workStepSchema),
 });
+const workAgentRunSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(['analysis', 'chat']),
+  status: z.enum(['queued', 'running', 'waiting', 'stopped']),
+  waitingForSources: z.boolean(),
+  canClarify: z.literal(true).optional(),
+  wait: z.object({ question: z.string(), remaining: z.string() }).optional(),
+});
+
 export const generationSchema = z.object({
   id: z.uuid(),
   revision: z.number().int(),
@@ -228,6 +241,36 @@ export const editChecklistLinkSchema = z.strictObject({
   decision: z.enum(['confirmed', 'rejected']),
   ocrRevision: z.number().int().positive().max(2147483647).nullable(),
 });
+export const workSourceCoverageSchema = z.array(
+  z.object({
+    documentId: z.uuid(),
+    revision: z.number().int().positive(),
+    incompleteCatalog: z.boolean(),
+    pages: z.array(
+      z.object({
+        label: z.string(),
+        hasUnreadableParts: z.literal(true).optional(),
+        originalRead: z.literal(true).optional(),
+        status: z.enum([
+          'prepared',
+          'partially_delivered',
+          'delivered',
+          'processed',
+          'unreadable',
+        ]),
+      }),
+    ),
+    remainingTables: z.array(
+      z.object({
+        fragmentId: z.string(),
+        position: z.string(),
+        remainingCharacters: z.number().int().nonnegative(),
+        incomplete: z.boolean(),
+      }),
+    ),
+  }),
+);
+
 export const workResponseSchema = z.object({
   work: workSummarySchema,
   session: agentSessionSchema.nullable().optional(),
@@ -243,8 +286,24 @@ export const workResponseSchema = z.object({
     })
     .optional(),
   documents: z.array(documentSchema),
+  sourceCoverage: workSourceCoverageSchema.optional(),
+  sourceChanges: z
+    .object({
+      processed: z.number().int().nonnegative(),
+      delivered: z.number().int().positive().optional(),
+      incomplete: z.number().int().positive().optional(),
+      added: z.array(z.uuid()),
+      recognitionUpdated: z.array(
+        z.object({
+          documentId: z.uuid(),
+          previousRevision: z.number().int().positive(),
+        }),
+      ),
+    })
+    .optional(),
   facts: factsSchema,
   runs: z.array(workRunSchema),
+  agentRuns: z.array(workAgentRunSchema).optional(),
   generations: z.array(generationSchema),
   cursor: z.string().regex(/^\d+$/),
   cleanupPending: z.boolean(),

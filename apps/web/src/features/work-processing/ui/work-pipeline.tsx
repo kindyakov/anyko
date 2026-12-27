@@ -18,7 +18,7 @@ import {
   analysisRuns,
   runProgress,
 } from '@/features/work-processing/model/pipeline';
-import { runStatusLabels } from '@/features/works';
+import { runStatusLabels, sourceReviewLabel } from '@/features/works';
 import { endpointUrl } from '@/lib/api/call';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
@@ -35,6 +35,8 @@ const runTones: Record<Run['status'], Tone> = {
   partial: 'warning',
   failed: 'danger',
   cancelled: 'neutral',
+  stopped: 'neutral',
+  waiting: 'warning',
 };
 
 export function WorkPipeline({
@@ -76,12 +78,15 @@ export function WorkPipeline({
   const outsideCount = selectedIds?.length
     ? view.documents.filter(({ id }) => !selectedIds.includes(id)).length
     : 0;
+  const review = sourceReviewLabel(view.sourceChanges);
   const refreshSources =
     view.documents.length > 0 &&
     (!current ||
-      outsideCount > 0 ||
-      (current.inputRevision !== undefined &&
-        current.inputRevision !== view.work.inputRevision));
+      (view.sourceChanges
+        ? Boolean(review)
+        : outsideCount > 0 ||
+          (current.inputRevision !== undefined &&
+            current.inputRevision !== view.work.inputRevision)));
   if (!current)
     return (
       <section className="animate-rise glass flex flex-col items-center rounded-3xl border border-white/[0.08] bg-[radial-gradient(90%_120%_at_50%_0%,#2a0a12aa,transparent_60%)] px-6 py-14 text-center">
@@ -176,7 +181,8 @@ export function WorkPipeline({
                   onClick={onAnalyze}
                 >
                   <Sparkles size={15} />
-                  {refreshSources ? 'Учесть новые' : 'Повторить извлечение'}
+                  {review ??
+                    (refreshSources ? 'Учесть новые' : 'Повторить извлечение')}
                 </Button>
               )}
           </div>

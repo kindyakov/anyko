@@ -19,11 +19,14 @@ import {
   DocumentRetryButton,
   recognitionFailureText,
 } from '@/features/document-recognition';
+import { sourceReviewLabel } from '@/features/works';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
 import { ConfirmSourceRemoval } from './confirm-source-removal';
 import { DocumentPicker } from './document-picker';
 import { OcrRevisionAction } from './ocr-revision-action';
+import { SourceChanges } from './source-changes';
+import { SourceCoverage } from './source-coverage';
 import { UploadBatch, type UploadBatchActions } from './upload-batch';
 
 type Document = WorkView['documents'][number];
@@ -77,6 +80,8 @@ export function WorkSources({
   const hasNew = previous?.documentIds?.length
     ? view.documents.some(({ id }) => !previous.documentIds?.includes(id))
     : previous && previous.inputRevision !== view.work.inputRevision;
+  const changes = view.sourceChanges;
+  const review = sourceReviewLabel(changes);
   const free = workSourceLimit - view.documents.length;
   const dropZone = view.documents.length ? (
     <DropZone
@@ -132,11 +137,17 @@ export function WorkSources({
             {view.documents.length > 0 && (
               <Button disabled={disabled.analyze} onClick={onAnalyze}>
                 <Sparkles size={16} aria-hidden />
-                {hasNew ? 'Учесть новые' : 'Заполнить'}
+                {review ?? (!changes && hasNew ? 'Учесть новые' : 'Заполнить')}
               </Button>
             )}
           </div>
         </div>
+        {changes &&
+          (review ||
+            changes.delivered !== undefined ||
+            changes.incomplete !== undefined) && (
+            <SourceChanges changes={changes} />
+          )}
         {view.documents.length > 0 && <div className="mb-4">{dropZone}</div>}
         <UploadBatch
           batch={batch}
@@ -154,6 +165,16 @@ export function WorkSources({
           >
             {documents.map((doc, index) => {
               const [label, tone] = labels[doc.status];
+              const coverage = view.sourceCoverage?.find(
+                ({ documentId, revision }) =>
+                  documentId === doc.id &&
+                  (doc.processingRevision === undefined ||
+                    doc.processingRevision === revision),
+              );
+              const unconsidered = changes?.added.includes(doc.id);
+              const ocrChanged = changes?.recognitionUpdated.some(
+                ({ documentId }) => documentId === doc.id,
+              );
               const failure =
                 doc.status === 'failed'
                   ? recognitionFailureText(doc.errorCode)
@@ -170,7 +191,19 @@ export function WorkSources({
                       {doc.filename}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <StatusPill tone={tone}>{label}</StatusPill>
+                      <StatusPill tone={tone}>
+                        {doc.status === 'succeeded' && view.sourceCoverage
+                          ? 'Подготовлен'
+                          : label}
+                      </StatusPill>
+                      {unconsidered && (
+                        <StatusPill tone="warning">Ещё не учтён</StatusPill>
+                      )}
+                      {ocrChanged && (
+                        <StatusPill tone="warning">
+                          Проверить основания
+                        </StatusPill>
+                      )}
                       <span className="text-muted text-xs">
                         <RelativeTime value={doc.createdAt} />
                       </span>
@@ -213,6 +246,7 @@ export function WorkSources({
                       </Button>
                     </Tooltip>
                   </div>
+                  {coverage && <SourceCoverage coverage={coverage} />}
                   {failure && (
                     <p className="min-w-0 basis-full rounded-lg border border-red-400/15 bg-red-500/[0.06] px-3 py-2 text-xs leading-relaxed wrap-anywhere text-red-200">
                       {failure}

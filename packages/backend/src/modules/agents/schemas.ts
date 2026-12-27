@@ -4,8 +4,25 @@ import { candidateSchema } from '../../profiles/candidate';
 import {
   type FieldKey,
   fieldKeySchema,
+  type FieldValue,
   type FieldValues,
 } from '../../profiles/fields';
+
+type Candidate = z.infer<typeof candidateSchema>;
+
+interface WorkReadQuestion {
+  id: string;
+  field: FieldKey;
+  rowId?: string | undefined;
+  column?: string | undefined;
+  explanation: string;
+  evidence: Candidate['evidence'];
+  previous: FieldValue;
+  previousEvidence: Candidate['evidence'];
+  proposed?: FieldValue | undefined;
+  resolved?: true | undefined;
+  resolution?: 'keep' | 'apply' | undefined;
+}
 
 export interface WorkFacts {
   version: 1;
@@ -13,7 +30,11 @@ export interface WorkFacts {
   manual: FieldKey[];
   confirmed: FieldKey[];
   needsReview?: FieldKey[] | undefined;
-  candidates: z.infer<typeof candidateSchema>[];
+  candidates: Candidate[];
+}
+
+export interface WorkReadFacts extends WorkFacts {
+  questions?: WorkReadQuestion[] | undefined;
 }
 
 export const agentSessionContextSchema = z

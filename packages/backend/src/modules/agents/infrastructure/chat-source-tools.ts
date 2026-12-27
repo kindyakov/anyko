@@ -1,12 +1,19 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 
+import { scanRequisiteSchema } from '../../../profiles/scan-reading';
 import type {
   ChatCitation,
   ChatSourceFragment,
   ChatSourceReader,
 } from '../application/chat';
+import type {
+  DraftSourceCoverage,
+  SourceRead,
+} from '../application/source-coverage';
 
+import { createDraftCoverageTools } from './draft-coverage-tools';
+import { sourceText } from './draft-source-context';
 import type { createMaterialReadProof } from './material-read-proof';
 import type { createWorkReadTools } from './work-read-tools';
 
@@ -41,8 +48,17 @@ export function createChatSourceTools(input: {
   signal: AbortSignal;
   withHistory: ReturnType<typeof createWorkReadTools>['withHistory'];
   material?: ReturnType<typeof createMaterialReadProof> | undefined;
+  coverage?: {
+    record(
+      toolCallId: string | undefined,
+      deliveries: SourceRead[],
+    ): string | undefined;
+    process: DraftSourceCoverage['process'];
+    progress: DraftSourceCoverage['progress'];
+    remaining: DraftSourceCoverage['remaining'];
+  };
 }) {
-  const { reader, withHistory, material } = input;
+  const { reader, withHistory, material, coverage } = input;
   const citations = new Map<string, ChatCitation>();
   const originals = new Map<string, ReturnType<ChatSourceReader['original']>>();
   const cite = (
@@ -87,6 +103,28 @@ export function createChatSourceTools(input: {
       nextOffset: end < text.length ? end : null,
     };
   };
+  function trackSlice(
+    toolCallId: string | undefined,
+    ref: { documentId: string; fragmentId: string; offset: number },
+    delivery: { revision: number; text: string },
+  ) {
+    const { documentId, fragmentId, offset } = ref;
+    const sourceDelivery = coverage?.record(
+      toolCallId,
+      delivery.text
+        ? [
+            {
+              documentId,
+              fragmentId,
+              revision: delivery.revision,
+              from: offset,
+              to: offset + delivery.text.length,
+            },
+          ]
+        : [],
+    );
+    return sourceDelivery ? { sourceDelivery } : {};
+  }
   const fragmentFor = async ({
     documentId,
     fragmentId,
@@ -145,6 +183,7 @@ export function createChatSourceTools(input: {
               fragmentId: fragment.id,
               kind: fragment.kind,
               position: fragment.position,
+              ...(fragment.partial && { partial: true }),
               excerpt: searchExcerpt(
                 content,
                 index,
@@ -171,8 +210,14 @@ export function createChatSourceTools(input: {
         const content = page(fragment.text, args.offset);
         return {
           ...content,
+          ...trackSlice(agent?.toolCallId, args, {
+            revision,
+            text: content.text,
+          }),
+          totalLength: fragment.text.length,
           origin: fragment.origin,
           position: fragment.position,
+          ...(fragment.partial && { partial: true }),
           link: markRead(
             agent?.toolCallId,
             args.documentId,
@@ -195,9 +240,15 @@ export function createChatSourceTools(input: {
         const { fragment, revision } = found;
         if (!fragment.rows?.length)
           return { status: 'table_unavailable', kind: fragment.kind };
-        const content = page(JSON.stringify(fragment.rows), args.offset);
+        const text = sourceText(fragment);
+        const content = page(text, args.offset);
         return {
           ...content,
+          ...trackSlice(agent?.toolCallId, args, {
+            revision,
+            text: content.text,
+          }),
+          totalLength: text.length,
           origin: fragment.origin,
           position: fragment.position,
           partial: fragment.partial ?? false,
@@ -215,7 +266,7 @@ export function createChatSourceTools(input: {
   async function originalAt(
     args: z.infer<typeof pageRef> & { materialFindings?: unknown },
     toolCallId: string | undefined,
-    question: string | null,
+    question: string | readonly string[],
     read: () => ReturnType<ChatSourceReader['original']>,
   ) {
     const found = await fragmentFor(args);
@@ -231,18 +282,38 @@ export function createChatSourceTools(input: {
     const common = {
       kind: original.kind,
       position: fragment.position,
+      ...(original.kind !== 'native' &&
+        original.costs && { costs: original.costs }),
     };
     if (original.kind === 'unavailable')
       return { ...common, link: cite(args.documentId, revision, fragment) };
-    const content = page(
+    const text =
       original.kind === 'native'
-        ? fragmentText(original.fragment)
-        : original.description,
-      args.offset,
-    );
+        ? coverage
+          ? sourceText(original.fragment)
+          : fragmentText(original.fragment)
+        : original.description;
+    const content = page(text, args.offset);
+    const originalReceipt =
+      original.kind === 'visual_description' &&
+      content.text &&
+      coverage?.record(toolCallId, [
+        {
+          documentId: args.documentId,
+          revision,
+          fragmentId: fragment.id,
+          original: true,
+        },
+      ]);
     return {
       ...common,
+      ...(originalReceipt && { sourceDelivery: originalReceipt }),
       ...content,
+      ...(original.kind === 'native' && {
+        ...trackSlice(toolCallId, args, { revision, text: content.text }),
+        totalLength: text.length,
+        partial: original.fragment.partial ?? false,
+      }),
       link: markRead(
         toolCallId,
         args.documentId,
@@ -278,20 +349,30 @@ export function createChatSourceTools(input: {
     createTool({
       id: 'repeat-work-original',
       description:
-        'Повторно прочитать фрагмент оригинала без подсказки для проверки обязательных реквизитов скана.',
+        'Повторно прочитать один фрагмент оригинала без подсказки. В requisites перечисли все проверяемые реквизиты этого фрагмента. Если чтения не совпадают или оригинал недоступен, сохрани вопрос для юриста.',
       inputSchema: pageRef.extend({
+        requisites: z.array(scanRequisiteSchema).min(1).max(5),
         ...material?.input,
       }),
       execute: (args, { agent }) =>
-        withHistory('repeat-work-original', args, () =>
-          originalAt(args, agent?.toolCallId, null, () =>
-            repeat(args.documentId, args.fragmentId, input.signal),
-          ),
-        ),
+        withHistory('repeat-work-original', args, () => {
+          const requisites = [...new Set(args.requisites)].sort();
+          return originalAt(args, agent?.toolCallId, requisites, () =>
+            repeat(args.documentId, args.fragmentId, requisites, input.signal),
+          );
+        }),
+    });
+  const coverageTools =
+    coverage &&
+    createDraftCoverageTools({
+      ...input,
+      cite,
+      coverage,
     });
   return {
     tools: {
       searchSources,
+      ...coverageTools,
       readFragment,
       readTable,
       readOriginal,

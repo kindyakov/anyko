@@ -7,6 +7,7 @@ import { createLogger } from '@anyko/logger';
 import { startJobWorker } from '@anyko/worker/queues';
 
 import { createDocumentAgents } from '../../../../packages/backend/src/modules/agents/infrastructure/mastra';
+import type { SourceFragment } from '../../../../packages/backend/src/modules/documents';
 import type { WorkId } from '../../../../packages/backend/src/platform/ids';
 import type { WorkspaceScope } from '../../../../packages/backend/src/platform/scope/workspace-scope';
 import { createBackend } from '../../../../packages/backend/src/runtime';
@@ -19,8 +20,17 @@ import { integrationConfig } from './composition';
 import { withWorkerTestDatabase } from './isolated-database';
 import { fixtureWorkApp } from './work-app';
 
+type FixtureToolCall = { name: string; args: Record<string, unknown> };
+
 const requestBody = z.object({
-  messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
+  messages: z.array(
+    z.object({
+      role: z.string(),
+      content: z.unknown(),
+      tool_call_id: z.string().optional(),
+      tool_calls: z.array(z.object({ id: z.string() })).nullish(),
+    }),
+  ),
   tools: z
     .array(z.object({ function: z.object({ name: z.string() }) }))
     .optional(),
@@ -44,7 +54,7 @@ export interface BflDraftFixture {
   app: ReturnType<typeof fixtureWorkApp>;
   scope: WorkspaceScope;
   workId: WorkId;
-  upload: () => Promise<string>;
+  upload: (filename?: string) => Promise<string>;
   configure: (
     operations: { changes: Record<string, unknown>[] }[],
     outcomes: string[],
@@ -54,8 +64,21 @@ export interface BflDraftFixture {
 }
 
 export function withBflDraftAgent(
-  fragments: readonly ReturnType<typeof bflDraftFragment>[],
+  fragments: readonly SourceFragment[] | (() => readonly SourceFragment[]),
   run: (fixture: BflDraftFixture) => Promise<void>,
+  script?: {
+    context: number;
+    prompt?: number;
+    markdown?: string;
+    truncated?: boolean;
+    failCoverageDelivery?: boolean;
+    draftMaxModelCalls?: number;
+    draftMaxReads?: number;
+    maxProviderCalls?: number;
+    calls(
+      body: z.infer<typeof requestBody>,
+    ): FixtureToolCall[] | Promise<FixtureToolCall[]>;
+  },
 ) {
   return () =>
     withWorkerTestDatabase(
@@ -74,12 +97,17 @@ export function withBflDraftAgent(
         let observedOutcomes: string[] | undefined;
         const agents = createDocumentAgents({
           pool,
+          draftMaxModelCalls: script?.draftMaxModelCalls,
+          draftMaxReads: script?.draftMaxReads,
           fetch: Object.assign(
             async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
               const request = new Request(url, init);
               expect(new URL(request.url).hostname).toBe('fixture.invalid');
               if (!request.url.endsWith('/chat/completions'))
-                return Response.json({ context_length: 262144 });
+                return Response.json({
+                  context_length: script?.context ?? 262144,
+                  max_prompt_tokens: script?.prompt,
+                });
               const body = requestBody.parse(await request.json());
               const received = body.messages.some(
                 ({ role }) => role === 'tool',
@@ -94,13 +122,16 @@ export function withBflDraftAgent(
                   .filter(({ role }) => role === 'tool')
                   .map(({ content }) => JSON.stringify(content));
               }
-              const calls = received
-                ? []
-                : proposed.map((operation) => ({
-                    id: crypto.randomUUID(),
-                    type: 'function',
-                    function: { name, arguments: JSON.stringify(operation) },
-                  }));
+              const planned = script
+                ? await script.calls(body)
+                : received
+                  ? []
+                  : proposed.map((args) => ({ name, args }));
+              const calls = planned.map(({ name, args }) => ({
+                id: crypto.randomUUID(),
+                type: 'function',
+                function: { name, arguments: JSON.stringify(args) },
+              }));
               return completionStream({
                 id: crypto.randomUUID(),
                 created: 1,
@@ -130,6 +161,8 @@ export function withBflDraftAgent(
           { write: () => {} },
         );
         const config = integrationConfig({ databaseUrl, redisUrl });
+        if (config.worker && script?.maxProviderCalls !== undefined)
+          config.worker.modelMaxProviderCalls = script.maxProviderCalls;
         const files = new Map<string, Uint8Array>();
         const storage = {
           exists: (key: string) => Promise.resolve(files.has(key)),
@@ -158,17 +191,22 @@ export function withBflDraftAgent(
             agents,
             storage,
             parser: {
-              parseDocument: () =>
-                Promise.resolve({
-                  markdown: fragments.map(({ text }) => text).join('\n'),
+              parseDocument: () => {
+                const parsed =
+                  typeof fragments === 'function' ? fragments() : fragments;
+                return Promise.resolve({
+                  markdown:
+                    script?.markdown ??
+                    parsed.map(({ text }) => text).join('\n'),
                   processorVersion: 'fixture',
                   images: [],
                   fragmentCatalog: {
                     version: 1,
-                    truncated: false,
-                    fragments: [...fragments],
+                    truncated: script?.truncated ?? false,
+                    fragments: [...parsed],
                   },
-                }),
+                });
+              },
               eraseAttempt: () => Promise.resolve(),
             },
           },
@@ -176,6 +214,20 @@ export function withBflDraftAgent(
         let worker: Awaited<ReturnType<typeof startJobWorker>> | undefined;
         try {
           await publishRegisteredPackages(db);
+          if (script?.failCoverageDelivery) {
+            await pool.query(`
+              CREATE FUNCTION fail_coverage_delivery() RETURNS trigger LANGUAGE plpgsql AS $$
+              BEGIN
+                IF NEW.stage = 'source-coverage' THEN
+                  RAISE EXCEPTION 'fixture cannot save coverage delivery';
+                END IF;
+                RETURN NEW;
+              END;
+              $$;
+              CREATE TRIGGER fail_coverage_delivery BEFORE UPDATE ON "RunStep"
+              FOR EACH ROW EXECUTE FUNCTION fail_coverage_delivery();
+            `);
+          }
           await api.ready();
           await backend.ready();
           worker = await startJobWorker(backend.jobs, {
@@ -207,11 +259,13 @@ export function withBflDraftAgent(
           });
 
           const read = () => api.workHttp.views.get(scope, workId);
-          async function upload() {
+          async function upload(filename = 'Синтетический.pdf') {
             const source = await api.workHttp.intake.uploadDocument(scope, {
               workId,
-              filename: 'Синтетический.pdf',
-              bytes: new TextEncoder().encode('%PDF-1.7\nSynthetic'),
+              filename,
+              bytes: new TextEncoder().encode(
+                '%PDF-1.7\nSynthetic ' + filename,
+              ),
               correlationId: crypto.randomUUID(),
               requestKey: crypto.randomUUID(),
             });
@@ -237,6 +291,7 @@ export function withBflDraftAgent(
               });
               const result = timeline.items.find((item) => item.runId === id);
               if (result && !['queued', 'running'].includes(result.status)) {
+                if (script) return result;
                 expect(observedOutcomes).toHaveLength(outcomeCodes.length);
                 for (const code of new Set(outcomeCodes)) {
                   expect(

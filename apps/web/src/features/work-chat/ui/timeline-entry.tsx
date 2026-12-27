@@ -25,6 +25,8 @@ const statuses: Record<Entry['status'], { text: string; tone: Tone }> = {
   partial: { text: 'Готово частично', tone: 'warning' },
   failed: { text: 'Ошибка', tone: 'danger' },
   cancelled: { text: 'Отменено', tone: 'neutral' },
+  stopped: { text: 'Остановлено', tone: 'neutral' },
+  waiting: { text: 'Ожидает ответа', tone: 'warning' },
 };
 
 const answerStyles =
@@ -45,28 +47,44 @@ export function TimelineEntry({
   // Запуск заполнения отображается системной отметкой в ленте.
   if (entry.kind === 'analysis') {
     return (
-      <div className="flex items-center gap-2">
-        <span aria-hidden className="h-px flex-1 bg-white/[0.08]" />
-        <button
-          type="button"
-          onClick={onDetails}
-          className="group text-muted hover:text-ink focus-visible:outline-brand-hot flex max-w-full min-w-0 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.02] py-1 pr-2 pl-3 text-xs transition-colors hover:border-white/15 focus-visible:outline-2"
-        >
-          <span className="truncate">Заполнение по файлам</span>
-          <StatusPill tone={status.tone} className="px-2 py-0.5">
-            {status.text}
-          </StatusPill>
-          <RelativeTime
-            value={entry.createdAt}
-            className="hidden text-zinc-500 sm:inline"
-          />
-          <ChevronRight
-            size={13}
-            aria-hidden
-            className="shrink-0 transition-transform group-hover:translate-x-0.5"
-          />
-        </button>
-        <span aria-hidden className="h-px flex-1 bg-white/[0.08]" />
+      <div className="grid gap-3">
+        <div className="flex items-center gap-2">
+          <span aria-hidden className="h-px flex-1 bg-white/[0.08]" />
+          <button
+            type="button"
+            onClick={onDetails}
+            className="group text-muted hover:text-ink focus-visible:outline-brand-hot flex max-w-full min-w-0 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.02] py-1 pr-2 pl-3 text-xs transition-colors hover:border-white/15 focus-visible:outline-2"
+          >
+            <span className="truncate">Заполнение по файлам</span>
+            <StatusPill tone={status.tone} className="px-2 py-0.5">
+              {status.text}
+            </StatusPill>
+            <RelativeTime
+              value={entry.createdAt}
+              className="hidden text-zinc-500 sm:inline"
+            />
+            <ChevronRight
+              size={13}
+              aria-hidden
+              className="shrink-0 transition-transform group-hover:translate-x-0.5"
+            />
+          </button>
+          <span aria-hidden className="h-px flex-1 bg-white/[0.08]" />
+        </div>
+        {entry.clarifications?.map((message, index) => (
+          <Message key={index} align="end">
+            <MessageContent>
+              <p className="text-muted self-end pr-1 text-[11px]">
+                Уточнение к поручению
+              </p>
+              <Bubble>
+                <BubbleContent className="rounded-br-md whitespace-pre-wrap">
+                  {message}
+                </BubbleContent>
+              </Bubble>
+            </MessageContent>
+          </Message>
+        ))}
       </div>
     );
   }

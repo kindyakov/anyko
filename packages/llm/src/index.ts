@@ -96,7 +96,7 @@ const llmErrorMessages = {
     'Достигнут предел отправок провайдеру в этом запуске.',
   LLM_HISTORY_UNAVAILABLE:
     'Не удалось сохранить ответ модели перед выполнением действий.',
-  LLM_READ_LIMIT: 'Достигнут предел чтений при итоговой сверке.',
+  LLM_READ_LIMIT: 'Достигнут предел инструментальных чтений.',
   LLM_REQUEST_REJECTED: 'Провайдер модели отклонил запрос.',
 } satisfies Record<LlmErrorCode, string>;
 

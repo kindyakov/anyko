@@ -1,3 +1,4 @@
+import type { WorkspaceActorScope } from '../../modules/access';
 import type { ChatMode } from '../../modules/agents';
 import { usesDraftHistory } from '../../modules/facts';
 import { WorkError } from '../../modules/works';
@@ -10,6 +11,8 @@ import type { WorkDependencies } from '../work-dependencies';
 import { requireCleanSources, requireWork, workLockKey } from '../work-guards';
 import { workRunRequest } from '../work-run-request';
 
+import { clarifyWorkAnalysis } from './clarify-analysis';
+
 export function createWorkChat(
   deps: Pick<
     WorkDependencies,
@@ -21,6 +24,7 @@ export function createWorkChat(
     | 'uow'
     | 'works'
   >,
+  actorScope: WorkspaceActorScope,
 ) {
   const feed = deps.chatProgress;
   return {
@@ -70,8 +74,19 @@ export function createWorkChat(
             page,
             pageSize,
           );
+          const clarifications =
+            await deps.agents.internal.history.clarifications(
+              { workspaceId: scope.workspaceId, workId },
+              timeline.items.flatMap(({ kind, runId }) =>
+                kind === 'analysis' ? [runId] : [],
+              ),
+            );
           return {
             ...timeline,
+            items: timeline.items.map((item) => {
+              const messages = clarifications.get(item.runId);
+              return { ...item, ...(messages && { clarifications: messages }) };
+            }),
             page,
             pageSize,
             canSend,
@@ -85,6 +100,7 @@ export function createWorkChat(
       input: {
         workId: WorkId;
         userText: string;
+        runId?: string;
         correlationId: string;
         mode?: ChatMode;
         editTarget?: AgentDraftTarget;
@@ -92,6 +108,14 @@ export function createWorkChat(
       },
     ) {
       scope.require(workCommandPolicy.chat.right);
+      if (input.runId) {
+        if (input.mode || input.editTarget)
+          throw new WorkError('INVALID_WORK_INPUT');
+        return clarifyWorkAnalysis(deps, actorScope, scope, {
+          ...input,
+          runId: input.runId,
+        });
+      }
       const { workspaceId } = scope;
       const {
         workId,

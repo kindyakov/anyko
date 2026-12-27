@@ -8,7 +8,7 @@ import type {
 import type { AnalysisGoal } from '../../profiles/analysis-plan';
 import type { FieldDefinition, FieldKey } from '../../profiles/fields';
 
-import type { AgentSessionContext, WorkFacts } from './schemas';
+import type { AgentSessionContext, WorkFacts, WorkReadFacts } from './schemas';
 export type { FieldDefinition, AgentSessionContext, WorkFacts };
 import type {
   ModelConnection,
@@ -29,6 +29,7 @@ import type {
 export { fieldWriteTool } from './application/chat';
 export type {
   ChatMode,
+  ChatOriginalRead,
   ChatSourceFragment,
   ChatSourceReader,
 } from './application/chat';
@@ -46,6 +47,8 @@ import type {
   ObservedMaterialFinding,
 } from './application/material-findings';
 import type { AgentSessionStore } from './application/session';
+import type { DraftSourceCoverage } from './application/source-coverage';
+export type { DraftSourceCoverage } from './application/source-coverage';
 export {
   parseMaterialFindings,
   type MaterialLocation,
@@ -64,8 +67,8 @@ interface AgentUsage {
 }
 export interface WorkReadContext {
   fields: FieldDefinition[];
-  facts: WorkFacts;
-  currentFacts?(): Promise<WorkFacts>;
+  facts: WorkReadFacts;
+  currentFacts?(): Promise<WorkReadFacts>;
   candidates: WorkFacts['candidates'];
   assertCurrent(): Promise<void>;
   readSource(documentId: string, imagePath: string | null): Promise<string>;
@@ -231,7 +234,7 @@ export interface DocumentAgents {
       modelId: string;
       enableReasoning?: boolean;
       previousContext: AgentSessionContext | null;
-      documents: { id: string; filename: string }[];
+      documents: { id: string; filename: string; revision?: number }[];
       listSourceImages(documentId: string): Promise<string[]>;
       messages: AgentChatMessage[];
       userText: string;
@@ -243,7 +246,32 @@ export interface DocumentAgents {
       appliedFields: AgentFieldChange['field'][];
       draftOperations?: {
         mode: 'fill' | 'edit';
+        sourceCoverage?: DraftSourceCoverage;
+        materialChanges?: {
+          added: readonly string[];
+          recognitionUpdated: readonly {
+            documentId: string;
+            previousRevision: number;
+          }[];
+        };
+        readExcludedObligations?: (field: 'debts' | 'businessDebts') => Promise<
+          readonly {
+            id: string;
+            cells: Record<string, string | null>;
+            reason: string;
+          }[]
+        >;
         target?: AgentDraftTarget;
+        continuation?: { question: string; remaining: string; answer: string };
+        review?: {
+          messages: readonly string[];
+          changes: readonly {
+            field: string;
+            before: unknown;
+            after: unknown;
+          }[];
+          previousProposals?: readonly { field: string; value: unknown }[];
+        };
         accept(
           calls: readonly { toolCallId: string; input: string }[],
         ): Promise<void>;
@@ -269,6 +297,7 @@ export interface DocumentAgents {
               status: 'applied' | 'rejected' | 'unchanged';
               errorCode?: string | undefined;
               field?: string | undefined;
+              rowId?: string | undefined;
               proposalRejection?: string | undefined;
               createdRows?: Record<string, string> | undefined;
             }
@@ -285,6 +314,7 @@ export interface DocumentAgents {
     answer: string;
     reasoning?: string;
     citations?: ChatCitation[];
+    wait?: { question: string; remaining: string };
     usage: AgentUsage;
   }>;
   eraseThread(threadId: string): Promise<void>;

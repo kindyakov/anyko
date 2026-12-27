@@ -123,7 +123,9 @@ export const runStatusLabels: Record<Run['status'], string> = {
   succeeded: 'Готово',
   partial: 'Готово частично',
   failed: 'Ошибка',
-  cancelled: 'Остановлено',
+  cancelled: 'Отменено',
+  stopped: 'Остановлено',
+  waiting: 'Ожидает ответа',
 };
 export const stepStatusLabels: Record<Run['steps'][number]['status'], string> =
   {
@@ -152,7 +154,7 @@ const errors: Record<string, string> = {
   LLM_COMPLETION_LIMIT:
     'Модель не завершила разбор файла. Достигнут лимит ответа.',
   LLM_STEP_LIMIT: 'Достигнут предел обращений к модели на шаге анализа.',
-  LLM_READ_LIMIT: 'Итоговая сверка не завершена. Достигнут предел чтений.',
+  LLM_READ_LIMIT: 'Чтение материалов не завершено. Достигнут предел чтений.',
   ANALYSIS_REVIEW_INCOMPLETE:
     'Итоговая сверка не завершена. Для части пустых полей не указана причина.',
   LLM_TIMEOUT: 'Модель не завершила разбор за отведённое время.',

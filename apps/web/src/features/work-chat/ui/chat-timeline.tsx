@@ -69,6 +69,9 @@ export function ChatTimeline({
   }, [gap, isFetching, refetch]);
   const latest = firstPage?.items[0];
   const busy = latest?.status === 'queued' || latest?.status === 'running';
+  const clarificationRunId = view.agentRuns?.find(
+    ({ canClarify }) => canClarify,
+  )?.id;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -176,6 +179,7 @@ export function ChatTimeline({
         workId={workId}
         canSend={firstPage?.canSend === true && !busy}
         canEdit={firstPage?.canEdit === true}
+        clarificationRunId={clarificationRunId}
         unavailableText={
           busy
             ? 'Агент отвечает — отправка станет доступна, когда он закончит.'

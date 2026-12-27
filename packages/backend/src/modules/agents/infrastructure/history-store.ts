@@ -17,6 +17,12 @@ import type { AgentHistoryStore } from '../application/history';
 type HistoryDb = Pick<Database, 'workAgentEvent' | 'run'> &
   Partial<Pick<Database, '$transaction'>>;
 
+const lawyerMessageStage = 'lawyer-message';
+const clarificationPayload = z.strictObject({
+  version: z.number().int().positive(),
+  text: z.string().trim().min(1).max(6000),
+});
+
 const successfulWrite = (tool: string) => ({
   stage: 'chat',
   kind: 'tool',
@@ -148,6 +154,61 @@ export function createAgentHistoryStore(
   maxProviderCalls?: number,
 ): AgentHistoryStore {
   return {
+    async saveLawyerMessage(ref, { kind, ...message }) {
+      const id = newId();
+      await db.workAgentEvent.create({
+        data: {
+          id,
+          ...ref,
+          interactionId: id,
+          stage: lawyerMessageStage,
+          kind,
+          status: 'accepted',
+          input: JSON.stringify(message),
+        },
+        select: { id: true },
+      });
+      return id;
+    },
+    async clarifications(scope, runIds, throughVersion = Infinity) {
+      if (!runIds.length) return new Map();
+      const rows = await db.workAgentEvent.findMany({
+        where: {
+          ...scope,
+          runId: { in: runIds },
+          stage: lawyerMessageStage,
+          kind: 'clarification',
+        },
+        select: { runId: true, input: true },
+      });
+      const messages = rows.map(({ runId, input }) => ({
+        runId,
+        ...clarificationPayload.parse(
+          input === null ? null : JSON.parse(input),
+        ),
+      }));
+      const byRun = new Map<string, string[]>();
+      for (const { runId, version, text } of messages.sort(
+        (a, b) => a.version - b.version,
+      )) {
+        if (version > throughVersion) continue;
+        const previous = byRun.get(runId);
+        if (previous) previous.push(text);
+        else byRun.set(runId, [text]);
+      }
+      return byRun;
+    },
+    async lawyerAnswer(ref, id) {
+      const row = await db.workAgentEvent.findFirst({
+        where: { ...ref, id, stage: lawyerMessageStage, kind: 'answer' },
+        select: { input: true },
+      });
+      return row?.input === undefined
+        ? null
+        : z
+            .strictObject({ text: z.string().trim().min(1).max(4000) })
+            .parse(row.input === null ? null : JSON.parse(row.input)).text;
+    },
     record(ref) {
       return {
         async tool(event) {
@@ -296,9 +357,10 @@ export function createAgentHistoryStore(
         select: { id: true },
       });
       if (!run) return null;
+      const where = { ...ref, stage: { not: lawyerMessageStage } };
       const [events, total, groups] = await Promise.all([
         db.workAgentEvent.findMany({
-          where: ref,
+          where,
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           skip: (page - 1) * pageSize,
           take: pageSize,
@@ -309,7 +371,7 @@ export function createAgentHistoryStore(
             runId: true,
           },
         }),
-        db.workAgentEvent.count({ where: ref }),
+        db.workAgentEvent.count({ where }),
         db.workAgentEvent.groupBy({
           where: { workspaceId, workId, kind: 'provider' },
           by: ['runId', 'stage', 'documentId'],

@@ -84,8 +84,17 @@ export function groupCreditorObligations(
   return groups;
 }
 
+export function normalizeObligationContractNumber(
+  value: string | null | undefined,
+) {
+  return normalized(value?.trimStart().replace(/^№\s*/u, '')).replace(
+    /\s+/gu,
+    '',
+  );
+}
+
 const contractNumber = (row: DebtRow) =>
-  normalized(row.contractNumber).replace(/^№\s*/, '').replace(/\s+/g, '');
+  normalizeObligationContractNumber(row.contractNumber);
 
 export function sameObligation(a: DebtRow, b: DebtRow) {
   if (!sameCreditor(a, b)) return false;

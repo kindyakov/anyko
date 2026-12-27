@@ -6,6 +6,7 @@ import { changeWork } from '../change-work';
 import type { WorkDependencies } from '../work-dependencies';
 
 import { type DraftReviewAccess, requireDraftActor } from './draft-revisions';
+import { editDuringAnalysis } from './edit-during-analysis';
 
 export const resolveDraftQuestion =
   (
@@ -43,28 +44,35 @@ export const resolveDraftQuestion =
       ({ work }) => {
         if (!usesDraftHistory(work.packageVersion))
           throw new WorkError('NOT_FOUND');
-        return async (tx) => {
-          await requireDraftActor(deps, scope, 'works.edit', tx);
-          const { fields } = deps.resolvePackage(
-            work.packageVersion,
-          ).description;
-          const updated = await deps.facts.in(tx).revisions.resolveQuestion(
-            {
-              workspaceId: scope.workspaceId,
-              workId,
-              packageVersion: work.packageVersion,
+        const pack = deps.resolvePackage(work.packageVersion);
+        const { fields } = pack.description;
+        return async (tx) =>
+          editDuringAnalysis(
+            deps,
+            tx,
+            scope,
+            { workId, revision },
+            work,
+            async () => {
+              await requireDraftActor(deps, scope, 'works.edit', tx);
+              const updated = await deps.facts.in(tx).revisions.resolveQuestion(
+                {
+                  workspaceId: scope.workspaceId,
+                  workId,
+                  packageVersion: work.packageVersion,
+                },
+                {
+                  packageVersion: work.packageVersion,
+                  previousRevision: revision,
+                  actorId: scope.userId,
+                  authorKind: 'lawyer',
+                },
+                { questionId, action },
+                fields,
+              );
+              if (!updated) throw new WorkError('NOT_FOUND');
             },
-            {
-              packageVersion: work.packageVersion,
-              previousRevision: revision,
-              actorId: scope.userId,
-              authorKind: 'lawyer',
-            },
-            { questionId, action },
-            fields,
           );
-          if (!updated) throw new WorkError('NOT_FOUND');
-        };
       },
     );
   };

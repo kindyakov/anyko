@@ -11,6 +11,7 @@ const tokens = z.number().int().min(0).max(2_147_483_647);
 const usageSchema = z.object({
   prompt_tokens: tokens.nullish(),
   completion_tokens: tokens.nullish(),
+  cost: z.number().nonnegative().nullish().catch(null),
   prompt_tokens_details: z
     .object({ cached_tokens: tokens.nullish() })
     .nullish(),
@@ -107,8 +108,9 @@ export class ProviderHistoryError extends Error {}
 
 /** Reserve a call before checking access and entering the transport. */
 export type ProviderCallObserver = (input: string | null) => Promise<{
-  finish: (result: ProviderResult) => Promise<void>;
+  finish: (result: ProviderResult, cost?: number | null) => Promise<void>;
   release: () => Promise<void>;
+  acceptResponse?: () => Promise<void>;
 }>;
 
 function readStreamResponse(raw: string) {
@@ -207,7 +209,10 @@ export function observeProviderFetch(
           ),
         };
         try {
-          await reservation.finish(result);
+          await reservation.finish(
+            result,
+            lastKnown((entry) => entry.cost),
+          );
         } catch (recordingError) {
           if (
             complete &&
@@ -219,6 +224,15 @@ export function observeProviderFetch(
             throw new ProviderHistoryError('LLM_HISTORY_UNAVAILABLE', {
               cause: recordingError,
             });
+        }
+        if (complete && reservation.acceptResponse) {
+          try {
+            await reservation.acceptResponse();
+          } catch (recordingError) {
+            throw new ProviderHistoryError('LLM_HISTORY_UNAVAILABLE', {
+              cause: recordingError,
+            });
+          }
         }
       };
       let response: Response;

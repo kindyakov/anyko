@@ -544,6 +544,7 @@ model Run {
  revision Int?
  resultKey String? @unique
  processorVersion String?
+ agentControl Json?
  attempts Int @default(0)
  workId String?
  work Work? @relation(fields:[workspaceId,workId],references:[workspaceId,id],onDelete:Cascade)

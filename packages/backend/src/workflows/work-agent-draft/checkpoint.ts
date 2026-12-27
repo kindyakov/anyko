@@ -10,6 +10,7 @@ const outcome = z.strictObject({
   status: z.enum(['applied', 'rejected', 'unchanged']),
   fields: z.array(z.string()).optional(),
   field: z.string().optional(),
+  rowId: z.string().optional(),
   errorCode: z.string().optional(),
   proposalRejection: z.string().optional(),
   createdRows: z.record(z.string(), z.uuid()).optional(),
@@ -45,6 +46,8 @@ const checkpoint = z
   .strictObject({
     version: z.literal(1),
     baseRevision: z.number().int().nonnegative(),
+    reviewVersion: z.number().int().positive().optional(),
+    baseInputRevision: z.number().int().nonnegative().optional(),
     packageVersion: z.string(),
     basis: draftBasisSchema.optional(),
     work: factsSchema,

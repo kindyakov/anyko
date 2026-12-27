@@ -2,6 +2,7 @@ import { LlmError } from '@anyko/llm';
 
 import type { WorkspaceActorScope } from '../../modules/access';
 import type { ExecutionScope } from '../../modules/processing';
+import { type SubscribeDatabaseEvents, WorkError } from '../../modules/works';
 import { isAppError } from '../../platform/errors';
 import type { RunPolicy } from '../../platform/jobs';
 import { createWorkAnalysis } from '../work-analysis';
@@ -10,11 +11,13 @@ import type { WorkDependencies } from '../work-dependencies';
 import { createWorkGenerationRun } from '../work-generation/run-generation';
 
 import { logWorkFailure } from './failure';
+import { isAgentResumeCurrent } from './run-state';
 
 // Исполнение запуска работы: захват попытки, блокировки, выбор анализа или генерации и итог при сбое.
 export function createWorkExecution(
   deps: WorkDependencies,
   actorScope: WorkspaceActorScope,
+  subscribe: SubscribeDatabaseEvents,
 ) {
   const analysis = createWorkAnalysis(deps, actorScope);
   const chat = createWorkChatRun(deps, actorScope);
@@ -39,12 +42,53 @@ export function createWorkExecution(
         });
         const timeoutMs = 1_500_000;
         const deadline = Date.now() + timeoutMs;
+        const stopped = new AbortController();
+        const checkFailed = new Error('WORK_ATTEMPT_CHECK_FAILED');
+        let observing = true;
+        const unsubscribe =
+          run.kind === 'generation'
+            ? undefined
+            : subscribe((event) => {
+                if (
+                  event !== null &&
+                  (event === 'unavailable' ||
+                    event.kind !== 'work' ||
+                    event.workspaceId !== workspaceId ||
+                    event.workId !== run.workId ||
+                    (event.eventKind !== 'processing.stopped' &&
+                      event.eventKind !== 'processing.queued'))
+                )
+                  return;
+                void attempt.assertCurrent().catch((error: unknown) => {
+                  if (!observing || stopped.signal.aborted) return;
+                  if (
+                    error instanceof Error &&
+                    error.message === 'STALE_WORK_ATTEMPT'
+                  ) {
+                    stopped.abort(error);
+                    return;
+                  }
+                  stopped.abort(checkFailed);
+                  logWorkFailure(deps.logger, run, error, {
+                    code: 'WORK_ATTEMPT_CHECK_FAILED',
+                    message: 'Не удалось проверить актуальность попытки.',
+                    operation: 'work.attempt.check',
+                    state: 'cancelled',
+                  });
+                });
+              });
         const bounded = AbortSignal.any([
+          stopped.signal,
           signal,
           lockSignal,
           AbortSignal.timeout(timeoutMs),
         ]);
-        const execute = () => {
+        const execute = async () => {
+          if (run.agentControl?.resume) {
+            const work = await deps.works.internal.get(workspaceId, run.workId);
+            if (!isAgentResumeCurrent(run, work))
+              throw new WorkError('REVISION_CONFLICT');
+          }
           if ((run.kind !== 'generation') !== (connection === 'required'))
             throw new Error('RUN_CONNECTION_POLICY_MISMATCH');
           if (run.kind === 'chat') return chat(attempt, bounded);
@@ -88,13 +132,16 @@ export function createWorkExecution(
                 .internal.event(workspaceId, run.workId, 'processing.failed');
             },
           );
-          if (!finished) return;
+          if (!finished || bounded.reason === checkFailed) return;
           logWorkFailure(deps.logger, run, error, {
             code: errorCode,
             message: 'Не удалось завершить обработку работы.',
             operation: `work.${run.kind}`,
             state: bounded.aborted ? 'cancelled' : 'failed',
           });
+        } finally {
+          observing = false;
+          unsubscribe?.();
         }
       },
     );

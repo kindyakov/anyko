@@ -16,12 +16,17 @@ import type { WorksModule } from '../../modules/works';
 import type { Clock } from '../../platform/clock';
 import type { WorkId } from '../../platform/ids';
 import type { WorkspaceScope } from '../../platform/scope/workspace-scope';
+import { projectSourceCoverage } from '../work-agent-draft/source-coverage';
 import { readFillingDates } from '../work-generation/filling-dates';
 import { requireWork, workLockKey } from '../work-guards';
 import {
   packageUpgradeTargets,
   type ResolveWorkPackage,
 } from '../work-package';
+import {
+  getSourceChanges,
+  summarizeSourceChanges,
+} from '../work-source-changes';
 
 import { workAvailability } from './work-availability';
 
@@ -100,6 +105,26 @@ export const getWork =
         : await deps.facts.queries.get(scope, workId, pack.fields);
       const { obligations, questions, ...factValues } = facts;
       const availableDocuments = new Set(documents.map(({ id }) => id));
+      const sourceRows = rows.filter(({ id }) => availableDocuments.has(id));
+      const pilot = usesDraftHistory(pack.version);
+      const showCoverage = pilot && !cleanupPending;
+      const sourceCoverage = showCoverage
+        ? projectSourceCoverage(
+            await deps.processing.internal.sourceCoverage(
+              scope.workspaceId,
+              workId,
+            ),
+            sourceRows,
+          )
+        : undefined;
+      const changes = showCoverage
+        ? await getSourceChanges(
+            deps.processing,
+            scope.workspaceId,
+            workId,
+            sourceRows,
+          )
+        : undefined;
       const availability = await workAvailability(deps, scope, workId, sources);
       return {
         work,
@@ -111,6 +136,10 @@ export const getWork =
         ...(packageUpgrades.length > 0 && { packageUpgrades }),
         fillingContext,
         documents,
+        ...(sourceCoverage && { sourceCoverage }),
+        ...(changes && {
+          sourceChanges: summarizeSourceChanges(changes, sourceCoverage ?? []),
+        }),
         facts: {
           ...factValues,
           ...(usesDraftHistory(pack.version) && {
@@ -150,6 +179,22 @@ export const getWork =
           pack.fields,
           factPolicy,
         ),
+        agentRuns:
+          cleanupPending || !pilot
+            ? []
+            : (
+                await deps.processing.internal.agentRuns(
+                  scope.workspaceId,
+                  workId,
+                )
+              ).map((run) => ({
+                ...run,
+                ...(scope.has('works.edit') &&
+                  run.kind === 'analysis' &&
+                  (run.status === 'queued' || run.status === 'running') && {
+                    canClarify: true as const,
+                  }),
+              })),
         runs: cleanupPending
           ? []
           : await deps.processing.queries.runs(scope, workId),

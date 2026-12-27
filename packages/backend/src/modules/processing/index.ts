@@ -4,6 +4,7 @@ import type { Tx } from '../../platform/transactions';
 
 import type { WorkAttempt } from './application/work-attempt';
 import type {
+  AgentControl,
   LocalSourceRevision,
   RunSourceRevision,
   WorkProcessingStore,
@@ -18,6 +19,7 @@ export {
 export type { DocumentArtifacts } from './application/ports';
 export type { WorkAttempt } from './application/work-attempt';
 export {
+  type AgentWait,
   type AnalysisCheckpoint,
   type WorkRunCommandKey,
   stepOutputSchema,
@@ -29,6 +31,7 @@ export interface WorkRunStart {
   workId: WorkId;
   kind: 'analysis' | 'generation' | 'chat';
   waitForSources?: boolean;
+  agentControl?: AgentControl;
   inputRevision: number;
   documentIds: string[];
   localSourceRevisions?: LocalSourceRevision[];
@@ -61,9 +64,16 @@ type WorkMaintenance = Pick<
   | 'eraseThreads'
   | 'commandReceipt'
   | 'rememberCommand'
+  | 'getAgentRun'
+  | 'agentRuns'
+  | 'stopAgentRun'
+  | 'resumeAgentRun'
+  | 'reviewAgentRun'
+  | 'analyzedSources'
   | 'waitingAnalyses'
   | 'releaseAnalysis'
   | 'sourceVisuals'
+  | 'sourceCoverage'
 >;
 export interface ProcessingPorts {
   readonly commands: ProcessingCommands;

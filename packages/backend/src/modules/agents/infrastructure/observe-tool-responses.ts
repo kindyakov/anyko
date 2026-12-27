@@ -25,7 +25,16 @@ export function observeToolResponses(budget: BudgetProcessor) {
         for (const message of result?.prompt ?? args.prompt) {
           if (message.role !== 'tool') continue;
           for (const part of message.content) {
-            pending.get(part.toolCallId)?.();
+            const { output } = part;
+            if (!(
+              output.type === 'json' &&
+              output.value &&
+              typeof output.value === 'object' &&
+              'errorCode' in output.value &&
+              output.value.errorCode === 'TOOL_RESULT_NOT_DELIVERED'
+            )) {
+              pending.get(part.toolCallId)?.();
+            }
             pending.delete(part.toolCallId);
           }
         }

@@ -51,9 +51,7 @@ export function ObligationEditor({
       decision.id,
       {
         decision,
-        amount: Array.isArray(savedValues)
-          ? savedValues[index]?.amount
-          : undefined,
+        cells: Array.isArray(savedValues) ? savedValues[index] : undefined,
       },
     ]),
   );
@@ -100,7 +98,7 @@ export function ObligationEditor({
             index={index}
             length={rows.length}
             decision={saved.get(row.id)?.decision}
-            savedAmount={saved.get(row.id)?.amount}
+            savedCells={saved.get(row.id)?.cells}
             disabled={disabled}
             creditors={creditors}
             errors={errors.filter(({ path }) => path[2] === index)}

@@ -62,6 +62,7 @@ const createdView = {
   discrepancyFields: [],
   documents: [],
   runs: [],
+  agentRuns: [],
   generations: [],
   cursor: '0',
   cleanupPending: false,

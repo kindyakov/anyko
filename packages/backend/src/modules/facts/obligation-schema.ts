@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { scanCheckSchema } from '../../profiles/scan-check';
+
 export const obligationId = z
   .string()
   .regex(
@@ -12,6 +14,7 @@ const balanceEvidence = z.strictObject({
 });
 const obligationCellEvidence = balanceEvidence.extend({
   quote: z.string().max(4000).optional(),
+  scanCheck: scanCheckSchema.optional(),
   independent: z.literal(true).optional(),
 });
 export type ObligationCellEvidence = z.infer<typeof obligationCellEvidence>;

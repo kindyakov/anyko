@@ -5,8 +5,9 @@ import { Button, Disclosure } from '@anyko/ui';
 
 import type { SourceSelection } from '@/features/document-recognition';
 
-export type Evidence =
-  WorkView['facts']['candidates'][number]['evidence'][number];
+import { ScanReadings } from './scan-readings';
+
+type Evidence = WorkView['facts']['candidates'][number]['evidence'][number];
 export type OpenSource = (
   document: WorkView['documents'][number],
   page?: number,
@@ -94,9 +95,15 @@ function SourceQuote({
       : 'Открыть файл';
   return (
     <figure className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-      <blockquote className="min-w-0 flex-[1_1_12rem] border-l-2 border-rose-200/25 pl-2.5 text-sm leading-5 wrap-anywhere text-zinc-300">
-        {source.quote}
-      </blockquote>
+      {source.scanCheck ? (
+        <div className="min-w-0 flex-[1_1_12rem]">
+          <ScanReadings check={source.scanCheck} quote={source.quote} />
+        </div>
+      ) : (
+        <blockquote className="min-w-0 flex-[1_1_12rem] border-l-2 border-rose-200/25 pl-2.5 text-sm leading-5 wrap-anywhere text-zinc-300">
+          {source.quote}
+        </blockquote>
+      )}
       {file && (
         <Button
           variant="ghost"

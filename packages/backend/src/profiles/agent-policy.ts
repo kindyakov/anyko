@@ -36,6 +36,7 @@ export interface AgentPolicy {
     fields: readonly FieldDefinition[],
     withChecklist: boolean,
   ) => string;
+  review?: string;
   chat?: (
     fields: readonly FieldDefinition[],
     mode: 'question' | 'edit',

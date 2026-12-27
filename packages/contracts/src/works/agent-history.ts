@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { fieldKeySchema, fieldValueSchema } from '../catalog';
 import { pageResponseSchema } from '../common';
 
-import { workRunSchema } from './schemas';
+import { workRunSchema, workSourceCoverageSchema } from './schemas';
 
 export const agentHistoryRunPage = pageResponseSchema(
   workRunSchema.pick({ id: true, status: true, createdAt: true }),
@@ -60,6 +60,7 @@ const agentHistoryEvent = z.object({
     .nullable(),
 });
 export const agentHistoryPage = pageResponseSchema(agentHistoryEvent, {
+  sourceCoverage: workSourceCoverageSchema.optional(),
   runUsage: usage,
   workUsage: usage,
   steps: z.array(

@@ -14,6 +14,7 @@ import {
   RunHistory,
 } from '@/features/work-agent-history';
 
+import { AgentOrder } from './agent-order';
 import { type ChatEntry, ChatTimeline } from './chat-timeline';
 
 export type AgentTab = 'chat' | 'journal';
@@ -101,6 +102,14 @@ export function WorkAgentPanel({
           keepMounted
           className="flex min-h-0 flex-1 flex-col data-hidden:hidden"
         >
+          {view.agentRuns?.map((order) => (
+            <AgentOrder
+              key={order.id}
+              order={order}
+              work={view.work}
+              workspaceId={workspaceId}
+            />
+          ))}
           <ChatTimeline
             workspaceId={workspaceId}
             view={view}

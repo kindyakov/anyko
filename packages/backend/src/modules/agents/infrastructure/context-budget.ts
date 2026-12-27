@@ -42,11 +42,16 @@ function* smallerToolBatches<T>(calls: T[]) {
   for (const call of calls) yield [call];
 }
 
+function savedToolResult(name: string) {
+  return name === 'applyDraftOperations' || name === 'recordSourceResult';
+}
+
 export function createWorkContextBudget(
   limits: ModelContextLimits | null,
   options: {
     preserveSourceWithoutMetadata?: boolean;
     recoveredToolCalls?: readonly string[];
+    continueDraft?(current: string): Promise<string>;
   } = {},
 ) {
   const { prompt, completion } = limits ?? fallback;
@@ -70,6 +75,7 @@ export function createWorkContextBudget(
   const limiter = new TokenLimiterProcessor(promptTokens);
   let rejected = false;
   let recoveredToolCalls = options.recoveredToolCalls;
+  let draftWindow: { start: number; anchor: Prompt[number] } | undefined;
   const reject = (): never => {
     rejected = true;
     throw new LlmError('LLM_REQUEST_REJECTED');
@@ -79,10 +85,17 @@ export function createWorkContextBudget(
     async processLLMRequest(args) {
       // Without route metadata, leave input validation to the provider.
       if (!limits && options.preserveSourceWithoutMetadata) return;
-      const current = [...args.prompt]
+      const initial = [...args.prompt]
         .reverse()
         .find((message) => message.role === 'user');
-      if (!current) return reject();
+      if (!initial) return reject();
+      let current = draftWindow?.anchor ?? initial;
+      const windowPrompt = (start: number) => [
+        ...args.prompt.filter(({ role }) => role === 'system'),
+        current,
+        ...args.prompt.slice(start),
+      ];
+      let prompt = draftWindow ? windowPrompt(draftWindow.start) : args.prompt;
 
       // Mastra selects recent messages first. Reserve the current request before older turns
       // and tool results, then emit retained messages in their original order.
@@ -102,7 +115,24 @@ export function createWorkContextBudget(
         if (!retained.has(current)) return reject();
         return retained;
       };
-      const retained = await limit(args.prompt);
+      let retained = await limit(prompt);
+      if (options.continueDraft && retained.size < prompt.length) {
+        const latest = latestToolCalls(args.prompt, initial);
+        if (latest) {
+          const content = initial.content
+            .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+            .join('');
+          current = {
+            ...initial,
+            content: [
+              { type: 'text', text: await options.continueDraft(content) },
+            ],
+          };
+          draftWindow = { start: latest.index, anchor: current };
+          prompt = windowPrompt(latest.index);
+          retained = await limit(prompt);
+        }
+      }
       if (recoveredToolCalls) {
         const toolResults = new Set(
           [...retained].flatMap((message) =>
@@ -115,21 +145,36 @@ export function createWorkContextBudget(
           return reject();
         recoveredToolCalls = undefined;
       }
-      const latest = latestToolCalls(args.prompt, current);
+      const latest = latestToolCalls(prompt, current);
       if (!latest || retained.has(latest.message))
         return {
-          prompt: args.prompt.filter((message) => retained.has(message)),
+          prompt: prompt.filter((message) => retained.has(message)),
         };
 
       // Mastra keeps a parallel batch as one group. If it cannot fit, keep a
       // smaller batch of complete calls/results in the provider request only.
-      for (const calls of smallerToolBatches(latest.calls)) {
-        const ids = new Set(calls.map(({ toolCallId }) => toolCallId));
+      const saved = options.continueDraft
+        ? latest.calls.filter(({ toolName }) => savedToolResult(toolName))
+        : [];
+      const savedIds = new Set(saved.map(({ toolCallId }) => toolCallId));
+      const optional = latest.calls.filter(
+        ({ toolCallId }) => !savedIds.has(toolCallId),
+      );
+      const batches = smallerToolBatches(optional);
+      for (const optionalCalls of [...batches, ...(saved.length ? [[]] : [])]) {
+        const ids = new Set([
+          ...savedIds,
+          ...optionalCalls.map(({ toolCallId }) => toolCallId),
+        ]);
+        if (ids.size === latest.calls.length) continue;
+        const calls = latest.calls.filter(({ toolCallId }) =>
+          ids.has(toolCallId),
+        );
         const assistant = { ...latest.message, content: calls };
-        const prompt = [
-          ...args.prompt.slice(0, latest.index),
+        const candidate = [
+          ...prompt.slice(0, latest.index),
           assistant,
-          ...args.prompt
+          ...prompt
             .slice(latest.index + 1)
             .flatMap<Prompt[number]>((message) => {
               if (message.role !== 'tool') return [message];
@@ -139,9 +184,40 @@ export function createWorkContextBudget(
               return content.length ? [{ ...message, content }] : [];
             }),
         ];
-        const trimmed = await limit(prompt);
+        const trimmed = await limit(candidate);
         if (trimmed.has(assistant))
-          return { prompt: prompt.filter((message) => trimmed.has(message)) };
+          return {
+            prompt: candidate.filter((message) => trimmed.has(message)),
+          };
+      }
+      if (options.continueDraft) {
+        // Source data remains in its immutable revision. The short response gives
+        // the agent a way to narrow a read without claiming that it got the bytes.
+        const candidate = prompt.map((message, index) =>
+          message.role === 'tool' && index > latest.index
+            ? {
+                ...message,
+                content: message.content.map((part) => ({
+                  ...part,
+                  output: savedToolResult(part.toolName)
+                    ? part.output
+                    : {
+                        type: 'json' as const,
+                        value: {
+                          errorCode: 'TOOL_RESULT_NOT_DELIVERED',
+                          action:
+                            'Сузь чтение. Ранее сохранённые результаты доступны через readSourceProgress и инструменты черновика.',
+                        },
+                      },
+                })),
+              }
+            : message,
+        );
+        const trimmed = await limit(candidate);
+        if (trimmed.has(latest.message))
+          return {
+            prompt: candidate.filter((message) => trimmed.has(message)),
+          };
       }
       return reject();
     },

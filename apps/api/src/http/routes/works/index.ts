@@ -7,6 +7,7 @@ import {
   brandWorkId,
 } from '@anyko/backend/ids';
 import type {
+  WorkAgentLifecycle,
   WorkChat,
   WorkDeletionApi,
   WorkGeneration,
@@ -48,6 +49,8 @@ import {
   removeWorkDocument,
   resolveDraftQuestion,
   restoreDraftRevision,
+  resumeWorkAgentRun,
+  stopWorkAgentRun,
   streamWorkEvents,
   streamWorkspaceEvents,
   upgradeWorkPackage,
@@ -77,6 +80,7 @@ export interface WorkHttpOptions
   subscribeEvents: SubscribeDatabaseEvents;
   views: WorkViews;
   chat: WorkChat;
+  lifecycle: WorkAgentLifecycle;
   intake: WorkIntake;
   deletion: WorkDeletionApi;
   review: WorkReview;
@@ -147,6 +151,34 @@ export function worksRoutes(
   route(app, getWork, async ({ scope, params }) =>
     presentWork(await views.get(scope, brandWorkId(params.workId))),
   );
+  route(
+    app,
+    stopWorkAgentRun,
+    async ({ scope, params, headers }) => ({
+      body: await options.lifecycle.stop(scope, {
+        workId: brandWorkId(params.workId),
+        runId: params.runId,
+        requestKey: headers['idempotency-key'],
+      }),
+      resource: null,
+    }),
+    { idempotency: 'transactional' },
+  );
+  route(
+    app,
+    resumeWorkAgentRun,
+    async ({ scope, params, headers, body }) => ({
+      body: await options.lifecycle.resume(scope, {
+        workId: brandWorkId(params.workId),
+        runId: params.runId,
+        revision: body.revision,
+        ...(body.answer && { answer: body.answer }),
+        requestKey: headers['idempotency-key'],
+      }),
+      resource: null,
+    }),
+    { idempotency: 'transactional' },
+  );
   route(app, getWorkChecklist, ({ scope, params }) =>
     views.checklist(scope, brandWorkId(params.workId)),
   );
@@ -191,6 +223,7 @@ export function worksRoutes(
         body: await chat.send(scope, {
           workId,
           userText: body.userText,
+          ...(body.runId && { runId: body.runId }),
           ...(body.mode && { mode: body.mode }),
           ...(body.editTarget && { editTarget: body.editTarget }),
           correlationId,
@@ -291,7 +324,7 @@ export function worksRoutes(
         workId: brandWorkId(params.workId),
         correlationId,
         requestKey: headers['idempotency-key'],
-        ...(body && { documentIds: body.documentIds }),
+        ...body,
       });
       return { body: { status: 'queued' as const, runId }, resource: null };
     },
