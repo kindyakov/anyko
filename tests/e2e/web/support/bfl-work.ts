@@ -10,11 +10,16 @@ export async function signInAsOwner(page: Page) {
   await page.getByLabel('Почта').fill(E2E_OWNER_EMAIL);
   await page.getByLabel('Пароль', { exact: true }).fill(E2E_OWNER_PASSWORD);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page).toHaveURL(/\/w\/e2e-north\/works$/u);
+  await expect(page).toHaveURL(/\/w\/[^/]+\/works$/u);
 }
 
 export async function createPilotWork(page: Page) {
   await signInAsOwner(page);
+  return createPilotWorkFromList(page);
+}
+
+export async function createPilotWorkFromList(page: Page) {
+  const worksPath = new URL(page.url()).pathname + '/';
   await page.getByRole('button', { name: 'Новая работа' }).click();
   const dialog = page.getByRole('dialog', { name: 'Новая работа' });
   await dialog.getByLabel('Название работы').fill('Ручной черновик БФЛ');
@@ -24,7 +29,11 @@ export async function createPilotWork(page: Page) {
   await pilot.click();
   await expect(pilot).toBeChecked();
   await dialog.getByRole('button', { name: 'Создать и открыть' }).click();
-  await expect(page).toHaveURL(/\/w\/e2e-north\/works\/[0-9a-f-]+$/u);
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname.startsWith(worksPath) &&
+      /^[0-9a-f-]+$/u.test(url.pathname.slice(worksPath.length)),
+  );
   const url = new URL(page.url());
   return {
     endpoint: '/api/v1' + url.pathname.replace(/^\/w\//u, '/workspaces/'),

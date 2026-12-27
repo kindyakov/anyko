@@ -82,6 +82,7 @@ try {
   for (const workspace of [
     { id: 'e2e-north', name: 'E2E Север' },
     { id: 'e2e-south', name: 'E2E Юг' },
+    { id: 'e2e-standalone', name: 'E2E Юрист без модели' },
   ]) {
     await db.anykoWorkspace.create({ data: workspace });
     await grantMembership(db, {
@@ -89,6 +90,7 @@ try {
       userId: owner.user.id,
       role: 'owner',
     });
+    if (workspace.id === 'e2e-standalone') continue;
     await provisionLlm({
       databaseUrl: config.E2E_DATABASE_URL,
       encryptionKey: config.LLM_CONFIG_ENCRYPTION_KEY,

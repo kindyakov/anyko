@@ -7,6 +7,7 @@ import {
   personalDebts,
 } from './support/bfl-debts';
 import { createPilotWork, saveDraft } from './support/bfl-work';
+import { modelCalls } from './support/model-calls';
 
 const backend = 'http://127.0.0.1:3031';
 
@@ -15,6 +16,7 @@ for (const width of [1440, 390]) {
     page,
     context,
   }) => {
+    const calls = await modelCalls(page);
     await page.setViewportSize({ width, height: 900 });
     const { endpoint } = await createPilotWork(page);
     const workUrl = page.url();
@@ -82,6 +84,7 @@ for (const width of [1440, 390]) {
       await updated;
       await expect(amount).toBeFocused();
       await expect(amount).toHaveValue('12000,3');
+      expect(await modelCalls(page)).toBe(calls);
     } finally {
       await expect(
         await other.request.post(backend + '/__e2e/ocr/release'),

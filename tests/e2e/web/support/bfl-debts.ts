@@ -4,7 +4,7 @@ import { openDrafts, openFields } from './bfl-work';
 
 export const bankSource = '04-bank-vtb-current.docx';
 
-export async function uploadBankSource(page: Page) {
+async function uploadBankSource(page: Page) {
   await page
     .getByLabel('Файлы клиента')
     .setInputFiles('tests/fixtures/bfl-acceptance/active/' + bankSource);
