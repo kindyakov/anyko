@@ -105,9 +105,18 @@ const parser: DocumentParser = {
   },
   async eraseAttempt() {},
 };
+let modelCalls = 0;
+const modelFetch = Object.assign(
+  (...args: Parameters<typeof chatModelFetch>) => {
+    modelCalls += 1;
+    return chatModelFetch(...args);
+  },
+  { preconnect: chatModelFetch.preconnect },
+);
 const agents: DocumentAgents = {
-  ...createDocumentAgents({ pool: fixturePool, fetch: chatModelFetch }),
+  ...createDocumentAgents({ pool: fixturePool, fetch: modelFetch }),
   async describe() {
+    modelCalls += 1;
     await delay();
     return {
       description: 'Тестовое изображение',
@@ -115,10 +124,12 @@ const agents: DocumentAgents = {
     };
   },
   async extract() {
+    modelCalls += 1;
     await delay();
     return { candidates: [], usage: { inputTokens: 0, outputTokens: 0 } };
   },
   async reconcile() {
+    modelCalls += 1;
     await delay();
     return {
       summary: 'Тестовый контекст',
@@ -203,6 +214,7 @@ try {
     },
     ready: () => jobs.state() === 'ready',
   })
+    .get('/__e2e/model-calls', () => ({ count: modelCalls }))
     .post('/__e2e/ocr/hold', () => {
       ocrHeld = true;
     })
