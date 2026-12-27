@@ -18,7 +18,10 @@ import {
 
 import { agentHistoryPage, agentHistoryRunPage } from './agent-history';
 import { workChatMessage, workChatTimeline } from './chat';
-import { draftRevisionHistorySchema } from './draft-revisions';
+import {
+  draftRevisionHistorySchema,
+  draftRevisionPageSize,
+} from './draft-revisions';
 import {
   createdWorkResponseSchema,
   createWorkSchema,
@@ -486,12 +489,12 @@ export const confirmWork = endpoint({
   idempotency: 'natural',
 });
 
-export const getDraftRevisions = endpoint({
+export const listDraftRevisions = endpoint({
   summary: 'Показывает изменения черновика и историю редакций',
   method: 'GET',
   path: '/workspaces/:workspaceId/works/:workId/draft-revisions',
   params: workParams,
-  query: pageQuery(workPageSizeSchema, defaultWorkPageSize, {}),
+  query: pageQuery(z.number().int().min(1).max(100), draftRevisionPageSize, {}),
   response: json(draftRevisionHistorySchema),
   status: 200,
   errors: ['FORBIDDEN', 'NOT_FOUND', 'CLEANUP_PENDING', 'INVALID_WORK_INPUT'],
@@ -501,9 +504,9 @@ export const getDraftRevisions = endpoint({
 export const restoreDraftRevision = endpoint({
   summary: 'Восстанавливает прежнее состояние черновика новой редакцией',
   method: 'POST',
-  path: '/workspaces/:workspaceId/works/:workId/draft-revisions/:targetRevision/restore',
+  path: '/workspaces/:workspaceId/works/:workId/draft-revisions/:draftRevisionId/restore',
   params: workParams.extend({
-    targetRevision: z.coerce
+    draftRevisionId: z.coerce
       .number<string | number>()
       .int()
       .min(0)

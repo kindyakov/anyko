@@ -2,9 +2,8 @@ import type { WorkView } from '@anyko/contracts/works';
 import { Button, Notice } from '@anyko/ui';
 
 import { draftActionError, useDraftAction } from '../../api/draft-revisions';
+import { type OpenSource, SourceFragments } from '../review/source-fragments';
 import { CandidateValue } from '../work-fields';
-
-import { type OpenSource, SourceFragments } from './source-fragments';
 
 type Question = NonNullable<WorkView['facts']['questions']>[number];
 

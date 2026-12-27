@@ -20,12 +20,13 @@ import {
   sameReviewValue,
 } from '@/features/fact-review/model/review';
 
+import { DraftQuestions } from '../revisions/questions';
+
 import { ReviewFieldActions } from './actions/review-field-actions';
 import { candidateFindingGroups } from './candidate-findings';
 import { CandidateOption, CandidateOptionsIntro } from './candidate-option';
 import { CourtChoices } from './court-choices';
 import { CurrentCandidateValue } from './current-candidate-value';
-import { DraftQuestions } from './draft-question-card';
 import { FieldCardHeader } from './field-card-header';
 import { type Findings, FindingSources } from './finding-sources';
 import type { OpenSource } from './source-fragments';

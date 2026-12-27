@@ -31,7 +31,6 @@ import {
   editWorkDocumentRecognition,
   editWorkTitle,
   generateWork,
-  getDraftRevisions,
   getWork,
   getWorkAgentHistory,
   getWorkChecklist,
@@ -40,6 +39,7 @@ import {
   getWorkDocumentResult,
   getWorkDocumentSource,
   getWorkPostalCode,
+  listDraftRevisions,
   listWorkAnalysisRuns,
   listWorkChatMessages,
   listWorks,
@@ -343,13 +343,13 @@ export function worksRoutes(
     await review.confirmFacts(scope, { ...body, workId });
     return presentWork(await views.get(scope, workId));
   });
-  route(app, getDraftRevisions, ({ scope, params, query }) =>
+  route(app, listDraftRevisions, ({ scope, params, query }) =>
     review.revisions(scope, { workId: brandWorkId(params.workId), ...query }),
   );
   route(app, restoreDraftRevision, async ({ scope, params, body }) => {
     await review.restoreRevision(scope, {
       workId: brandWorkId(params.workId),
-      targetRevision: params.targetRevision,
+      targetRevision: params.draftRevisionId,
       revision: body.revision,
     });
     return { status: 'updated' as const };

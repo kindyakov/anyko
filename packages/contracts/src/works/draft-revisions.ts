@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { fieldKeySchema, fieldValueSchema } from '../catalog';
+import { pageResponseSchema } from '../common';
 
 import { evidenceSchema } from './schemas';
 
@@ -14,23 +15,21 @@ const change = z.strictObject({
   afterQuestions: z.number().int().nonnegative(),
 });
 
-export const draftRevisionHistorySchema = z.strictObject({
+const draftRevision = z.strictObject({
+  revision: z.number().int().positive(),
+  previousRevision: z.number().int().nonnegative(),
+  createdAt: z.iso.datetime(),
+  restoredFrom: z.number().int().nonnegative().nullable(),
+  author: z.strictObject({
+    kind: z.enum(['lawyer', 'agent']),
+    id: z.string().min(1),
+    name: z.string().nullable(),
+  }),
+  changes: z.array(change),
+});
+export const draftRevisionPageSize = 10;
+export const draftRevisionHistorySchema = pageResponseSchema(draftRevision, {
   baselineRevision: z.number().int().nonnegative().nullable(),
   changes: z.array(change),
-  items: z.array(
-    z.strictObject({
-      revision: z.number().int().positive(),
-      previousRevision: z.number().int().nonnegative(),
-      createdAt: z.iso.datetime(),
-      restoredFrom: z.number().int().nonnegative().nullable(),
-      author: z.strictObject({
-        kind: z.enum(['lawyer', 'agent']),
-        id: z.string().min(1),
-        name: z.string().nullable(),
-      }),
-      changes: z.array(change),
-    }),
-  ),
-  total: z.number().int().nonnegative(),
 });
 export type DraftRevisionHistory = z.infer<typeof draftRevisionHistorySchema>;

@@ -5,7 +5,6 @@ import { Button, Disclosure, Notice, RelativeTime } from '@anyko/ui';
 
 import {
   draftActionError,
-  draftHistoryPageSize,
   useDraftAction,
   useDraftHistory,
 } from '../../api/draft-revisions';
@@ -116,12 +115,12 @@ export function DraftRevisions({
   if (history.isError)
     return (
       <Notice tone="warning" role="alert">
-        {draftActionError(history.error)}
+        {draftActionError(history.error, 'history')}
       </Notice>
     );
   if (!history.data) return <p role="status">Загружаем историю редакций…</p>;
 
-  const { baselineRevision, changes, items, total } = history.data;
+  const { baselineRevision, changes, items, total, pageSize } = history.data;
   const disabled =
     busy || action.isPending || !view.availability.confirm.available;
   const selected =
@@ -262,7 +261,7 @@ export function DraftRevisions({
             </Disclosure>
           ),
         )}
-        {(total > draftHistoryPageSize || page > 1) && (
+        {(total > pageSize || page > 1) && (
           <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
@@ -277,7 +276,7 @@ export function DraftRevisions({
             <Button
               variant="secondary"
               size="sm"
-              disabled={page * draftHistoryPageSize >= total}
+              disabled={page * pageSize >= total}
               onClick={() => {
                 setPage(page + 1);
               }}
