@@ -62,9 +62,10 @@ function remainingBalances(
     collection: {
       rows: collection.rows.map((row) => {
         if (row.balanceEvidence?.documentId !== documentId) return row;
+        const { balanceQuote, ...decision } = row;
         return {
-          id: row.id,
-          manual: row.manual.filter(
+          ...decision,
+          manual: decision.manual.filter(
             (column) => !balanceColumns.includes(column),
           ),
           balanceEvidence: null,

@@ -14,7 +14,7 @@ export const balanceQuote =
   'Остаток по договору B на 01.12.2026 составляет 700 руб.';
 export const balanceFragmentId = 'balance.4';
 
-export async function verifyAddressedDraftDetachment(input: {
+export type AddressedDraftScenario = {
   api: ApiBackend;
   app: ReturnType<typeof fixtureWorkApp>;
   scope: WorkspaceScope;
@@ -27,7 +27,11 @@ export async function verifyAddressedDraftDetachment(input: {
   ): void;
   checkingDraft(check: () => Promise<void>): void;
   finished(runId: string): Promise<{ status: string }>;
-}) {
+};
+
+export async function verifyAddressedDraftDetachment(
+  input: AddressedDraftScenario,
+) {
   const { api, app, scope, workId, sourceId } = input;
   const read = () => api.workHttp.views.get(scope, workId);
   const rowA = crypto.randomUUID();

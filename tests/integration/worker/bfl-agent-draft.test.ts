@@ -17,6 +17,11 @@ import {
   balanceQuote,
   verifyAddressedDraftDetachment,
 } from './scenarios/agent-draft-address';
+import {
+  creditorFragmentId,
+  creditorQuote,
+  verifySequentialDraftDetachment,
+} from './scenarios/agent-draft-two-sources';
 import { integrationConfig } from './support/composition';
 import { withWorkerTestDatabase } from './support/isolated-database';
 import { fixtureWorkApp } from './support/work-app';
@@ -28,7 +33,14 @@ const requestBody = z.object({
     .optional(),
 });
 
-test.each(['chat', 'analysis', 'address', 'overwritten', 'excluded'] as const)(
+test.each([
+  'chat',
+  'analysis',
+  'address',
+  'overwritten',
+  'excluded',
+  'two sources',
+] as const)(
   'a v16 %s turn publishes valid independent changes as one revision',
   (mode) =>
     withWorkerTestDatabase(
@@ -63,6 +75,7 @@ test.each(['chat', 'analysis', 'address', 'overwritten', 'excluded'] as const)(
           fragment('last.2', lastQuote, 'native', 2),
           fragment('scan.3', passportQuote, 'ocr', 3),
           fragment(balanceFragmentId, balanceQuote, 'native', 4),
+          fragment(creditorFragmentId, creditorQuote, 'native', 5),
         ];
         let proposed = [
           { changes: [{ field: 'firstName', value: 'Семён' }] },
@@ -293,16 +306,24 @@ test.each(['chat', 'analysis', 'address', 'overwritten', 'excluded'] as const)(
           if (
             mode === 'address' ||
             mode === 'overwritten' ||
-            mode === 'excluded'
+            mode === 'excluded' ||
+            mode === 'two sources'
           ) {
             if (!sourceId) throw new Error('DRAFT_SOURCE_MISSING');
-            await verifyAddressedDraftDetachment({
+            const verify =
+              mode === 'two sources'
+                ? verifySequentialDraftDetachment
+                : verifyAddressedDraftDetachment;
+            await verify({
               api,
               app: fixtureWorkApp(api, logger, workspaceId, userId),
               scope,
               workId,
               sourceId,
-              followUp: mode === 'address' ? undefined : mode,
+              followUp:
+                mode === 'overwritten' || mode === 'excluded'
+                  ? mode
+                  : undefined,
               finished,
               configure(operations, outcomes) {
                 proposed = operations;
