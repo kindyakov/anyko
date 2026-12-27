@@ -149,7 +149,11 @@ export function DraftRevisions({
             </p>
           </div>
           <Button
-            disabled={disabled || baselineRevision === view.work.revision}
+            disabled={
+              disabled ||
+              baselineRevision === view.work.revision ||
+              view.facts.questions === undefined
+            }
             onClick={() => {
               action.mutate({ kind: 'accept' });
             }}
@@ -215,6 +219,8 @@ export function DraftRevisions({
             {
               revision,
               previousRevision,
+              packageVersion,
+              previousPackageVersion,
               createdAt,
               author,
               restoredFrom,
@@ -230,6 +236,9 @@ export function DraftRevisions({
               <div className="pb-3">
                 <p className="text-muted py-2 text-sm">
                   <RelativeTime value={createdAt} />
+                  {packageVersion && ` · ${packageVersion}`}
+                  {previousPackageVersion &&
+                    ` · до изменения ${previousPackageVersion}`}
                 </p>
                 {restoredFrom !== null && (
                   <p className="text-sm">

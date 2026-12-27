@@ -15,6 +15,7 @@ import {
   type ViewedDocument,
 } from '@/features/document-recognition';
 import {
+  PackageUpgradeDialog,
   ReleasePreview,
   reviewSummary,
   UnsavedFactsBar,
@@ -121,6 +122,7 @@ function WorkBody({
   const [viewing, setViewing] = useState<ViewedDocument>();
   const [agentOpen, setAgentOpen] = useState(false);
   const [releasePreview, setReleasePreview] = useState(false);
+  const [comparingPackages, setComparingPackages] = useState(false);
   const [agentTab, setAgentTab] = useState<AgentTab>('chat');
   const checklist = useWorkChecklist(workspaceId, view);
   const [checklistOpen, setChecklistOpen] = useState(false);
@@ -211,6 +213,13 @@ function WorkBody({
             onAgent={() => {
               setAgentOpen((open) => !open);
             }}
+            onComparePackages={
+              view.packageUpgrades?.length && !view.cleanupPending
+                ? () => {
+                    setComparingPackages(true);
+                  }
+                : undefined
+            }
             onChecklist={
               checklist?.checklist.length && (!wide || docked)
                 ? () => {
@@ -351,6 +360,15 @@ function WorkBody({
               </Tabs.Panel>
             </div>
           </Tabs.Root>
+          {comparingPackages && Boolean(view.packageUpgrades?.length) && (
+            <PackageUpgradeDialog
+              view={view}
+              hasEdits={facts.hasEdits}
+              onClose={() => {
+                setComparingPackages(false);
+              }}
+            />
+          )}
           <ReleasePreview
             view={view}
             open={releasePreview}
