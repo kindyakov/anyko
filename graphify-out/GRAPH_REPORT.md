@@ -1,17 +1,17 @@
 # Graph Report - anyko  (2026-12-27)
 
 ## Corpus Check
-- 1151 files · ~622,901 words
+- 1151 files · ~622,932 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 30 file(s) not represented in the graph (top: (none) 6, .ttf 5, .example 4)
 
 ## Summary
-- 6948 nodes · 19878 edges · 313 communities (251 shown, 62 thin omitted)
+- 6948 nodes · 19880 edges · 313 communities (251 shown, 62 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 494 edges (avg confidence: 0.89)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `381a4bd9`
+- Built from commit: `ffcdd5f3`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1342,7 +1342,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `web/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.06306306306306306 - nodes in this community are weakly interconnected._
 - **Why does `Проектирование адресов` connect `.documents` to `modules/works/index.ts`, `features/works/index.ts`, `Tx`, `pdf_ocr.py`?**
-  _High betweenness centrality (0.060) - this node is a cross-community bridge._
+  _High betweenness centrality (0.061) - this node is a cross-community bridge._
 - **Are the 11 inferred relationships involving `createBackend()` (e.g. with `Композиция процесса` and `Последствия`) actually correct?**
   _`createBackend()` has 11 INFERRED edges - model-reasoned connections that need verification._
 - **Should `package.json` be split into smaller, more focused modules?**
