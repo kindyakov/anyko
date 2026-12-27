@@ -79,12 +79,11 @@ interface ChatSourceCatalog {
 
 export interface ChatSourceReader {
   catalog(documentId: string): Promise<ChatSourceCatalog | null>;
-  repeatOriginal?(
-    this: void,
+  repeatOriginal?: (
     documentId: string,
     fragmentId: string,
     signal: AbortSignal,
-  ): ReturnType<ChatSourceReader['original']>;
+  ) => ReturnType<ChatSourceReader['original']>;
   original(
     documentId: string,
     fragmentId: string,
