@@ -110,6 +110,7 @@ export class ProviderHistoryError extends Error {}
 export type ProviderCallObserver = (input: string | null) => Promise<{
   finish: (result: ProviderResult, cost?: number | null) => Promise<void>;
   release: () => Promise<void>;
+  acceptResponse?: () => Promise<void>;
 }>;
 
 function readStreamResponse(raw: string) {
@@ -223,6 +224,15 @@ export function observeProviderFetch(
             throw new ProviderHistoryError('LLM_HISTORY_UNAVAILABLE', {
               cause: recordingError,
             });
+        }
+        if (complete && reservation.acceptResponse) {
+          try {
+            await reservation.acceptResponse();
+          } catch (recordingError) {
+            throw new ProviderHistoryError('LLM_HISTORY_UNAVAILABLE', {
+              cause: recordingError,
+            });
+          }
         }
       };
       let response: Response;

@@ -173,6 +173,8 @@ test('the per-run provider submission limit is optional and accepts positive int
 
 test.each([
   ['ANYKO_CHAT_MAX_MODEL_CALLS', 'chatMaxModelCalls', 64],
+  ['ANYKO_DRAFT_MAX_MODEL_CALLS', 'draftMaxModelCalls', 64],
+  ['ANYKO_DRAFT_MAX_READS', 'draftMaxReads', 256],
   ['ANYKO_RECONCILE_MAX_MODEL_CALLS', 'reconcileMaxModelCalls', 64],
   ['ANYKO_RECONCILE_MAX_READS', 'reconcileMaxReads', 256],
   ['ANYKO_VISION_MAX_OUTPUT_TOKENS', 'visionMaxOutputTokens', 16384],

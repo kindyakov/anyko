@@ -8,6 +8,19 @@ export function analysisContextRevision(work: WorkSummary) {
   return work.revision - work.inputRevision;
 }
 
+export function isAgentResumeCurrent(
+  run: WorkAttempt['run'],
+  work: WorkSummary | null,
+) {
+  const control = run.agentControl;
+  const resume = control?.resume;
+  if (!resume) return true;
+  if (!work || work.packageVersion !== control.packageVersion) return false;
+  return run.kind === 'analysis' && resume.inputRevision !== undefined
+    ? resume.revision - resume.inputRevision === analysisContextRevision(work)
+    : resume.revision === work.revision;
+}
+
 function generationSourcesChanged(
   run: WorkAttempt['run'],
   work: WorkSummary,

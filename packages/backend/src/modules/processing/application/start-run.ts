@@ -16,6 +16,7 @@ export const startRun =
       workId: input.workId,
       kind: input.kind,
       inputRevision: input.inputRevision,
+      ...(input.agentControl && { agentControl: input.agentControl }),
       waitForSources: input.waitForSources ?? false,
       documentIds: input.documentIds,
       ...(input.localSourceRevisions && {

@@ -8,7 +8,7 @@ import type {
 import type { AnalysisGoal } from '../../profiles/analysis-plan';
 import type { FieldDefinition, FieldKey } from '../../profiles/fields';
 
-import type { AgentSessionContext, WorkFacts } from './schemas';
+import type { AgentSessionContext, WorkFacts, WorkReadFacts } from './schemas';
 export type { FieldDefinition, AgentSessionContext, WorkFacts };
 import type {
   ModelConnection,
@@ -67,8 +67,8 @@ interface AgentUsage {
 }
 export interface WorkReadContext {
   fields: FieldDefinition[];
-  facts: WorkFacts;
-  currentFacts?(): Promise<WorkFacts>;
+  facts: WorkReadFacts;
+  currentFacts?(): Promise<WorkReadFacts>;
   candidates: WorkFacts['candidates'];
   assertCurrent(): Promise<void>;
   readSource(documentId: string, imagePath: string | null): Promise<string>;
@@ -247,6 +247,20 @@ export interface DocumentAgents {
       draftOperations?: {
         mode: 'fill' | 'edit';
         sourceCoverage?: DraftSourceCoverage;
+        materialChanges?: {
+          added: readonly string[];
+          recognitionUpdated: readonly {
+            documentId: string;
+            previousRevision: number;
+          }[];
+        };
+        readExcludedObligations?: (field: 'debts' | 'businessDebts') => Promise<
+          readonly {
+            id: string;
+            cells: Record<string, string | null>;
+            reason: string;
+          }[]
+        >;
         target?: AgentDraftTarget;
         continuation?: { question: string; remaining: string; answer: string };
         review?: {
@@ -283,6 +297,7 @@ export interface DocumentAgents {
               status: 'applied' | 'rejected' | 'unchanged';
               errorCode?: string | undefined;
               field?: string | undefined;
+              rowId?: string | undefined;
               proposalRejection?: string | undefined;
               createdRows?: Record<string, string> | undefined;
             }

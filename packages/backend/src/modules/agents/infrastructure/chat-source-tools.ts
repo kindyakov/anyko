@@ -183,6 +183,7 @@ export function createChatSourceTools(input: {
               fragmentId: fragment.id,
               kind: fragment.kind,
               position: fragment.position,
+              ...(fragment.partial && { partial: true }),
               excerpt: searchExcerpt(
                 content,
                 index,
@@ -285,15 +286,21 @@ export function createChatSourceTools(input: {
     };
     if (original.kind === 'unavailable')
       return { ...common, link: cite(args.documentId, revision, fragment) };
-    const content = page(
+    const text =
       original.kind === 'native'
-        ? fragmentText(original.fragment)
-        : original.description,
-      args.offset,
-    );
+        ? coverage
+          ? sourceText(original.fragment)
+          : fragmentText(original.fragment)
+        : original.description;
+    const content = page(text, args.offset);
     return {
       ...common,
       ...content,
+      ...(original.kind === 'native' && {
+        ...trackSlice(toolCallId, args, { revision, text: content.text }),
+        totalLength: text.length,
+        partial: original.fragment.partial ?? false,
+      }),
       link: markRead(
         toolCallId,
         args.documentId,

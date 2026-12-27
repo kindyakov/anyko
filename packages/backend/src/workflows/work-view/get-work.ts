@@ -23,6 +23,7 @@ import {
   packageUpgradeTargets,
   type ResolveWorkPackage,
 } from '../work-package';
+import { getSourceChanges } from '../work-source-changes';
 
 import { workAvailability } from './work-availability';
 
@@ -114,6 +115,12 @@ export const getWork =
         documents,
         ...(usesDraftHistory(pack.version) &&
           !cleanupPending && {
+            sourceChanges: await getSourceChanges(
+              deps.processing,
+              scope.workspaceId,
+              workId,
+              rows,
+            ),
             sourceCoverage: projectSourceCoverage(
               await deps.processing.internal.sourceCoverage(
                 scope.workspaceId,

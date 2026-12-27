@@ -123,7 +123,14 @@ export async function createDraftSourceCoverage(
   },
 ): Promise<DraftSourceCoverage> {
   const { attempt, signal } = input;
-  const { workspaceId, workId, id } = attempt.run;
+  const { workspaceId, workId, id, agentControl } = attempt.run;
+  const changes = agentControl?.materialChanges;
+  const changedDocuments =
+    changes &&
+    new Set([
+      ...changes.added,
+      ...changes.recognitionUpdated.map(({ documentId }) => documentId),
+    ]);
   const saved = await deps.processing.internal.sourceCoverage(
     workspaceId,
     workId,
@@ -179,15 +186,25 @@ export async function createDraftSourceCoverage(
   return {
     prepare: ({ documentId, revision, incompleteCatalog, parts }) =>
       serialize(async () => {
-        if (documents.get(documentId)?.revision === revision) return;
-        await save([
-          {
-            documentId,
-            revision,
-            incompleteCatalog,
-            parts: parts.map((part) => ({ ...part, delivered: [] })),
-          },
-        ]);
+        const previous = documents.get(documentId);
+        const current = previous?.revision === revision ? previous : undefined;
+        const known = new Set(
+          current?.parts.map(({ fragmentId }) => fragmentId),
+        );
+        const newParts = parts
+          .filter(({ fragmentId }) => !known.has(fragmentId))
+          .map((part) => ({ ...part, delivered: [] }));
+        if (current && !newParts.length) return;
+        const state = {
+          documentId,
+          revision,
+          incompleteCatalog,
+          parts: [...(current?.parts ?? []), ...newParts],
+        };
+        // Индексируем прежние материалы для инструментов, но сохраняем их новый охват после чтения.
+        if (changedDocuments && !changedDocuments.has(documentId))
+          documents.set(documentId, state);
+        else await save([state]);
       }),
     delivered: (deliveries) =>
       serialize(async () => {
@@ -234,6 +251,7 @@ export async function createDraftSourceCoverage(
           return 'not_delivered';
         if (parts.some(({ partial }) => partial))
           return 'incomplete_recognition';
+        if (parts.every((part) => part.note === note)) return 'processed';
         await save([
           {
             ...current,

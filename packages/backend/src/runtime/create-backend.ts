@@ -319,6 +319,8 @@ export function createBackend(
       analysisMaxReads: validated.worker?.analysisMaxReads,
       analysisReviewMaxReads: validated.worker?.analysisReviewMaxReads,
       chatMaxModelCalls: validated.worker?.chatMaxModelCalls,
+      draftMaxModelCalls: validated.worker?.draftMaxModelCalls,
+      draftMaxReads: validated.worker?.draftMaxReads,
       reconcileMaxModelCalls: validated.worker?.reconcileMaxModelCalls,
       reconcileMaxReads: validated.worker?.reconcileMaxReads,
       visionMaxOutputTokens: validated.worker?.visionMaxOutputTokens,

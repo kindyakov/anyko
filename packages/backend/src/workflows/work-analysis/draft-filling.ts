@@ -6,6 +6,7 @@ import type { Tx } from '../../platform/transactions';
 import { runWorkAgentDraft } from '../work-agent-draft';
 import { createWorkAgentSources } from '../work-chat/sources';
 import type { WorkDependencies } from '../work-dependencies';
+import { analysisContextRevision } from '../work-execution/run-state';
 import type { WorkPackage } from '../work-package';
 
 export async function runDraftFilling(
@@ -48,7 +49,10 @@ export async function runDraftFilling(
   });
   const assertCurrent = async () => {
     signal.throwIfAborted();
-    if ((await input.current()).revision !== work.revision)
+    if (
+      analysisContextRevision(await input.current()) !==
+      analysisContextRevision(work)
+    )
       throw new WorkError('REVISION_CONFLICT');
     const active = await deps.works.internal.documents(workspaceId, workId);
     if (
@@ -112,8 +116,9 @@ export async function runDraftFilling(
     assertCurrent,
     authorize,
     messages: [],
-    userText:
-      'Изучи все доступные материалы поручения и заполни разрешённые поля черновика. Для отсутствующих или противоречивых сведений оставь вопрос. Сверяй сомнительные места с оригиналом.',
+    userText: run.agentControl?.materialChanges
+      ? 'Пересмотри черновик с учётом добавленных материалов и новых версий распознавания из materialChanges. При необходимости открой прежние источники. Сопоставляй сведения с существующими строками по их основаниям и адресам. Сохраняй решения юриста, включая исключённые строки. Если имеющихся данных недостаточно, оставь вопрос.'
+      : 'Изучи все доступные материалы поручения и заполни разрешённые поля черновика. Для отсутствующих или противоречивых сведений оставь вопрос. Сверяй сомнительные места с оригиналом.',
     previousContext: session.context,
     documents: sources,
     unreadable: run.documentIds.flatMap((id) =>

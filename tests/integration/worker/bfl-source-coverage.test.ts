@@ -105,6 +105,7 @@ test(
         { label: 'Страница 1', status: 'partially_delivered' },
         { label: 'Страница 2', status: 'processed' },
         { label: 'Страница 3', status: 'delivered' },
+        { label: 'Подготовленный текст', status: 'prepared' },
       ]);
       expect(sourceCoverage?.[0]?.remainingTables).toEqual([
         expect.objectContaining({

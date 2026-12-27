@@ -6,6 +6,7 @@ import { WorkError, type WorkSummary } from '../../modules/works';
 import type { Tx } from '../../platform/transactions';
 import type { AgentDraftTarget } from '../../profiles/agent-draft-target';
 import type { WorkDependencies } from '../work-dependencies';
+import { analysisContextRevision } from '../work-execution/run-state';
 import { guardWorkRevision, workLockKey } from '../work-guards';
 
 import {
@@ -68,21 +69,35 @@ export function createDraftExecution(
     string,
     DraftOperationsCheckpoint['outcomes'][number]
   >();
-  const fenced = <T>(apply: (tx: Tx, write: AttemptWrite) => Promise<T>) =>
+  const fenced = <T>(
+    apply: (tx: Tx, write: AttemptWrite, revision: number) => Promise<T>,
+  ) =>
     deps.locks.run(
       workLockKey(run.workspaceId, run.workId),
       async (lockSignal) => {
         await input.assertCurrent();
+        const current = await deps.works.internal.get(
+          run.workspaceId,
+          run.workId,
+        );
+        if (!current) throw new WorkError('NOT_FOUND');
+        if (
+          current.packageVersion !== work.packageVersion ||
+          (run.kind === 'analysis'
+            ? analysisContextRevision(current) !== analysisContextRevision(work)
+            : current.revision !== work.revision)
+        )
+          throw new WorkError('REVISION_CONFLICT');
         const guardedSignal = AbortSignal.any([signal, lockSignal]);
         return attempt.write(async (tx, write) => {
           await input.authorize(tx);
           await guardWorkRevision(
             deps.works.in(tx).internal,
             run,
-            work.revision,
+            current.revision,
             guardedSignal,
           );
-          return apply(tx, write);
+          return apply(tx, write, current.revision);
         }, guardedSignal);
       },
       signal,
@@ -110,6 +125,7 @@ export function createDraftExecution(
         target: input.editTarget,
         runId: run.id,
         revision: work.revision + 1,
+        reviewMaterialChanges: Boolean(run.agentControl?.materialChanges),
         newId: () => deps.newId(),
       });
       const outcome: DraftOperationsCheckpoint['outcomes'][number] =
@@ -119,6 +135,7 @@ export function createDraftExecution(
               status: 'rejected',
               errorCode: result.errorCode,
               ...('field' in result && { field: result.field }),
+              ...('rowId' in result && { rowId: result.rowId }),
             }
           : {
               position,
@@ -215,6 +232,9 @@ export function createDraftExecution(
             ...(run.agentControl?.review && {
               review: run.agentControl.review,
             }),
+            ...(run.agentControl?.materialChanges && {
+              materialChanges: run.agentControl.materialChanges,
+            }),
             wait,
           },
         });
@@ -227,16 +247,16 @@ export function createDraftExecution(
       const next = { ...snapshot, response };
       await fenced((_tx, write) => save(write, next));
       snapshot = next;
-      await fenced(async (tx, write) => {
+      await fenced(async (tx, write, revision) => {
         const works = deps.works.in(tx).internal;
         const changed = !isDeepStrictEqual(input.facts, snapshot.work);
         if (changed) {
-          await guardWorkRevision(works, run, work.revision, signal, 'draft');
+          await guardWorkRevision(works, run, revision, signal, 'draft');
           await deps.facts
             .in(tx)
             .revisions.publishAgent(workRef, input.facts, snapshot.work, {
               packageVersion: work.packageVersion,
-              previousRevision: work.revision,
+              previousRevision: revision,
               authorKind: 'agent',
               actorId: input.actorId,
             });
@@ -252,7 +272,7 @@ export function createDraftExecution(
           output: JSON.stringify({
             summary: response.answer,
             outcomes: snapshot.outcomes,
-            revision: changed ? work.revision + 1 : work.revision,
+            revision: changed ? revision + 1 : revision,
           }),
         });
         await write.step({

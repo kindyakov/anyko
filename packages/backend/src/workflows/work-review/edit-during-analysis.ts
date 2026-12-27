@@ -38,7 +38,11 @@ export async function editDuringAnalysis(
     packageVersion,
     ...run.agentControl,
     ...(run.agentControl?.resume && {
-      resume: { ...run.agentControl.resume, revision: revision + 1 },
+      resume: {
+        ...run.agentControl.resume,
+        revision: revision + 1,
+        inputRevision: work.inputRevision,
+      },
     }),
     review: {
       version: (current?.version ?? 0) + 1,

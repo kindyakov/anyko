@@ -43,6 +43,8 @@ export function createDocumentAgents(options: {
   analysisMaxReads?: number | undefined;
   analysisReviewMaxReads?: number | undefined;
   chatMaxModelCalls?: number | undefined;
+  draftMaxModelCalls?: number | undefined;
+  draftMaxReads?: number | undefined;
   reconcileMaxModelCalls?: number | undefined;
   reconcileMaxReads?: number | undefined;
   visionMaxOutputTokens?: number | undefined;
@@ -106,6 +108,8 @@ export function createDocumentAgents(options: {
       lookupCreditor,
       timeoutMs: options.timeoutMs ?? 120000,
       maxModelCalls: options.chatMaxModelCalls ?? 8,
+      draftMaxModelCalls: options.draftMaxModelCalls ?? 48,
+      draftMaxReads: options.draftMaxReads ?? 96,
     }),
     reconcile: createReconciliationAgent({
       memory,

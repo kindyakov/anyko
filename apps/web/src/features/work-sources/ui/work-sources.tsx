@@ -19,11 +19,13 @@ import {
   DocumentRetryButton,
   recognitionFailureText,
 } from '@/features/document-recognition';
+import { sourceReviewLabel } from '@/features/works';
 import { useWorkspaceId } from '@/lib/api/workspace';
 
 import { ConfirmSourceRemoval } from './confirm-source-removal';
 import { DocumentPicker } from './document-picker';
 import { OcrRevisionAction } from './ocr-revision-action';
+import { SourceChanges } from './source-changes';
 import { SourceCoverage } from './source-coverage';
 import { UploadBatch, type UploadBatchActions } from './upload-batch';
 
@@ -78,6 +80,8 @@ export function WorkSources({
   const hasNew = previous?.documentIds?.length
     ? view.documents.some(({ id }) => !previous.documentIds?.includes(id))
     : previous && previous.inputRevision !== view.work.inputRevision;
+  const changes = view.sourceChanges;
+  const review = sourceReviewLabel(changes);
   const free = workSourceLimit - view.documents.length;
   const dropZone = view.documents.length ? (
     <DropZone
@@ -133,11 +137,12 @@ export function WorkSources({
             {view.documents.length > 0 && (
               <Button disabled={disabled.analyze} onClick={onAnalyze}>
                 <Sparkles size={16} aria-hidden />
-                {hasNew ? 'Учесть новые' : 'Заполнить'}
+                {review ?? (!changes && hasNew ? 'Учесть новые' : 'Заполнить')}
               </Button>
             )}
           </div>
         </div>
+        {review && changes && <SourceChanges changes={changes} />}
         {view.documents.length > 0 && <div className="mb-4">{dropZone}</div>}
         <UploadBatch
           batch={batch}
@@ -161,6 +166,10 @@ export function WorkSources({
                   (doc.processingRevision === undefined ||
                     doc.processingRevision === revision),
               );
+              const unconsidered = changes?.added.includes(doc.id);
+              const ocrChanged = changes?.recognitionUpdated.some(
+                ({ documentId }) => documentId === doc.id,
+              );
               const failure =
                 doc.status === 'failed'
                   ? recognitionFailureText(doc.errorCode)
@@ -182,6 +191,14 @@ export function WorkSources({
                           ? 'Подготовлен'
                           : label}
                       </StatusPill>
+                      {unconsidered && (
+                        <StatusPill tone="warning">Ещё не учтён</StatusPill>
+                      )}
+                      {ocrChanged && (
+                        <StatusPill tone="warning">
+                          Проверить основания
+                        </StatusPill>
+                      )}
                       <span className="text-muted text-xs">
                         <RelativeTime value={doc.createdAt} />
                       </span>

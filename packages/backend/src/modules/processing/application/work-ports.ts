@@ -160,7 +160,7 @@ interface WorkRunCommandReceipt extends WorkRunCommandKey {
   runId: string;
 }
 
-export const agentWaitSchema = z.strictObject({
+const agentWaitSchema = z.strictObject({
   question: z.string().trim().min(1).max(4000),
   remaining: z.string().trim().min(1).max(4000),
 });
@@ -176,9 +176,21 @@ export const agentControlSchema = z.strictObject({
   packageVersion: z.string().min(1),
   wait: agentWaitSchema.optional(),
   review: agentReviewSchema.optional(),
+  materialChanges: z
+    .strictObject({
+      added: z.array(z.uuid()),
+      recognitionUpdated: z.array(
+        z.strictObject({
+          documentId: z.uuid(),
+          previousRevision: z.number().int().positive(),
+        }),
+      ),
+    })
+    .optional(),
   resume: z
     .strictObject({
       revision: z.number().int().nonnegative(),
+      inputRevision: z.number().int().nonnegative().optional(),
       answer: z.string().trim().min(1).max(4000).optional(),
     })
     .optional(),
@@ -285,6 +297,10 @@ export interface WorkProcessingStore {
     ref: AgentRunRef,
     agentControl: AgentControl,
   ): Promise<boolean>;
+  analyzedSources(
+    workspaceId: string,
+    workId: string,
+  ): Promise<RunSourceRevision[]>;
   waitingAnalyses(): Promise<
     Pick<
       WorkRunSnapshot,

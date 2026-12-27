@@ -5,6 +5,7 @@ import type { Tx } from '../../platform/transactions';
 import { acceptRunCandidates } from './application/accept-run-candidates';
 import { confirmValues } from './application/confirm-facts';
 import {
+  atPublishedObligationRevision,
   draftRevisionStore,
   readDraftHistory,
   saveDraftRevision,
@@ -15,6 +16,7 @@ import { readFacts } from './application/read-facts';
 import { resolveQuestion } from './application/resolve-question';
 import { detachDraftSource } from './domain/detach-source';
 import { filterObligationEvidence } from './domain/obligation-draft';
+import { invalidateObligationRecognition } from './domain/recognition-basis';
 import { restoreDraft } from './domain/restore-draft';
 import { packageFacts, refreshFactEvidence } from './domain/values';
 
@@ -58,7 +60,17 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
       },
       resolveQuestion: resolveQuestion(store),
       publishAgent: (ref, before, after, origin) =>
-        saveDraftRevision(store, ref, before, after, origin),
+        saveDraftRevision(
+          store,
+          ref,
+          before,
+          atPublishedObligationRevision(
+            before,
+            after,
+            origin.previousRevision + 1,
+          ),
+          origin,
+        ),
       async transfer(ref, origin, after) {
         const before = await store.get(ref.workspaceId, ref.workId);
         await saveDraftRevision(store, ref, before, after, origin);
@@ -173,9 +185,19 @@ export function createFactsModule(deps: FactsDeps): FactsModule {
         refresh,
         fields,
         factPolicy,
+        invalidateDraftBasis,
       ) {
-        const refreshSnapshot = (snapshot: WorkFacts) =>
-          refreshFactEvidence(snapshot, refresh, fields, factPolicy);
+        const refreshSnapshot = (snapshot: WorkFacts) => {
+          const updated = refreshFactEvidence(
+            snapshot,
+            refresh,
+            fields,
+            factPolicy,
+          );
+          return invalidateDraftBasis
+            ? invalidateObligationRecognition(updated, documentId)
+            : updated;
+        };
         await store.revisions?.rewriteSource(
           { workspaceId, workId },
           documentId,

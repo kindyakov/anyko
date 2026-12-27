@@ -324,7 +324,7 @@ export function worksRoutes(
         workId: brandWorkId(params.workId),
         correlationId,
         requestKey: headers['idempotency-key'],
-        ...(body && { documentIds: body.documentIds }),
+        ...body,
       });
       return { body: { status: 'queued' as const, runId }, resource: null };
     },
