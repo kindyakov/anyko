@@ -234,13 +234,12 @@ export async function prepareDraftSourceContext(input: {
     resumed,
     completeCatalogs,
     record,
-    preparedPage(
-      this: void,
+    preparedPage: (
       documentId: string,
       offset: number,
       text: string,
       toolCallId?: string,
-    ) {
+    ) => {
       const source = prepared.get(documentId);
       if (!source) return undefined;
       return {
