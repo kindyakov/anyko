@@ -1,38 +1,34 @@
 # Anyko
 
-Основа приложения для подготовки документов: Next.js, API Elysia и worker BullMQ на Bun. Продуктовый сценарий и границы MVP: [mvp.md](mvp.md). Архитектура и правила разработки: [docs/engineering/README.md](docs/engineering/README.md).
+[Русский](README.ru.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/roadmap.md) · [Security](SECURITY.md) · [MPL 2.0](LICENSE)
 
-## Локальная сборка для Windows
+Anyko prepares related documents from a shared set of reviewed data. The first workflow targets Russian personal bankruptcy paperwork. It groups the application, asset inventory and creditor list in one workspace so a correction can be applied across the forms.
 
-На Windows x64 установите Bun 1.4.4, Node.js 26.13.0 и uv 0.13.2, затем в корне репозитория выполните (используется входящая в Windows команда `tar`):
+## How a document moves through Anyko
+
+1. Start a work item with a versioned set of templates. Use fictitious data for development.
+2. Upload source files and follow processing progress in the web client. Review extracted values against the originals.
+3. Generate individual DOCX files and check the tables and formatting before use.
+
+See the [workflow design](docs/engineering/work-pipeline.md), [template notes](packages/backend/src/modules/templates/assets/README.md) and [MVP scope](mvp.md) in Russian. The scope describes intended behaviour. Verify support for your documents before relying on output.
+
+## Try a synthetic example
+
+Create a test work item for “Example Person” with two fictitious creditors, “Example A” (1,000 RUB) and “Example B” (2,000 RUB). Enter the shared fields once. Change the second amount to 2,500 RUB and export the documents again. Check that the creditor list has two distinct rows, the updated amount appears wherever applicable and the asset inventory has no duplicated rows. Use test data only.
+
+## Build a portable Windows copy
+
+On Windows x64, install Bun 1.4.4, Node.js 26.13.0 and uv 0.13.2. Run the following in PowerShell from the repository root.
 
 ```powershell
 bun run build:windows
 ```
 
-Команда скачивает зависимости и модели, создаёт отдельную папку в `work/windows-builds` и выводит путь к `Anyko-windows-x64.zip`. Для сборки необходимы интернет, свободное место и время на загрузку; пользователю готового архива установка Bun, Node.js или пакетов не нужна. Распакуйте архив и запустите `Anyko.exe`; инструкции и сведения о локальных данных находятся в `Anyko/README.txt`. Облачному AI нужны интернет и настройки провайдера.
+This downloads dependencies and models. Keep the checkout unchanged and run one build at a time. Extract the resulting Anyko-windows-x64.zip under work/windows-builds and read Anyko/README.txt before starting Anyko.exe. Cloud AI requires provider configuration and internet access. Check what leaves your device before using real data.
 
-Не запускайте одновременно несколько сборок в одном checkout и не меняйте файлы до окончания сборки: локальная команда читает текущую рабочую папку поэтапно. После принудительного завершения процесса, если других сборок нет, удалите оставшийся пустой каталог `work/windows-build.lock` перед повтором.
+## Develop locally
 
-Workflow [Windows portable build](.github/workflows/windows-components.yml) собирает архив на pull request и вручную, выполняет проверки и сохраняет результат как артефакт на один день. Хранение и время GitHub Actions могут расходовать квоту аккаунта. Локальная команда сборки не заменяет CI-проверки.
-
-После включения workflow в `master` публикация версии выполняется созданием и отправкой тега вида `v1.2.3` или `v1.2.3-preview` на коммит из истории `master`, содержащий этот workflow (обычно на текущий `master`). GitHub Actions заново собирает Windows x64, выполняет проверки и только при успехе публикует архив в GitHub Releases. Версии с суффиксом помечаются как предварительные. Теги выпусков нельзя перемещать или удалять: проверка workflow не устраняет гонку при параллельном изменении тега. Повторная публикация существующей версии не перезаписывает её автоматически; при ошибке проверьте черновик релиза и журнал соответствующего запуска.
-
-### Установщик Windows
-
-Установщик собирается из готовой папки `Anyko` внутри `work/windows-builds/build-…/release/build-…`. Для этой стадии нужны Python 3.12+ и Inno Setup 7.1.1. Укажите путь к `ISCC.exe`, если компилятор отсутствует в `PATH`.
-
-```powershell
-python scripts/build-windows-installer.py <папка-Anyko> <пустая-папка-вывода> --tag v1.2.3-preview --iscc <путь-к-ISCC.exe>
-```
-
-Для локальной установки запустите `Anyko-Setup-x64.exe` из папки с тремя ZIP-пакетами. Для установки через интернет файлы EXE и пакеты должны быть опубликованы в одном GitHub Release с указанным тегом. При переходе со старого архива закройте Anyko и выберите его существующую папку. Установщик сохраняет `data` и записывает идентификаторы пакетов для следующих обновлений.
-
-Работы по пакетам документов, Mastra/RouterAI, SSE и генерация отдельных DOCX: [устройство и запуск pipeline](docs/engineering/work-pipeline.md). Первый пакет содержит заявление о банкротстве, опись имущества и список кредиторов. [Подготовка бланков с сохранением OOXML](packages/backend/src/modules/templates/assets/README.md).
-
-## Разработка каркаса
-
-Для воспроизводимого запуска используются Bun **1.4.4** и Node.js **26.13.0**. Bun — runtime приложений и менеджер workspace; Node используется инструментами, которым он необходим.
+The Next.js client talks to an Elysia API. A BullMQ worker processes background jobs. Use Bun and Node.js at the versions above.
 
 ```sh
 bun install --frozen-lockfile
@@ -40,95 +36,10 @@ bun run verify:fast
 bun run build
 ```
 
-`verify:fast` запускает реализованные статические проверки каркаса. Точный состав доступных команд находится в корневом `package.json`; результаты отдельных инструментов следует рассматривать отдельно. Workflow [Scaffold CI](.github/workflows/ci.yml) выполняет эту команду и сборку для каждого push и pull request.
+These commands check and build the workspace. For environment variables, storage setup and starting all three processes, follow the [runtime guide](README.ru.md#запуск-и-диагностика). Read the [engineering guide](docs/engineering/README.md) before changing module boundaries.
 
-Проверки импортов контролируют циклы, приватные файлы, межмодульный allowlist и прямые обращения к чужому workspace. ESLint ограничивает типичные глобальные источники I/O в domain и profiles. Динамически вычисляемые импорты и доступ к I/O, а также смысловая чистота функций требуют Code review: статический анализ не доказывает их отсутствие. Bun fmt проверяет файлы каркаса; существующие документы и материалы сторонних навыков в эту область не включены.
+## License
 
-`bun run format` форматирует область проверки, `bun run format:check` проверяет её без записи. В `bunfig.toml` включены сортировка импортов, ключей package.json и Tailwind-классов (последняя действует при установленном Tailwind). Исключения файлов заданы там же и в `.gitignore`; для отдельной конструкции доступен комментарий `prettier-ignore`. Локальный pre-commit hook устанавливается командой `bun run hooks:install`: он запускает `bun fmt --staged` для индексированных файлов. При частично индексированном файле Bun откажется менять его, если индексированная версия требует форматирования. Установщик не перезаписывает существующий hook. Hook охватывает индексированные поддерживаемые файлы шире, чем команда проверки каркаса; исключения форматтера действуют и для него.
+Original Anyko source code is covered by the [Mozilla Public License 2.0](LICENSE), except where otherwise indicated. This grant excludes third-party material, trademarks, branding and media assets. See [Third-party notices](THIRD_PARTY_NOTICES.md).
 
-`verify:fast` включает статические проверки, unit- и HTTP-тесты, которым не нужны внешние сервисы; точный состав — в `package.json`. Интеграция с настоящим Redis выполняется отдельно и включена в CI. Она не подтверждает PostgreSQL, S3, MinerU, LLM, браузерный сценарий или production deployment. Полные `verify`, `verify:release` и `eval:documents` из [политики качества](docs/engineering/quality.md) требуют соответствующих компонентов.
-
-## Запуск и диагностика
-
-Обработка PDF, DOCX и фотографий с OCR и единый локальный запуск: [инструкция](docs/engineering/document-vertical.md).
-Общая локальная конфигурация теперь хранится в игнорируемом корневом `.env` по
-`.env.example`; app-specific `.env` может дополнять её. Для запуска используйте
-`bun run dev`. Для свежего checkout перед отдельными quality-командами выполните
-`bun run db:generate`.
-
-Локальные launcher API и worker загружают корневой `.env` и, при наличии, `.env` приложения. Команды `dev`, `build` и `start` web и диагностическая команда worker также загружают корневой `.env`. Переменные процесса имеют приоритет. Секреты не нужны для сборки сайта. Следующие команды позволяют запускать процессы отдельно; для полной PDF/OCR-вертикали используйте `bun run dev` и инструкцию выше.
-
-Перед отдельным запуском полного API или worker подготовьте
-[опубликованный каталог](docs/engineering/operations.md#выкат-опубликованных-пакетов-документов)
-после миграций. `bun run dev` выполняет этот шаг автоматически.
-
-```sh
-docker compose --env-file .env -p anyko-runtime-test -f infra/compose/local.yml -f infra/compose/storage.yml up -d
-bun run storage:prepare
-bun run dev:api
-bun run dev:web
-```
-
-В env worker задайте `REDIS_URL=redis://127.0.0.1:16399`, затем в отдельном терминале:
-
-```sh
-bun run dev:worker
-bun --filter @anyko/worker diagnostic
-```
-
-Локальный `bun run dev` использует настройки корневого `.env`. Сайт: `http://anyko.localhost:3020`; API слушает `127.0.0.1:3021`, web — `3020`, внутренние probes worker — `127.0.0.1:3022`. `/health/live` проверяет процесс; `/health/ready` — готовность. Диагностическая очередь не является API предметной обработки.
-
-Локальные команды `dev` и `start` Web, API и worker сохраняют структурированные
-события в `apps/<app>/.logs/runtime.log`. В терминале виден и вывод фреймворка.
-В интерактивном терминале JSON-события отображаются в читаемом виде с цветом
-уровня; `NO_COLOR` отключает цвет. При перенаправлении stdout остаётся JSON.
-Файлы дописываются после перезапуска; при размере
-10 MiB создаются до трёх предыдущих файлов `.1`–`.3`. Каталоги `.logs`
-игнорируются Git. Запускайте один локальный процесс каждого приложения:
-параллельные launcher одного приложения не делят ротацию безопасно.
-Процессы Docker запускаются напрямую и используют серверное хранилище логов.
-
-Интеграционные тесты требуют явного `TEST_REDIS_URL` на изолированный тестовый Redis, например в PowerShell:
-
-```powershell
-$env:TEST_REDIS_URL = 'redis://127.0.0.1:16399'
-bun run test:worker:integration
-```
-
-Для сквозных web-тестов доступны `bun run e2e:prepare` и `bun run e2e:backend`.
-Сначала создайте отдельную базу PostgreSQL с именем, оканчивающимся на `_e2e`, и
-задайте `E2E_DATABASE_URL`, `E2E_REDIS_URL`, `E2E_OWNER_EMAIL`/`E2E_OWNER_PASSWORD`,
-`E2E_MEMBER_EMAIL`/`E2E_MEMBER_PASSWORD`, `E2E_OUTSIDER_EMAIL`/`E2E_OUTSIDER_PASSWORD`,
-`AUTH_SECRET`, `AUTH_BASE_URL`, `APP_ORIGIN` и `LLM_CONFIG_ENCRYPTION_KEY`. Для web
-используйте origin `http://127.0.0.1:3030`, для API — `AUTH_BASE_URL=http://127.0.0.1:3031`
-и `API_PORT=3031`. Пароли должны содержать не менее 12 символов, адреса пользователей
-должны различаться. Не используйте настоящие учётные данные.
-
-`e2e:prepare` **сбрасывает схему public указанной базы**, применяет миграции,
-создаёт пользователей и области `e2e-north` и `e2e-south`, очищает только очереди
-`anyko-e2e-document` и `anyko-e2e-work`. Остановите предыдущий E2E backend перед
-подготовкой. `e2e:backend` запускает API и worker в одном процессе с общим хранилищем
-в памяти и заглушками OCR и модели; его данные файлов теряются при остановке.
-Задержка задаётся `E2E_PROCESSING_DELAY_MS` (по умолчанию 300 мс). Фикстура
-с именем `fail.pdf` заглушка возвращает ошибку; остальные допустимые файлы, включая
-`tests/e2e/fixtures/source.pdf`, проходят распознавание. Для проверки окружения выполните
-`bun run test:e2e:config` и `bun run test:e2e:integration`: второй тест повторно
-сбрасывает указанную E2E-базу и запускает API на `API_PORT`.
-
-Для браузерных сценариев установите Node версии из `.node-version`, выполните
-`node node_modules/@playwright/test/cli.js install chromium`, затем
-`bun run test:e2e`. Команда собирает web из текущих исходников, повторно готовит
-и очищает указанную E2E-базу и очереди, затем запускает backend и свежую
-production-сборку web на портах 3031 и 3030. Эти порты должны быть свободны.
-`bun run verify` включает браузерные сценарии наряду с остальными проверками.
-
-Приложения пишут JSON в stdout. Для серверного хранения и доступа агента подготовлены [инструкция Dokploy](docs/engineering/deployment.md) и [контракт runtime](docs/engineering/runtime-foundation.md). История journald, SSH-ограничения и сохранение после перезагрузки требуют отдельной проверки на Linux-сервере. На Windows доступ к Docker и HTTP loopback может блокироваться песочницей инструмента: ошибка доступа не означает, что Engine или HTTP-handler сломан.
-
-Локальные порты Anyko: сайт3020, API3021, worker3022, MinerU8020, Redis16399, S319020. Общий PostgreSQL остаётся на5432; его данные и настройки не меняются.
-
-Набор очередей worker задаёт `WORKER_QUEUES=ocr,llm,render,maintenance` (по умолчанию все).
-Неизвестное или пустое имя завершает старт; при выборе `ocr` очереди `llm` и `render` остаются другим процессам.
-Диагностическая очередь `QUEUE_NAME` работает всегда, в том числе в пустом режиме.
-`bun run test:worker:integration` проверяет диагностическую и предметные очереди с
-`TEST_DATABASE_URL` и `TEST_REDIS_URL`; E2E использует собственный префикс BullMQ `anyko-e2e`.
-Выкат и масштабирование: [очереди](docs/engineering/operations.md#выкат-заданий-и-очередей).
+> This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.
